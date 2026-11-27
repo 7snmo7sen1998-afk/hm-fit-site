@@ -1646,12 +1646,21 @@ function renderPaywall(full){
   return h;
 }
 function cloudDoc(){return firebase.firestore().collection('users').doc(fbUser.uid);}
-function stripPhotos(o){
+// السجل كله بيتحفظ في السحابة (كل القياسات والأوزان)، والصور بس هي اللي بتتقلل عشان حد المستند (1 ميجا)
+function stripPhotos(o,keep){
+  keep=(keep==null)?5:keep;
   try{
-    o.body=(o.body||[]).slice(0,30).map(function(x,i){const c={};for(const k in x)c[k]=x[k];if(i>=5)c.photo='';return c;});
+    o.body=(o.body||[]).map(function(x,i){const c={};for(const k in x)c[k]=x[k];if(i>=keep)c.photo='';return c;});
   }catch(e){}
   return o;
 }
+function cloudSnap(){
+  const base=JSON.parse(JSON.stringify(db));
+  const tries=[5,3,1,0];
+  for(let i=0;i<tries.length;i++){const s=JSON.stringify(stripPhotos(JSON.parse(JSON.stringify(base)),tries[i]));if(s.length<900000)return s;}
+  return JSON.stringify(stripPhotos(base,0));
+}
+let _cloudDirty=false;
 function queueCloud(){
   try{
     db._u=Date.now();localStorage.setItem('hmfit_v4',JSON.stringify(db));
@@ -1661,15 +1670,22 @@ function queueCloud(){
   _cloudT=setTimeout(pushCloud,2500);
 }
 function pushCloud(cb){
+  _cloudT=null;
   if(!fbOK||!fbUser){if(cb)cb(false);return;}
   try{
     try{cloudDoc().set({email:fbUser.email,name:(db.profile.dname||fbUser.displayName||''),wa:(db.profile.wa||''),photo:(db.profile.photo||''),region:(db.profile.region||myRegion()||'eg'),height:(db.profile.height||''),weight:(db.profile.weight||''),goal:(db.profile.goal||'')},{merge:true}).catch(function(){});}catch(e){}
-    const snap=stripPhotos(JSON.parse(JSON.stringify(db)));
-    cloudDoc().collection('data').doc('main').set({db:JSON.stringify(snap),updatedAt:Date.now()},{merge:true})
-      .then(function(){_lastCloud=Date.now();try{localStorage.setItem('hmfit_sync',''+_lastCloud);}catch(e){}if(cb)cb(true);})
-      .catch(function(){if(cb)cb(false);});
-  }catch(e){if(cb)cb(false);}
+    _cloudDirty=true;
+    cloudDoc().collection('data').doc('main').set({db:cloudSnap(),updatedAt:Date.now()},{merge:true})
+      .then(function(){_cloudDirty=false;_lastCloud=Date.now();try{localStorage.setItem('hmfit_sync',''+_lastCloud);}catch(e){}if(cb)cb(true);})
+      .catch(function(){_cloudDirty=true;if(cb)cb(false);});
+  }catch(e){_cloudDirty=true;if(cb)cb(false);}
 }
+// مزامنة تلقائية: لو النت رجع، أو التطبيق اتقفل قبل ما الحفظ يخلص، أو كل 5 دقايق لو فيه حاجة متبعتتش
+try{
+  window.addEventListener('online',function(){if(_cloudDirty||_cloudT){clearTimeout(_cloudT);_cloudT=null;pushCloud();}});
+  document.addEventListener('visibilitychange',function(){if(document.hidden&&_cloudT){clearTimeout(_cloudT);_cloudT=null;pushCloud();}});
+  setInterval(function(){if(_cloudDirty&&navigator.onLine!==false)pushCloud();},300000);
+}catch(e){}
 /* ===== محتوى التطبيق من السحابة (مقفول على المشتركين بقواعد Firestore) ===== */
 const CONTENT_KEY='hmfit_content';
 let contentReady=false,_contentLoading=false,_contentErr='';
@@ -1924,8 +1940,9 @@ function plansCardEN(){
 }
 /* ---- لوحة الأدمن ---- */
 function renderAdmin(){
-  if(!isAdmin())return '<div class="card"><div class="empty">ل للأدمن بس.</div></div>';
+  if(!isAdmin())return '<div class="card"><div class="empty">للأدمن بس.</div></div>';
   let h='<div class="section-head"><h2>لوحة الأدمن</h2><span class="badge">تحكم كامل</span></div>';
+  h+=backupCardHTML();
   h+='<div class="card"><h3>رسالة جماعية \uD83D\uDCE9</h3><div class="row"><textarea class="full" id="anncIn" rows="1" style="flex:1;text-align:right;min-height:44px" placeholder="اكتب رسالة لكل المشتركين…"></textarea></div><div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="sendAnnc()">إرسال</button><button class="btn btn-sm" onclick="clearAnnc()">مسح</button></div><div id="anncCur"><p class="muted">جاري التحميل…</p></div><div id="anncReads"><p class="muted"></p></div></div>';
   setTimeout(anncAdminLoad,50);setTimeout(anncReadsLoad,60);setTimeout(friendStateLoad,70);
   h+='<div class="card"><h3>\uD83E\uDD1D المسوقين (أفلييت)</h3><p class="sub">كود لكل مسوق: خصم للمشتري + عمولة تتحسب تلقائي.</p>'
@@ -1967,6 +1984,25 @@ function admStatsHTML(){
   return '<div class="statgrid3"><div>\uD83D\uDC65 '+us.length+'<br>الكل</div><div>\u2705 '+act+'<br>مشترك</div><div>\U0001F193 '+tr+'<br>تجربة</div><div>\u231B '+exp+'<br>منتهي</div><div>\uD83D\uDCB0 ~'+mny+'<br>جنيه/شهر</div></div>';
  }catch(e){return '';}
 }
+/* نسخة احتياطية كاملة لقاعدة البيانات (للأدمن) — ملف JSON يتحفظ على جهازك */
+function fullBackup(){
+ if(!isAdmin())return;
+ noteSheet('جاري تجهيز النسخة الاحتياطية… ممكن تاخد دقيقة.');
+ const fs=firebase.firestore(),out={app:'HM Fit',project:FB_CONFIG.projectId,at:new Date().toISOString(),collections:{}};
+ const cols=['users','coupons','affils','refs','reviews','payreq','annc','anncReads','content'];
+ function grab(name){return fs.collection(name).get().then(function(q){const o={};q.forEach(function(d){o[d.id]=d.data();});out.collections[name]=o;}).catch(function(e){out.collections[name]={_error:(e&&e.code)||'failed'};});}
+ Promise.all(cols.map(grab)).then(function(){
+  const uids=Object.keys(out.collections.users||{}).filter(function(k){return k!=='_error';});out.userData={};
+  return Promise.all(uids.map(function(uid){return fs.collection('users').doc(uid).collection('data').get().then(function(q){const o={};q.forEach(function(d){o[d.id]=d.data();});out.userData[uid]=o;}).catch(function(){});}));
+ }).then(function(){
+  const txt=JSON.stringify(out);const bl=new Blob([txt],{type:'application/json'});const u=URL.createObjectURL(bl);const a=document.createElement('a');a.href=u;a.download='hmfit-backup-'+dateKey()+'.json';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u);},5000);
+  try{localStorage.setItem('hmfit_last_full_backup',''+Date.now());}catch(e){}
+  noteSheet('النسخة الاحتياطية اتحفظت ✅<br>'+Object.keys(out.userData).length+' مشترك • '+Math.round(txt.length/1024)+' كيلو<br><span class="sub">احفظ الملف في Google Drive أو مكان آمن.</span>');
+  try{render();}catch(e){}
+ }).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+}
+function backupCardHTML(){var t=0;try{t=+localStorage.getItem('hmfit_last_full_backup')||0;}catch(e){}var days=t?Math.floor((Date.now()-t)/86400000):-1;var warn=(days<0||days>=7);
+ return '<div class="card'+(warn?' glow':'')+'"'+(warn?' style="border-color:#ffb74d"':'')+'><h3>💾 نسخة احتياطية كاملة</h3><p class="sub">كل المشتركين وبياناتهم والأكواد والمحتوى في ملف واحد. '+(t?('آخر نسخة: <b style="color:#fff">'+(days===0?'النهارده':('من '+days+' يوم'))+'</b>'):'<b style="color:#ffb74d">لسه ماعملتش نسخة</b>')+(warn?' — اعمل نسخة كل أسبوع على الأقل.':'')+'</p><button class="btn btn-neon btn-block" onclick="fullBackup()">⬇️ نزّل نسخة احتياطية</button></div>';}
 function exportUsers(){
  try{
   const us=view.admUsers||[];if(!us.length)return noteSheet('مفيش مشتركين للتصدير');
