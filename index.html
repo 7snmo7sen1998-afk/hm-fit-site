@@ -1362,7 +1362,8 @@ function renderLib(){
 }
 
 /* ============ السحابة: دخول + اشتراكات + مزامنة (Firebase) ============ */
-const FB_CONFIG={apiKey:"AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8",authDomain:"hm-fit-15515.firebaseapp.com",projectId:"hm-fit-15515",storageBucket:"hm-fit-15515.firebasestorage.app",messagingSenderId:"486420299391",appId:"1:486420299391:web:082fb31fec3890f198494a"};
+// صفحة دخول جوجل بتشتغل من نفس الدومين (hm-fit.com/__/auth) عشان الموبايل والآيفون ميمنعوهاش
+const FB_CONFIG={apiKey:"AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8",authDomain:(/^(www\.)?hm-fit\.com$/.test(location.hostname)?location.hostname:"hm-fit-15515.firebaseapp.com"),projectId:"hm-fit-15515",storageBucket:"hm-fit-15515.firebasestorage.app",messagingSenderId:"486420299391",appId:"1:486420299391:web:082fb31fec3890f198494a"};
 const ADMINS=["hmohsen282@gmail.com","7snmo7sen1998@gmail.com"];
 const TRIAL_DAYS=7, WAS_M=350, WAS_Y=4200;
 const P1_END=new Date(2027,0,5,23,59,59).getTime();
