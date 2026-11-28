@@ -1758,6 +1758,7 @@ function render(){
   if(!db.profile.onboarded){a.innerHTML='';navOn('nav-home');return;}
   const v=view.name;
   if(v==='admin'){a.innerHTML=renderAdmin();navOn('nav-more');return;}
+  if(v==='comm'){a.innerHTML=renderComm();navOn('nav-more');return;}
   if(v==='coach'){a.innerHTML=coachHTML();navOn('nav-home');return;}
   if(v==='plans'){a.innerHTML=renderPaywall(false)+'<button class="btn" onclick="go(\'more\')">'+icon('back')+' رجوع</button>';navOn('nav-more');return;}
   if(v==='faq'){a.innerHTML=faqHTML();navOn('nav-more');return;}
@@ -2070,28 +2071,46 @@ const FB_CONFIG={apiKey:"AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8",authDomain:(/^
 const ADMINS=["hmohsen282@gmail.com","7snmo7sen1998@gmail.com"];
 const TRIAL_DAYS=7, WAS_M=350, WAS_Y=4200;
 const P1_END=new Date(2027,0,5,23,59,59).getTime();
+/* ===== المسوقين: أسعار ما بعد العرض + خصم العميل (d) وعمولة المسوق (c) بأرقام ثابتة — بيشتغلوا بعد ما العرض يخلص ===== */
+const COMM_START=P1_END+1000;
+const COMM_BASE={EGP:{m:350,q:899,y:3500},USD:{m:8.99,q:22.99,y:89.99}};
+const COMM_DEF={EGP:{m:{d:50,c:100},q:{d:100,c:200},y:{d:400,c:600}},USD:{m:{d:1.5,c:2.5},q:{d:3,c:5},y:{d:10,c:15}}};
 function egPrices(){const n=Date.now();
  if(n<=P1_END)return{m:99,q:249,y:999,qw:1050,tag:'\u23f3 عرض الافتتاح \u2014 ساري حتى 5 يناير (الشهر بـ 99 بدل 350)'};
- return{m:350,q:899,y:3500,qw:1050,tag:'الأسعار الأساسية'};}
+ return{m:COMM_BASE.EGP.m,q:COMM_BASE.EGP.q,y:COMM_BASE.EGP.y,qw:1050,tag:'الأسعار الأساسية'};}
 function curPrices(){return isUSD()?usdPrices():egPrices();}
 function PRICE_M(){return curPrices().m;} function PRICE_Y(){return curPrices().y;}
 function pp(plan){const p=curPrices(),base=plan==='m'?p.m:(plan==='q'?p.q:p.y);const c=view.coupon;
+ if(c&&c.type==='affil'){if(Date.now()<COMM_START)return{base:base,final:base};const dd=(((c.d||{})[isUSD()?'USD':'EGP'])||{})[plan];const dv=+(dd&&dd.d!=null?dd.d:dd)||0;return{base:base,final:Math.max(1,Math.round((base-dv)*100)/100)};}
  if(c&&(c.plan==='both'||c.plan===plan)){if(c.type==='pct')return{base:base,final:Math.max(1,Math.round(base*(1-c.value/100)))};if(c.type==='flat')return{base:base,final:Math.max(1,base-c.value)};}return{base:base,final:base};}
 function saveMsg(plan){try{var r=pp(plan);var sv=Math.round((r.base-r.final)*100)/100;if(!(sv>0))return '';if(isUSD())return ' (you save $'+sv+')';return ' (وفّرت '+sv+' جنيه)';}catch(e){return '';}}
 function cpnMsg(){try{var c=view.coupon;if(!c||!(c.value>0))return '';var EN=myRegion()==='en';var parts=[];var plans=c.plan==='both'?['m','q','y']:[c.plan];var lbl={m:EN?'Monthly':'شهري',q:EN?'3 months':'3 شهور',y:EN?'Yearly':'سنوي'};plans.forEach(function(pl){var r=pp(pl);if(r.final<r.base)parts.push(lbl[pl]+' '+(EN?'$'+r.final+' (was $'+r.base+saveMsg(pl)+')':'<b style="color:#fff">'+r.final+'</b> بدل '+r.base+saveMsg(pl)));});if(!parts.length)return EN?'Code <b>'+esc(c.code)+'</b> active (tracking code)':'كود <b>'+esc(c.code)+'</b> شغال (كود متابعة)';var head=EN?('Code <b>'+esc(c.code)+'</b> works — '):('✅ كود <b>'+esc(c.code)+'</b> شغال — ');return '<p class="sub">'+head+parts.join(' • ')+'</p>';}catch(e){return '';}}
 function applyCoupon(){
  const i=document.getElementById('cpnIn');const code=((i&&i.value)||'').trim().toUpperCase().replace(/\s+/g,'');
- if(!code)return appAlert('اكتب الكود الأول');
+ if(!code)return appAlert(myRegion()==='en'?'Type the code first':'اكتب الكود الأول');
+ applyCouponCode(code,false);
+}
+/* silent=true: كود جاي من لينك المسوق — لو فيه مشكلة منزعجش العميل برسالة */
+function applyCouponCode(code,silent){
+ const EN=myRegion()==='en';
  firebase.firestore().collection('coupons').doc(code).get().then(function(d){
-  if(!d.exists)return appAlert('الكود ده مش موجود — اتأكد من الحروف');
+  if(!d.exists){if(!silent)appAlert(EN?'This code does not exist — check the letters':'الكود ده مش موجود — اتأكد من الحروف');return;}
   const o=d.data()||{};
-  if(o.active===false)return appAlert('الكود ده موقوف حاليًا');
-  if(o.maxUses>0&&(o.used||0)>=o.maxUses)return appAlert('الكود ده خلص (وصل للحد الأقصى)');
+  if(o.active===false){if(!silent)appAlert(EN?'This code is paused right now':'الكود ده موقوف حاليًا');return;}
+  if(o.type==='affil'){
+   if(Date.now()<COMM_START){if(!silent)appAlert(EN?'This code starts working on January 6 💚\nThe launch offer price is already lower right now.':'الكود ده هيشتغل من 6 يناير 💚\nسعر عرض الافتتاح دلوقتي أقل منه أصلًا.');return;}
+   view.coupon={code:code,type:'affil',d:o.d||{},value:1,plan:'both'};view.couponInput=code;render();return;
+  }
+  if(o.maxUses>0&&(o.used||0)>=o.maxUses){if(!silent)appAlert(EN?'This code has run out':'الكود ده خلص (وصل للحد الأقصى)');return;}
   view.coupon={code:code,type:o.type||'pct',value:+o.value||0,plan:o.plan||'both'};
   view.couponInput=code;render();
- }).catch(function(){appAlert('محتاج نت عشان أتحقق من الكود');});
+ }).catch(function(){if(!silent)appAlert(EN?'You need internet to check the code':'محتاج نت عشان أتحقق من الكود');});
 }
-function couponUse(){try{if(view.coupon&&fbOK&&fbUser){const code=view.coupon.code;const fs=firebase.firestore(),b=fs.batch();b.set(fs.collection('couponUses').doc(code+'_'+fbUser.uid),{code:code,uid:fbUser.uid,ts:Date.now()});b.update(fs.collection('coupons').doc(code),{used:firebase.firestore.FieldValue.increment(1)});b.commit().catch(function(){});const pl=view.payPlan||'m',pr=pp(pl).final;firebase.firestore().collection('refs').add({code:code,email:fbUser.email,plan:pl,price:pr,ts:Date.now()});}}catch(e){}}
+/* لينك المسوق: hm-fit.com/?code=XXXX — بيتحفظ على الجهاز ويتكتب لوحده في شاشة الدفع */
+(function(){try{const q=new URLSearchParams(location.search);const c=(q.get('code')||q.get('ref')||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,30);if(c){localStorage.setItem('hmfit_refcode',c);q.delete('code');q.delete('ref');const s=q.toString();history.replaceState(null,'',location.pathname+(s?'?'+s:'')+location.hash);}}catch(e){}})();
+let _refTried=false;
+function refAutoApply(){try{if(_refTried||view.coupon||!fbOK||!fbUser)return;const c=localStorage.getItem('hmfit_refcode');if(!c)return;_refTried=true;view.couponInput=c;applyCouponCode(c,true);}catch(e){}}
+function couponUse(){try{if(view.coupon&&fbOK&&fbUser){const code=view.coupon.code;const fs=firebase.firestore(),b=fs.batch();b.set(fs.collection('couponUses').doc(code+'_'+fbUser.uid),{code:code,uid:fbUser.uid,ts:Date.now()});b.update(fs.collection('coupons').doc(code),{used:firebase.firestore.FieldValue.increment(1)});b.commit().catch(function(){});}}catch(e){}}
 const PAY_VODA="01040957360", PAY_WA="201040957360";
 const PAYPAL_ME="https://paypal.me/hmfit98";
 const PAYPAL_CLIENT_ID="BAA-RxBadynNO3EqlIynRZIxadU-RAB08oRyEm_SsiGBQ7L-33SiOB-5DQ7b8I1vwyvLJAXUeg0cALhqUI";
@@ -2104,7 +2123,7 @@ function setRegion(r){try{localStorage.setItem('hmfit_region',r);}catch(e){} try
 function resetRegion(){if(fbUser&&!isAdmin())return;try{localStorage.removeItem('hmfit_region');}catch(e){} try{if(db.profile){delete db.profile.region;save();}}catch(e){} render();}
 function usdPrices(){const n=Date.now();
  if(n<=P1_END)return{m:4.99,q:11.99,y:29.99,mw:8.99,qw:26.99,yw:107.99,tag:'launch'};
- return{m:8.99,q:22.99,y:89.99,mw:8.99,qw:26.99,yw:107.99,tag:'base'};}
+ return{m:COMM_BASE.USD.m,q:COMM_BASE.USD.q,y:COMM_BASE.USD.y,mw:8.99,qw:26.99,yw:107.99,tag:'base'};}
 function money(v){return isUSD()?'$'+v:v+' جنيه';}
 function wasM(){return isUSD()?usdPrices().mw:WAS_M;}
 function wasQ(){return isUSD()?usdPrices().qw:1050;}
@@ -2213,18 +2232,34 @@ function payAdminLoad(){
 function payReject(pid,email){askSheet('رفض طلب '+email+'؟','استخدمه لو التحويل موصلش أو الطلب غلط. العميل يقدر يبعت طلب جديد بعدها.','رفض',true,function(){firebase.firestore().collection('payreq').doc(pid).set({status:'rejected',by:fbEmail(),doneAt:Date.now()},{merge:true}).then(function(){noteSheet('اترفض');try{payAdminLoad();}catch(e){}}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});});}
 function payApprove(pid,email,plan){
  if(!email)return noteSheet('مفيش إيميل في الطلب');
- askSheet('تفعيل '+email+'؟','هتفعّل باقة <b>'+esc(plan)+'</b> من دلوقتي.','تفعيل',false,function(){
-  firebase.firestore().collection('users').where('email','==',email).limit(1).get().then(function(q){
-   if(q.empty){noteSheet('مفيش حساب مسجل بالإيميل ده');return;}
-   const doc=q.docs[0],o=doc.data()||{};
-   const now=Date.now(),D=86400000;
-   const days=plan==='y'?365:(plan==='q'?90:30);
-   const u={subUntil:Math.max(now,o.subUntil||0)+days*D,blocked:false,measUnlockUntil:now+24*3600000,actNote:now};
-   firebase.firestore().collection('users').doc(doc.id).set(u,{merge:true}).then(function(){
-    firebase.firestore().collection('payreq').doc(pid).set({status:'done',by:fbEmail(),doneAt:Date.now()},{merge:true}).then(function(){noteSheet('اتفعل ✅');try{payAdminLoad();adminLoad();}catch(e){}});
-   }).catch(function(e){noteSheet('فشل: '+(e&&e.message));});
-  }).catch(function(e){noteSheet('فشل: '+(e&&e.message));});
- });
+ const fs=firebase.firestore();
+ fs.collection('payreq').doc(pid).get().then(function(pd){
+  const pr=pd.exists?(pd.data()||{}):{};plan=pr.plan||plan;
+  const cur=(pr.region||'eg')==='eg'?'EGP':'USD';
+  return commFor(pr.coupon,plan,cur,Date.now()).then(function(cm){
+   const PN={m:'شهري',q:'3 شهور',y:'سنوي'}[plan]||plan;
+   let msg='هتفعّل باقة <b>'+PN+'</b> من دلوقتي.';
+   if(pr.price!=null)msg+='<br>المبلغ اللي العميل كتبه: <b>'+cmFmt(pr.price,cur)+'</b>';
+   if(cm)msg+='<br>🤝 كود <b dir="ltr">'+esc(cm.code)+'</b> ('+esc(cm.name)+')<br>المفروض العميل دفع <b>'+cmFmt(cm.paid,cur)+'</b> • عمولة المسوق <b>'+cmFmt(cm.comm,cur)+'</b>'+(pr.price!=null&&Math.abs((+pr.price)-cm.paid)>0.01?'<br><b style="color:#ffb74d">⚠️ المبلغ مختلف — راجع التحويل قبل التفعيل</b>':'');
+   else if(pr.coupon)msg+='<br>كود <b dir="ltr">'+esc(pr.coupon)+'</b> — من غير عمولة';
+   askSheet('تفعيل '+email+'؟',msg,'تفعيل',false,function(){
+    fs.collection('users').where('email','==',email).limit(1).get().then(function(q){
+     if(q.empty){noteSheet('مفيش حساب مسجل بالإيميل ده');return;}
+     const doc=q.docs[0],o=doc.data()||{};
+     const now=Date.now(),D=86400000;
+     const days=plan==='y'?365:(plan==='q'?90:30);
+     const u={subUntil:Math.max(now,o.subUntil||0)+days*D,blocked:false,measUnlockUntil:now+24*3600000,actNote:now};
+     fs.collection('users').doc(doc.id).set(u,{merge:true}).then(function(){
+      return fs.collection('payreq').doc(pid).set({status:'done',by:fbEmail(),doneAt:now},{merge:true});
+     }).then(function(){
+      if(!cm)return null;
+      return commSave(pid+'_'+(pr.ts||now),cm,{uid:doc.id,email:email,src:'payreq',method:pr.method||(pr.captureId?'pp':''),reported:pr.price!=null?+pr.price:null},now);
+     }).then(function(){noteSheet('اتفعل ✅'+(cm?'<br>🤝 اتسجلت عمولة '+cmFmt(cm.comm,cm.cur)+' لـ '+esc(cm.name):''));try{payAdminLoad();adminLoad();}catch(e){}})
+     .catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+    }).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+   });
+  });
+ }).catch(function(e){noteSheet('فشل تحميل الطلب: '+esc((e&&e.message)||''));});
 }
 let fbUser=null,fbSub=null,fbReady=false,fbOK=false,_cloudT=null,_lastCloud=0;
 function fbEmail(){return (fbUser&&fbUser.email||'').toLowerCase();}
@@ -2333,6 +2368,7 @@ function fbGate(){
   return null;
 }
 function renderPaywall(full){
+  setTimeout(refAutoApply,60);
   if(isUSD())return renderPaywallUSD(full);
   const em=esc(fbUser?fbUser.email:'');
   const pm=pp('m'),pq=pp('q'),py=pp('y');
@@ -2717,9 +2753,7 @@ function renderAdmin(){
   h+='<div class="card"><h3>📨 اقتراحات ومشاكل من المشتركين</h3><div id="admFbk"><p class="muted">جاري التحميل…</p></div></div>';h+='<div class="card"><h3>🤔 ليه مشتركوش؟</h3><div id="admWhy"><p class="muted">جاري التحميل…</p></div></div>';h+=ceditHTML();h+='<div class="card"><h3>🐞 أعطال التطبيق</h3><div id="admErr"><p class="muted">جاري التحميل…</p></div></div>';
   h+='<div class="card"><h3>رسالة جماعية \uD83D\uDCE9</h3><div class="row"><textarea class="full" id="anncIn" rows="1" style="flex:1;text-align:right;min-height:44px" placeholder="اكتب رسالة لكل المشتركين…"></textarea></div><div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="sendAnnc()">إرسال</button><button class="btn btn-sm" onclick="clearAnnc()">مسح</button></div><div id="anncCur"><p class="muted">جاري التحميل…</p></div><div id="anncReads"><p class="muted"></p></div></div>';
   setTimeout(anncAdminLoad,50);setTimeout(anncReadsLoad,60);setTimeout(friendStateLoad,70);setTimeout(admFbkLoad,80);setTimeout(admErrLoad,90);setTimeout(admWhyLoad,100);
-  h+='<div class="card"><h3>\uD83E\uDD1D المسوقين (أفلييت)</h3><p class="sub">كود لكل مسوق: خصم للمشتري + عمولة تتحسب تلقائي.</p>'
-    +'<div class="row"><input class="full" id="afName" style="flex:1" placeholder="اسم المسوق (مثال: كوتش أشرف)"><input class="full" id="afCode" style="flex:1;max-width:130px" placeholder="الكود"></div>'
-    +'<div class="row"><select id="afPlan" style="flex:1" onchange="afSync(1)"><option value="m">شهري بس</option><option value="q">3 شهور بس</option><option value="y">سنوي بس</option></select></div><div class="row"><input class="w" style="flex:1" type="number" id="afDisc" value="0" placeholder="خصم % (حد أقصى 20)" oninput="afSync(1)"><input class="w" style="flex:1" type="number" id="afFlat" placeholder="خصم بالجنيه" oninput="afSync(0)"></div><div class="row"><input class="w" style="flex:1" type="number" id="afRate" value="15" placeholder="عمولة % (حد أقصى 30)" oninput="afSync(1)"><input class="w" style="flex:1" type="number" id="afAmt" placeholder="عمولة بالجنيه" oninput="afSync(0)"></div><p class="sub" id="afHint"></p><div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="affilCreate()">إضافة مسوق</button></div><div id="affList"><p class="muted">جاري التحميل…</p></div></div>';
+  h+='<div class="card glow" style="cursor:pointer" onclick="view.cm=null;go(\'comm\')"><div class="row" style="margin:0;align-items:center"><span style="flex:1"><h3 style="margin:0">🤝 العمولات والمسوقين</h3><span class="sub">ملف لكل مسوق • كشف شهري • اتدفع وتصفير • PDF • حاسبة</span></span><button class="btn btn-neon btn-sm">ادخل ◀</button></div></div>';
   h+='<div class="card"><h3>\u2B50 آراء المشتركين</h3><p class="sub">اللي تظهره هنا بيبان للعملاء في الرئيسية. لو فاضية مش هيظهر حاجة خالص.</p><div class="row"><input class="full" id="rvName" style="flex:1;max-width:140px" placeholder="الاسم"><input class="full" id="rvText" style="flex:2" placeholder="نص الرأي…"></div><div class="row"><input class="w" style="flex:1" id="rvBefore" placeholder="قبل (مثال: 95 كجم)"><input class="w" style="flex:1" id="rvAfter" placeholder="بعد (مثال: 80 كجم)"></div><div class="row"><input class="full" id="rvPhoto" style="flex:1" placeholder="رابط صورة قبل/بعد (اختياري)"></div><button class="btn btn-neon btn-sm btn-block" onclick="revCreate()">نشر الرأي</button><div id="revList"><p class="muted">جاري التحميل…</p></div></div>';
   setTimeout(revAdminLoad,60);
   h+='<div class="card"><h3>🎁 أكواد الصحاب</h3><p class="sub">SAHBY20 (مصر) • RAB3Y20 (الخليج) • BUDDY20 (دولي) — كل واحد خصم 20% على الشهري بس. بتشتغل وتقف من هنا بس، ولما تبقى شغالة بيظهر للعملاء كارت "ابعته لصاحبك".</p><p class="sub">الحالة: <b id="frState">…</b></p><div class="row" id="frBtns"></div></div>';
@@ -2761,7 +2795,7 @@ function fullBackup(){
  if(!isAdmin())return;
  noteSheet('جاري تجهيز النسخة الاحتياطية… ممكن تاخد دقيقة.');
  const fs=firebase.firestore(),out={app:'HM Fit',project:FB_CONFIG.projectId,at:new Date().toISOString(),collections:{}};
- const cols=['users','coupons','affils','refs','reviews','payreq','annc','anncReads','content','feedback','errors','surveys'];
+ const cols=['users','coupons','couponUses','affils','comms','commPay','refs','reviews','payreq','annc','anncReads','content','feedback','errors','surveys'];
  function grab(name){return fs.collection(name).get().then(function(q){const o={};q.forEach(function(d){o[d.id]=d.data();});out.collections[name]=o;}).catch(function(e){out.collections[name]={_error:(e&&e.code)||'failed'};});}
  Promise.all(cols.map(grab)).then(function(){
   const uids=Object.keys(out.collections.users||{}).filter(function(k){return k!=='_error';});out.userData={};
@@ -2803,7 +2837,7 @@ function adminLoad(){
   firebase.firestore().collection('users').orderBy('createdAt','desc').limit(200).get().then(function(q){
     const arr=[];q.forEach(function(d){const o=d.data()||{};o._id=d.id;arr.push(o);});
     view.admUsers=arr;const dc={};arr.forEach(function(o){(o.devices||[]).forEach(function(d){dc[d]=(dc[d]||0)+1;});});view.devCount=dc;adminFilter();
-    try{affilLoad();}catch(e){}
+    
     firebase.firestore().collection('coupons').orderBy('createdAt','desc').limit(100).get().then(function(q){const a=[];q.forEach(function(d){const o=d.data()||{};o._id=d.id;a.push(o);});renderCoupons(a);}).catch(function(){const b=document.getElementById('cpnList');if(b)b.innerHTML='<p class="muted">فشل تحميل الأكواد</p>';});
   }).catch(function(e){box.innerHTML='<p class="muted">فشل التحميل: '+esc(e&&e.message)+'</p>';});
 }
@@ -2963,10 +2997,227 @@ function renderCoupons(arr){
  box.innerHTML='<p class="sub">'+arr.length+' كود</p>'+arr.map(function(o){
   const left=o.maxUses>0?(o.maxUses-(o.used||0))+' متبقي':'مفتوح';
   const tag=o.affil?' affil':'';
-  return '<div class="admrow"><span style="flex:1;min-width:140px"><b dir="ltr">'+esc(o._id)+'</b>'+(o.affil?' 🤝':'')+'<br><span class="muted" style="font-size:11.5px">'+(o.type==='pct'?o.value+'%':o.value+' جنيه')+' • '+(o.plan==='m'?'شهري':o.plan==='q'?'3 شهور':o.plan==='y'?'سنوي':'كل الباقات')+' • استُخدم '+(o.used||0)+' • '+left+' • '+(o.active?'🟢 شغال':'🔴 موقوف')+'</span></span>'
+  return '<div class="admrow"><span style="flex:1;min-width:140px"><b dir="ltr">'+esc(o._id)+'</b>'+(o.affil?' 🤝':'')+'<br><span class="muted" style="font-size:11.5px">'+(o.type==='affil'?'مسوق — خصم ثابت من 6 يناير (من تاب العمولات)':(o.type==='pct'?o.value+'%':o.value+' جنيه'))+' • '+(o.plan==='m'?'شهري':o.plan==='q'?'3 شهور':o.plan==='y'?'سنوي':'كل الباقات')+' • استُخدم '+(o.used||0)+' • '+left+' • '+(o.active?'🟢 شغال':'🔴 موقوف')+'</span></span>'
   +'<button class="btn btn-sm" onclick="couponToggle(\''+esc(o._id)+'\','+(!o.active)+')">'+(o.active?'إيقاف':'تشغيل')+'</button>'
   +'<button class="btn btn-sm" onclick="couponDel(\''+esc(o._id)+'\')">مسح</button></div>';
  }).join('');
+}
+/* ============ العمولات والمسوقين (تاب لوحده) ============
+   comms/{id}: عمولة لكل تفعيل بكود مسوق (بتتسجل بس من الأدمن وقت التفعيل)
+   commPay/{CODE_YYYY-MM}: علامة «اتدفع» لشهر مسوق — الشهر بيقفل وتفاصيله بتفضل في الأرشيف لحد ما تمسحها بنفسك */
+const CM_MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const CM_PL={m:'شهري',q:'3 شهور',y:'سنوي'};
+function cmR(x){return Math.round((+x||0)*100)/100;}
+function cmFmt(v,cur){v=cmR(v);return cur==='USD'?('$'+v):(v+' جنيه');}
+function monKey(t){const d=new Date(t||Date.now());return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function cmMonName(k){const p=String(k||'').split('-');return (CM_MON[(+p[1]||1)-1]||'')+' '+(p[0]||'');}
+function cmMonShift(k,n){const p=k.split('-');const d=new Date(+p[0],(+p[1]-1)+n,1);return monKey(d.getTime());}
+function cmAmt(a){const o=JSON.parse(JSON.stringify(COMM_DEF));try{['EGP','USD'].forEach(function(c){['m','q','y'].forEach(function(p){const x=a&&a.amt&&a.amt[c]&&a.amt[c][p];if(x){if(x.d!=null&&x.d>=0)o[c][p].d=+x.d;if(x.c!=null&&x.c>=0)o[c][p].c=+x.c;}});});}catch(e){}return o;}
+function cmDiscOnly(A){const o={};['EGP','USD'].forEach(function(c){o[c]={};['m','q','y'].forEach(function(p){o[c][p]=A[c][p].d;});});return o;}
+function cmMask(e){e=String(e||'');const i=e.indexOf('@');if(i<1)return e;return e.slice(0,Math.min(3,i))+'***'+e.slice(i);}
+/* حساب عمولة تفعيل: null لو الكود مش لمسوق أو قبل بداية العمولات */
+function commFor(code,plan,cur,when){
+ code=String(code||'').trim().toUpperCase();
+ if(!code||!(when>=COMM_START)||!CM_PL[plan])return Promise.resolve(null);
+ return firebase.firestore().collection('affils').doc(code).get().then(function(d){
+  if(!d.exists)return null;const a=d.data()||{};const A=cmAmt(a)[cur][plan];const base=COMM_BASE[cur][plan];
+  return {code:code,name:a.name||code,plan:plan,cur:cur,base:base,disc:cmR(A.d),paid:cmR(base-A.d),comm:cmR(A.c)};
+ }).catch(function(){return null;});
+}
+function commSave(id,cm,extra,ts){const rec=Object.assign({},cm,extra||{},{month:monKey(ts),ts:ts,by:fbEmail()});return firebase.firestore().collection('comms').doc(id).set(rec);}
+/* ---- تحميل ---- */
+function commLoad(){
+ if(!isAdmin())return;view.cm=view.cm||{month:monKey(),open:null};view.cm.loading=true;
+ const fs=firebase.firestore(),from=cmMonShift(monKey(),-24);
+ Promise.all([
+  fs.collection('affils').get(),
+  fs.collection('comms').where('month','>=',from).get(),
+  fs.collection('commPay').get()
+ ]).then(function(r){
+  const affils=[],comms=[],pays={};
+  r[0].forEach(function(d){const o=d.data()||{};o._id=d.id;affils.push(o);});
+  r[1].forEach(function(d){const o=d.data()||{};o._id=d.id;comms.push(o);});
+  r[2].forEach(function(d){pays[d.id]=d.data()||{};});
+  affils.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  comms.sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+  view.cm.data={affils:affils,comms:comms,pays:pays};view.cm.loading=false;view.cm.err='';
+  cmUpgradeCoupons(affils);cmPaint();
+ }).catch(function(e){view.cm.loading=false;view.cm.err=(e&&e.message)||'خطأ';cmPaint();});
+}
+/* أكواد المسوقين القديمة (نسبة %) بتتحول للنظام الجديد (خصم ثابت من 6 يناير) */
+function cmUpgradeCoupons(affils){try{const fs=firebase.firestore();affils.forEach(function(a){fs.collection('coupons').doc(a._id).get().then(function(c){const o=c.exists?(c.data()||{}):null;if(o&&o.type==='affil')return;return fs.collection('coupons').doc(a._id).set({type:'affil',affil:true,d:cmDiscOnly(cmAmt(a)),start:COMM_START,active:a.active!==false,plan:'both',value:0,maxUses:0,used:(o&&o.used)||0,createdAt:(o&&o.createdAt)||a.createdAt||Date.now()},{merge:true});}).catch(function(){});});}catch(e){}}
+function cmStat(code,M){
+ const L=((view.cm.data||{}).comms||[]).filter(function(r){return r.code===code&&r.month===M;});
+ const z=function(){return {n:0,base:0,disc:0,paid:0,comm:0,pl:{m:0,q:0,y:0}};};const s={n:L.length,L:L,EGP:z(),USD:z()};
+ L.forEach(function(r){const t=s[r.cur==='USD'?'USD':'EGP'];t.n++;t.base+=+r.base||0;t.disc+=+r.disc||0;t.paid+=+r.paid||0;t.comm+=+r.comm||0;t.pl[r.plan]=(t.pl[r.plan]||0)+1;});
+ ['EGP','USD'].forEach(function(c){['base','disc','paid','comm'].forEach(function(k){s[c][k]=cmR(s[c][k]);});});
+ return s;
+}
+function cmPay(code,M){return ((view.cm.data||{}).pays||{})[code+'_'+M]||null;}
+function cmMoney2(s){const a=[];if(s.EGP.comm>0||s.EGP.n)a.push(cmFmt(s.EGP.comm,'EGP'));if(s.USD.comm>0||s.USD.n)a.push(cmFmt(s.USD.comm,'USD'));return a.join(' + ')||'0';}
+/* شهور فاتت فيها عمولة ومتدفعتش */
+function cmArrears(code,M){const ms={};((view.cm.data||{}).comms||[]).forEach(function(r){if(r.code===code&&r.month<M)ms[r.month]=1;});return Object.keys(ms).sort().filter(function(k){return !cmPay(code,k);}).map(function(k){return {m:k,s:cmStat(code,k)};});}
+/* ---- الشاشة ---- */
+function renderComm(){
+ if(!isAdmin())return '<div class="card"><div class="empty">للأدمن بس.</div></div>';
+ if(!view.cm)view.cm={month:monKey(),open:null};
+ if(!view.cm.data&&!view.cm.loading)setTimeout(commLoad,30);
+ return '<div class="section-head"><h2>🤝 العمولات والمسوقين</h2><span class="badge">'+cmMonName(view.cm.month)+'</span></div><div id="cmBox">'+cmBoxHTML()+'</div><button class="btn" onclick="go(\'admin\')">'+icon('back')+' رجوع للوحة الأدمن</button>';
+}
+function cmPaint(){const b=document.getElementById('cmBox');if(b)b.innerHTML=cmBoxHTML();}
+function cmGoMonth(n){view.cm.month=cmMonShift(view.cm.month,n);view.cm.open=null;render();}
+function cmBoxHTML(){
+ const C=view.cm;if(C.err)return '<div class="card"><p class="muted">فشل التحميل: '+esc(C.err)+'</p><button class="btn btn-sm" onclick="commLoad()">حاول تاني</button></div>';
+ if(!C.data)return '<div class="card"><p class="muted">جاري التحميل…</p></div>';
+ const M=C.month,cur=monKey(),A=C.data.affils;
+ let h='';
+ if(Date.now()<COMM_START)h+='<div class="card" style="border-color:#ffb74d"><p class="sub" style="margin:0">⏳ العمولات وخصم أكواد المسوقين بيبدأوا <b style="color:#fff">6 يناير</b> (بعد عرض الافتتاح). أي تفعيل قبلها مش بيتحسب له عمولة.</p></div>';
+ /* اختيار الشهر */
+ h+='<div class="card"><div class="row" style="margin:0;align-items:center"><button class="btn btn-sm" onclick="cmGoMonth(-1)">◀ اللي قبله</button><b style="flex:1;text-align:center;font-size:17px">'+cmMonName(M)+(M===cur?' <span class="badge">الحالي</span>':'')+'</b><button class="btn btn-sm" onclick="cmGoMonth(1)"'+(M>=cur?' disabled':'')+'>اللي بعده ▶</button></div>';
+ /* إجمالي الشهر */
+ const T={EGP:{n:0,paid:0,comm:0,out:0},USD:{n:0,paid:0,comm:0,out:0}};const rank=[];
+ A.forEach(function(a){const s=cmStat(a._id,M);const pd=cmPay(a._id,M);['EGP','USD'].forEach(function(c){T[c].n+=s[c].n;T[c].paid+=s[c].paid;T[c].comm+=s[c].comm;if(pd)T[c].out+=s[c].comm;});if(s.n)rank.push({a:a,s:s});});
+ const box=function(c){const t=T[c];return '<div class="admrow" style="display:block"><b>'+(c==='EGP'?'🇪🇬 مصر — جنيه':'🌍 الخليج والعالمي — دولار')+'</b><br><span class="muted" style="font-size:12.5px">'+t.n+' اشتراك • العملاء دفعوا '+cmFmt(t.paid,c)+'<br>العمولات '+cmFmt(t.comm,c)+' • اتدفع '+cmFmt(t.out,c)+' • <b style="color:#fff">لسه عليك '+cmFmt(t.comm-t.out,c)+'</b><br>صافي HM Fit بعد العمولات '+cmFmt(t.paid-t.comm,c)+'</span></div>';};
+ h+=box('EGP')+box('USD');
+ h+='<div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="cmPdf(\'\')">📄 PDF كل المسوقين</button><button class="btn btn-sm" style="flex:1" onclick="cmCalc(\'\')">🧮 حاسبة</button><button class="btn btn-sm" onclick="commLoad()">↻</button></div></div>';
+ /* ترتيب أفضل المسوقين */
+ if(rank.length){rank.sort(function(x,y){return y.s.n-x.s.n||((y.s.EGP.comm+y.s.USD.comm*50)-(x.s.EGP.comm+x.s.USD.comm*50));});const md=['🥇','🥈','🥉'];
+  h+='<div class="card"><h3>🏆 أفضل المسوقين — '+cmMonName(M)+'</h3>'+rank.slice(0,5).map(function(r,i){return '<div class="admrow"><span style="flex:1">'+(md[i]||('#'+(i+1)))+' <b>'+esc(r.a.name||r.a._id)+'</b> <span dir="ltr" class="muted">'+esc(r.a._id)+'</span></span><span class="muted" style="font-size:12.5px">'+r.s.n+' اشتراك • '+cmMoney2(r.s)+'</span></div>';}).join('')+'</div>';}
+ /* إضافة مسوق */
+ const D=COMM_DEF;
+ h+='<div class="card"><h3>➕ مسوق أو كابتن جديد</h3><div class="row"><input class="full" id="cmName" style="flex:1" placeholder="الاسم (مثال: كوتش أشرف)"><input class="full" id="cmCode" dir="ltr" style="flex:1;max-width:140px;text-transform:uppercase" placeholder="الكود"></div><div class="row"><input class="full" id="cmWa" dir="ltr" style="flex:1" placeholder="رقم واتساب (مثال: 2010xxxxxxxx)"></div><p class="sub">الأرقام الافتراضية (تقدر تغيّرها لكل مسوق من ملفه):<br>🇪🇬 خصم العميل '+D.EGP.m.d+' / '+D.EGP.q.d+' / '+D.EGP.y.d+' جنيه • العمولة '+D.EGP.m.c+' / '+D.EGP.q.c+' / '+D.EGP.y.c+' جنيه<br>🌍 خصم العميل $'+D.USD.m.d+' / $'+D.USD.q.d+' / $'+D.USD.y.d+' • العمولة $'+D.USD.m.c+' / $'+D.USD.q.c+' / $'+D.USD.y.c+'<br><span class="muted">(شهري / 3 شهور / سنوي)</span></p><button class="btn btn-neon btn-sm btn-block" onclick="cmAdd()">إضافة</button></div>';
+ /* ملفات المسوقين */
+ h+='<div class="section-head"><h2>ملفات المسوقين</h2><span class="badge">'+A.length+'</span></div>';
+ if(!A.length)h+='<div class="card"><p class="muted">لسه مفيش مسوقين — ضيف أول واحد من فوق.</p></div>';
+ A.forEach(function(a){h+=cmFileHTML(a,M);});
+ return h;
+}
+function cmFileHTML(a,M){
+ const code=a._id,s=cmStat(code,M),pd=cmPay(code,M),open=view.cm.open===code,arr=cmArrears(code,M);
+ const st=!s.n?'<span class="muted">—</span>':(pd?'<span style="color:var(--neon)">✅ اتدفع</span>':'<span style="color:#ffb74d">⏳ مستحق</span>');
+ let h='<div class="card" style="padding:12px"><div class="affhead" style="cursor:pointer;display:flex;align-items:center;gap:8px" onclick="cmToggle(\''+esc(code)+'\')"><span style="flex:1"><b>'+esc(a.name||code)+'</b> <span dir="ltr" style="color:var(--neon)">'+esc(code)+'</span>'+(a.active===false?' <span class="badge">🔴 موقوف</span>':'')+'<br><span class="muted" style="font-size:12px">'+s.n+' اشتراك • عمولة '+cmMoney2(s)+' • '+st+(arr.length?' • <b style="color:#ff6b6b">متأخر '+arr.length+' شهر</b>':'')+'</span></span><button class="btn btn-sm">'+(open?'قفل ▲':'افتح ▼')+'</button></div>';
+ if(!open)return h+'</div>';
+ const A=cmAmt(a),link='https://hm-fit.com/?code='+encodeURIComponent(code);
+ h+='<div style="margin-top:10px">';
+ h+='<p class="sub" style="margin:0 0 6px">🔗 لينك المسوق: <b dir="ltr" style="color:#fff;word-break:break-all">'+link+'</b></p><div class="row"><button class="btn btn-sm" style="flex:1" onclick="cmCopy(\''+esc(code)+'\')">نسخ اللينك</button><button class="btn btn-sm" style="flex:1" onclick="cmEditWa(\''+esc(code)+'\')">📱 '+(a.wa?esc(a.wa):'ضيف واتساب')+'</button></div>';
+ h+='<p class="sub" style="margin:6px 0">الأرقام: 🇪🇬 خصم '+A.EGP.m.d+'/'+A.EGP.q.d+'/'+A.EGP.y.d+' • عمولة '+A.EGP.m.c+'/'+A.EGP.q.c+'/'+A.EGP.y.c+' جنيه — 🌍 خصم $'+A.USD.m.d+'/$'+A.USD.q.d+'/$'+A.USD.y.d+' • عمولة $'+A.USD.m.c+'/$'+A.USD.q.c+'/$'+A.USD.y.c+'</p>';
+ if(arr.length)h+='<div class="admrow" style="display:block;border-color:#ff6b6b"><b style="color:#ff6b6b">⚠️ شهور فاتت لسه متدفعتش</b><br>'+arr.map(function(x){return '<span class="muted">• '+cmMonName(x.m)+': '+x.s.n+' اشتراك — '+cmMoney2(x.s)+'</span> <button class="btn btn-sm" onclick="view.cm.month=\''+x.m+'\';view.cm.open=\''+esc(code)+'\';render()">افتح</button>';}).join('<br>')+'</div>';
+ /* كشف الشهر */
+ h+='<h3 style="margin:10px 0 6px">كشف '+cmMonName(M)+'</h3>';
+ if(!s.n)h+='<p class="muted">مفيش اشتراكات بالكود ده في الشهر ده.</p>';
+ else{
+  h+=s.L.map(function(r,i){return '<div class="admrow" style="display:block"><span style="font-size:12.5px"><b>'+(i+1)+'.</b> '+new Date(r.ts).toLocaleDateString('ar-EG')+' • <span dir="ltr">'+esc(r.email||'')+'</span> • '+(CM_PL[r.plan]||r.plan)+(r.src==='manual'?' • يدوي':'')+'<br><span class="muted">'+cmFmt(r.base,r.cur)+' − خصم '+cmFmt(r.disc,r.cur)+' = دفع '+cmFmt(r.paid,r.cur)+'</span> • <b style="color:var(--neon)">عمولة '+cmFmt(r.comm,r.cur)+'</b></span></div>';}).join('');
+  ['EGP','USD'].forEach(function(c){const t=s[c];if(!t.n)return;h+='<div class="admrow" style="display:block"><b>الإجمالي '+(c==='EGP'?'بالجنيه':'بالدولار')+'</b><br><span class="muted" style="font-size:12.5px">'+t.n+' اشتراك (شهري '+t.pl.m+' • 3 شهور '+t.pl.q+' • سنوي '+t.pl.y+')<br>قبل الخصم '+cmFmt(t.base,c)+' − خصم العملاء '+cmFmt(t.disc,c)+' = العملاء دفعوا '+cmFmt(t.paid,c)+'</span><br><b style="font-size:15px">عمولة '+esc(a.name||code)+': '+cmFmt(t.comm,c)+'</b> <span class="muted">• صافي HM Fit '+cmFmt(t.paid-t.comm,c)+'</span></div>';});
+  if(pd)h+='<p class="sub" style="color:var(--neon)">✅ اتدفع يوم '+new Date(pd.paidAt||0).toLocaleDateString('ar-EG')+' — '+[pd.egp?cmFmt(pd.egp,'EGP'):'',pd.usd?cmFmt(pd.usd,'USD'):''].filter(Boolean).join(' + ')+'</p>';
+ }
+ h+='<div class="row">'+(s.n?(pd?'<button class="btn btn-sm" style="flex:1" onclick="cmUnpay(\''+esc(code)+'\')">↩️ إلغاء علامة الدفع</button>':'<button class="btn btn-neon btn-sm" style="flex:1" onclick="cmMarkPaid(\''+esc(code)+'\')">✅ اتدفع — صفّر الشهر</button>'):'')+'<button class="btn btn-sm" style="flex:1" onclick="cmPdf(\''+esc(code)+'\')">📄 PDF</button><button class="btn btn-sm" style="flex:1" onclick="cmWa(\''+esc(code)+'\')">💬 واتساب</button></div>';
+ h+='<div class="row"><button class="btn btn-sm" style="flex:1" onclick="cmCalc(\''+esc(code)+'\')">🧮 حاسبة</button><button class="btn btn-sm" style="flex:1" onclick="cmEditAmt(\''+esc(code)+'\')">✏️ الأرقام</button><button class="btn btn-sm" style="flex:1" onclick="cmActive(\''+esc(code)+'\','+(a.active===false)+')">'+(a.active===false?'▶️ شغّل الكود':'⏸ وقّف الكود')+'</button></div>';
+ h+='<div class="row">'+(s.n?'<button class="btn btn-sm" style="flex:1" onclick="cmDelMonth(\''+esc(code)+'\')">🗑 مسح كشف الشهر ده</button>':'')+'<button class="btn btn-sm" style="flex:1" onclick="cmDelAff(\''+esc(code)+'\')">مسح المسوق</button></div>';
+ return h+'</div></div>';
+}
+function cmToggle(code){view.cm.open=view.cm.open===code?null:code;cmPaint();}
+function cmAff(code){return ((view.cm.data||{}).affils||[]).find(function(a){return a._id===code;})||null;}
+/* ---- إضافة / تعديل ---- */
+function cmAdd(){
+ const g=function(id){const e=document.getElementById(id);return e?e.value.trim():'';};
+ const name=g('cmName'),code=g('cmCode').toUpperCase().replace(/[^A-Z0-9_-]/g,''),wa=g('cmWa').replace(/[^0-9]/g,'');
+ if(!name||!code)return noteSheet('اكتب الاسم والكود الأول');
+ if(code.length<3)return noteSheet('الكود لازم 3 حروف على الأقل');
+ const fs=firebase.firestore();
+ fs.collection('coupons').doc(code).get().then(function(c){
+  if(c.exists){noteSheet('الكود <b dir="ltr">'+esc(code)+'</b> مستخدم قبل كده — اختار كود تاني');return;}
+  const now=Date.now();
+  return fs.collection('affils').doc(code).set({name:name,wa:wa,active:true,createdAt:now}).then(function(){
+   return fs.collection('coupons').doc(code).set({type:'affil',affil:true,d:cmDiscOnly(COMM_DEF),start:COMM_START,active:true,plan:'both',value:0,maxUses:0,used:0,createdAt:now});
+  }).then(function(){noteSheet('اتضاف ✅ '+esc(name)+'<br>الكود: <b dir="ltr">'+esc(code)+'</b><br>اللينك: <span dir="ltr">hm-fit.com/?code='+esc(code)+'</span>');view.cm.open=code;commLoad();});
+ }).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+}
+function cmActive(code,on){const fs=firebase.firestore();fs.collection('affils').doc(code).set({active:on},{merge:true}).then(function(){return fs.collection('coupons').doc(code).set({active:on},{merge:true});}).then(function(){noteSheet(on?'الكود اشتغل ✅':'الكود اتوقف ⏸ — العملاء مش هيقدروا يستخدموه');commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});}
+function cmEditWa(code){const a=cmAff(code)||{};inputSheet('رقم واتساب '+(a.name||code),a.wa||'',[],'حفظ',function(v){v=String(v||'').replace(/[^0-9]/g,'');firebase.firestore().collection('affils').doc(code).set({wa:v},{merge:true}).then(function(){commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});});}
+function cmCopy(code){const t='https://hm-fit.com/?code='+code;try{navigator.clipboard.writeText(t).then(function(){noteSheet('اتنسخ ✅<br><span dir="ltr">'+esc(t)+'</span>');},function(){noteSheet('<span dir="ltr">'+esc(t)+'</span>');});}catch(e){noteSheet('<span dir="ltr">'+esc(t)+'</span>');}}
+function cmEditAmt(code){
+ const a=cmAff(code)||{},A=cmAmt(a);
+ const inp=function(c,p,k){return '<input class="w" type="number" step="0.01" min="0" id="cmA_'+c+p+k+'" value="'+A[c][p][k]+'" style="flex:1;min-width:0">';};
+ const blk=function(c){return '<p class="sub" style="margin:8px 0 2px"><b>'+(c==='EGP'?'🇪🇬 مصر (جنيه)':'🌍 الخليج والعالمي (دولار)')+'</b> — السعر '+COMM_BASE[c].m+' / '+COMM_BASE[c].q+' / '+COMM_BASE[c].y+'</p>'+['m','q','y'].map(function(p){return '<div class="row" style="margin:2px 0;align-items:center"><span style="width:62px;font-size:12.5px">'+CM_PL[p]+'</span><span class="muted" style="font-size:11px">خصم</span>'+inp(c,p,'d')+'<span class="muted" style="font-size:11px">عمولة</span>'+inp(c,p,'c')+'</div>';}).join('');};
+ _sheetFn=function(){
+  const amt={EGP:{},USD:{}};let bad='';
+  ['EGP','USD'].forEach(function(c){['m','q','y'].forEach(function(p){const d=cmR(window._cmA[c+p+'d']),cc=cmR(window._cmA[c+p+'c']);if(d<0||cc<0||d>=COMM_BASE[c][p]||cc>COMM_BASE[c][p]-d)bad=CM_PL[p]+' '+(c==='EGP'?'جنيه':'دولار');amt[c][p]={d:d,c:cc};});});
+  if(bad)return noteSheet('الأرقام مش منطقية في: '+bad+'<br>الخصم + العمولة لازم يبقوا أقل من السعر.');
+  const fs=firebase.firestore();
+  fs.collection('affils').doc(code).set({amt:amt},{merge:true}).then(function(){return fs.collection('coupons').doc(code).set({type:'affil',affil:true,d:cmDiscOnly(amt),start:COMM_START},{merge:true});}).then(function(){noteSheet('اتحفظ ✅<br><span class="sub">الأرقام الجديدة بتسري على التفعيلات الجاية بس — اللي اتسجل قبل كده مش بيتغير.</span>');commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+ };
+ openSheet('أرقام '+(a.name||code),blk('EGP')+blk('USD')+'<div class="row"><button class="btn btn-sm" style="flex:1" onclick="cmResetAmt()">الافتراضي</button></div><div class="row"><button class="btn" style="flex:1" onclick="closePicker()">إلغاء</button><button class="btn btn-neon" style="flex:1" onclick="cmGrabAmt();sheetGo()">حفظ</button></div>');
+}
+function cmGrabAmt(){window._cmA={};['EGP','USD'].forEach(function(c){['m','q','y'].forEach(function(p){['d','c'].forEach(function(k){const e=document.getElementById('cmA_'+c+p+k);window._cmA[c+p+k]=e?e.value:0;});});});}
+function cmResetAmt(){['EGP','USD'].forEach(function(c){['m','q','y'].forEach(function(p){['d','c'].forEach(function(k){const e=document.getElementById('cmA_'+c+p+k);if(e)e.value=COMM_DEF[c][p][k];});});});}
+/* ---- الدفع والتصفير ---- */
+function cmMarkPaid(code){
+ const M=view.cm.month,a=cmAff(code)||{},s=cmStat(code,M);
+ askSheet('دفعت عمولة '+(a.name||code)+'؟','شهر <b>'+cmMonName(M)+'</b><br>'+s.n+' اشتراك • <b>'+cmMoney2(s)+'</b><br><span class="sub">الشهر هيتقفل ويتصفّر، وتفاصيله هتفضل في الأرشيف وتقدر تنزّل الـPDF بتاعه في أي وقت.</span>','أيوه اتدفع',false,function(){
+  firebase.firestore().collection('commPay').doc(code+'_'+M).set({code:code,month:M,egp:s.EGP.comm,usd:s.USD.comm,n:s.n,paidAt:Date.now(),by:fbEmail()}).then(function(){noteSheet('اتسجل إنه اتدفع ✅');commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+ });
+}
+function cmUnpay(code){const M=view.cm.month;askSheet('إلغاء علامة الدفع؟','الشهر ده هيرجع «مستحق» تاني.','إلغاء العلامة',true,function(){firebase.firestore().collection('commPay').doc(code+'_'+M).delete().then(function(){commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});});}
+function cmDelMonth(code){
+ const M=view.cm.month,a=cmAff(code)||{},s=cmStat(code,M);
+ askSheet('مسح كشف '+cmMonName(M)+'؟','هتمسح '+s.n+' عمولة لـ <b>'+esc(a.name||code)+'</b> في الشهر ده نهائيًا.<br><b style="color:#ff6b6b">المسح مش بيرجع</b> — نزّل الـPDF الأول لو محتاجه.','كمّل',true,function(){
+  setTimeout(function(){askSheet('متأكد؟ آخر تأكيد','مسح كشف <b>'+esc(a.name||code)+'</b> — '+cmMonName(M)+' نهائيًا.','امسح نهائيًا',true,function(){
+   const fs=firebase.firestore(),b=fs.batch();s.L.forEach(function(r){b.delete(fs.collection('comms').doc(r._id));});b.delete(fs.collection('commPay').doc(code+'_'+M));
+   b.commit().then(function(){noteSheet('اتمسح');commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});
+  });},250);
+ });
+}
+function cmDelAff(code){const a=cmAff(code)||{};askSheet('مسح '+(a.name||code)+'؟','الكود هيتشال وميشتغلش تاني.<br>كشوف العمولات القديمة بتاعته هتفضل محفوظة.','مسح',true,function(){const fs=firebase.firestore();Promise.all([fs.collection('affils').doc(code).delete(),fs.collection('coupons').doc(code).delete()]).then(function(){view.cm.open=null;noteSheet('اتمسح');commLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});});}
+/* ---- الحاسبة ---- */
+function cmCalc(code){
+ const a=code?cmAff(code):null,A=cmAmt(a);window._cmCalcA=A;
+ openSheet('🧮 حاسبة'+(a?' — '+(a.name||code):''),'<div class="row"><select id="ccCur" style="flex:1" onchange="cmCalcUpd()"><option value="EGP">🇪🇬 جنيه</option><option value="USD">🌍 دولار</option></select></div><div class="row" style="align-items:center"><span style="flex:1">شهري</span><input class="w" type="number" min="0" id="ccm" value="5" style="flex:1" oninput="cmCalcUpd()"></div><div class="row" style="align-items:center"><span style="flex:1">3 شهور</span><input class="w" type="number" min="0" id="ccq" value="0" style="flex:1" oninput="cmCalcUpd()"></div><div class="row" style="align-items:center"><span style="flex:1">سنوي</span><input class="w" type="number" min="0" id="ccy" value="0" style="flex:1" oninput="cmCalcUpd()"></div><div id="ccOut" class="admrow" style="display:block;line-height:2"></div><button class="btn btn-neon btn-block" onclick="closePicker()">تمام</button>');
+ setTimeout(cmCalcUpd,30);
+}
+function cmCalcUpd(){try{
+ const A=window._cmCalcA||COMM_DEF,c=(document.getElementById('ccCur')||{}).value||'EGP';
+ let n=0,base=0,disc=0,comm=0,lines=[];
+ ['m','q','y'].forEach(function(p){const k=Math.max(0,Math.floor(+((document.getElementById('cc'+p)||{}).value)||0));if(!k)return;n+=k;const b=COMM_BASE[c][p],d=A[c][p].d,cc=A[c][p].c;base+=k*b;disc+=k*d;comm+=k*cc;lines.push(k+' '+CM_PL[p]+' × '+cmFmt(b,c)+' = '+cmFmt(k*b,c));});
+ const o=document.getElementById('ccOut');if(!o)return;
+ if(!n){o.innerHTML='<span class="muted">اكتب عدد الاشتراكات</span>';return;}
+ o.innerHTML=lines.join('<br>')+'<br>خصم العملاء: − '+cmFmt(disc,c)+'<br>العملاء دفعوا: <b>'+cmFmt(base-disc,c)+'</b><br>عمولة المسوق: <b style="color:var(--neon);font-size:16px">'+cmFmt(comm,c)+'</b><br>صافي HM Fit: <b>'+cmFmt(base-disc-comm,c)+'</b>';
+}catch(e){}}
+/* ---- واتساب ---- */
+function cmWa(code){
+ const M=view.cm.month,a=cmAff(code)||{},s=cmStat(code,M),pd=cmPay(code,M);
+ let t='أهلاً '+(a.name||'')+' 👋\nكشف عمولاتك من HM Fit — شهر '+cmMonName(M)+'\nالكود: '+code+'\n';
+ ['EGP','USD'].forEach(function(c){const x=s[c];if(!x.n)return;t+='\n'+(c==='EGP'?'🇪🇬 مصر':'🌍 دولي')+': '+x.n+' اشتراك (شهري '+x.pl.m+' • 3 شهور '+x.pl.q+' • سنوي '+x.pl.y+')\nعمولتك: '+cmFmt(x.comm,c)+'\n';});
+ if(!s.n)t+='\nمفيش اشتراكات الشهر ده لسه — يلا نكسّر الدنيا الشهر الجاي 💪\n';
+ t+='\nالحالة: '+(pd?('✅ اتحولت يوم '+new Date(pd.paidAt).toLocaleDateString('ar-EG')):'⏳ هتتحول قريب')+'\nلينكك: hm-fit.com/?code='+code+'\nشكرًا ليك 💚';
+ const n=String(a.wa||'').replace(/[^0-9]/g,'');
+ window.open('https://wa.me/'+n+'?text='+encodeURIComponent(t),'_blank');
+}
+/* ---- PDF (نافذة طباعة → حفظ PDF) ---- */
+function cmPdf(code){
+ const M=view.cm.month,A=((view.cm.data||{}).affils||[]).filter(function(a){return code?a._id===code:cmStat(a._id,M).n>0;});
+ if(!A.length)return noteSheet('مفيش عمولات في '+cmMonName(M)+' تتطبع.');
+ const e=function(x){return esc(x==null?'':String(x));};
+ const css='@page{size:A4;margin:14mm}body{font-family:Tajawal,Tahoma,Arial,sans-serif;direction:rtl;color:#111;margin:0}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:14px 0 6px}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #00b85c;padding-bottom:8px;margin-bottom:10px}.brand{font-weight:900;font-size:22px}.brand i{font-style:normal;color:#00b85c}.mut{color:#555;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}th,td{border:1px solid #bbb;padding:5px 6px;text-align:center}th{background:#eafaf1}tfoot td{font-weight:700;background:#f6f6f6}.tot{border:2px solid #00b85c;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:14px}.tot b{font-size:17px}.sig{display:flex;gap:30px;margin-top:28px;font-size:13px}.sig div{flex:1;border-top:1px solid #333;padding-top:6px}.paid{color:#00a050;font-weight:700}.due{color:#c77700;font-weight:700}';
+ const head=function(t){return '<div class="top"><div><div class="brand">HM <i>Fit</i></div><div class="mut">hm-fit.com</div></div><div style="text-align:left"><h1>'+t+'</h1><div class="mut">شهر '+cmMonName(M)+' • اتطبع '+new Date().toLocaleDateString('ar-EG')+'</div></div></div>';};
+ let body='';
+ if(!code&&A.length>1){
+  let rows='',T={EGP:{n:0,c:0},USD:{n:0,c:0}};
+  A.forEach(function(a,i){const s=cmStat(a._id,M),pd=cmPay(a._id,M);['EGP','USD'].forEach(function(c){T[c].n+=s[c].n;T[c].c+=s[c].comm;});rows+='<tr><td>'+(i+1)+'</td><td>'+e(a.name)+'</td><td dir="ltr">'+e(a._id)+'</td><td>'+s.n+'</td><td>'+(s.EGP.comm?cmFmt(s.EGP.comm,'EGP'):'—')+'</td><td>'+(s.USD.comm?cmFmt(s.USD.comm,'USD'):'—')+'</td><td class="'+(pd?'paid':'due')+'">'+(pd?'اتدفع':'مستحق')+'</td></tr>';});
+  body+='<div class="pg">'+head('ملخص عمولات المسوقين')+'<table><thead><tr><th>#</th><th>المسوق</th><th>الكود</th><th>اشتراكات</th><th>العمولة (جنيه)</th><th>العمولة (دولار)</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td colspan="3">الإجمالي</td><td>'+(T.EGP.n+T.USD.n)+'</td><td>'+cmFmt(T.EGP.c,'EGP')+'</td><td>'+cmFmt(T.USD.c,'USD')+'</td><td></td></tr></tfoot></table></div>';
+ }
+ A.forEach(function(a){
+  const s=cmStat(a._id,M),pd=cmPay(a._id,M);
+  body+='<div class="pg">'+head('كشف عمولات')+'<h2>'+e(a.name)+' — الكود <span dir="ltr">'+e(a._id)+'</span></h2>';
+  ['EGP','USD'].forEach(function(c){const L=s.L.filter(function(r){return (r.cur==='USD'?'USD':'EGP')===c;});if(!L.length)return;const t=s[c];
+   body+='<p class="mut" style="margin:10px 0 0"><b>'+(c==='EGP'?'🇪🇬 مصر — بالجنيه':'🌍 الخليج والعالمي — بالدولار')+'</b></p><table><thead><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>الباقة</th><th>السعر</th><th>خصم العميل</th><th>دفع</th><th>العمولة</th></tr></thead><tbody>'+L.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td>'+new Date(r.ts).toLocaleDateString('ar-EG')+'</td><td dir="ltr">'+e(cmMask(r.email))+'</td><td>'+(CM_PL[r.plan]||r.plan)+'</td><td>'+cmFmt(r.base,c)+'</td><td>'+cmFmt(r.disc,c)+'</td><td>'+cmFmt(r.paid,c)+'</td><td><b>'+cmFmt(r.comm,c)+'</b></td></tr>';}).join('')+'</tbody><tfoot><tr><td colspan="4">الإجمالي ('+t.n+' اشتراك)</td><td>'+cmFmt(t.base,c)+'</td><td>'+cmFmt(t.disc,c)+'</td><td>'+cmFmt(t.paid,c)+'</td><td>'+cmFmt(t.comm,c)+'</td></tr></tfoot></table>'
+    +'<div class="tot">'+t.n+' اشتراك (شهري '+t.pl.m+' • 3 شهور '+t.pl.q+' • سنوي '+t.pl.y+') — العملاء دفعوا '+cmFmt(t.paid,c)+'<br>عمولة '+e(a.name)+': <b>'+cmFmt(t.comm,c)+'</b></div>';});
+  if(!s.n)body+='<p>مفيش اشتراكات بالكود ده في الشهر ده.</p>';
+  body+='<p>الحالة: '+(pd?'<span class="paid">✅ اتدفع يوم '+new Date(pd.paidAt).toLocaleDateString('ar-EG')+'</span>':'<span class="due">⏳ مستحق</span>')+'</p><div class="sig"><div>توقيع المسوق</div><div>توقيع الإدارة</div><div>التاريخ</div></div></div>';
+ });
+ const w=window.open('','_blank');
+ if(!w)return noteSheet('المتصفح منع النافذة — اسمح بالنوافذ المنبثقة لـ hm-fit.com وجرّب تاني.');
+ w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>HM-Fit-'+(code||'commissions')+'-'+M+'</title><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet"><style>'+css+'</style></head><body>'+body+'</body></html>');w.document.close();
+ setTimeout(function(){try{w.focus();w.print();}catch(x){}},900);
 }
 function adminActGo(btn){try{var sl=btn.parentNode.querySelector(".actsel");if(!sl)return;var id=sl.getAttribute("data-uid");adminAct(id,sl.value);}catch(e){}}
 function adminAct(uid,act){
@@ -2982,6 +3233,19 @@ function adminAct(uid,act){
     /* الطول والهدف والنشاط بيتفتحوا 24 ساعة مع كل اشتراك جديد بس (مش مع تمديد الأسبوع) */
     if(act==='block')u={blocked:!o.blocked};else{u.actNote=now;if(act!=='week')u.measUnlockUntil=now+24*3600000;}
     const label=act==='month'?'تفعيل شهر لـ ':act==='quarter'?'تفعيل 3 شهور لـ ':act==='year'?'تفعيل سنة لـ ':act==='week'?'تمديد أسبوع لـ ':'تغيير حالة ';
+    /* تفعيل يدوي بكود مسوق (اختياري) — العمولة بتتسجل بعملة نسخة العميل */
+    const apl=act==='month'?'m':act==='quarter'?'q':act==='year'?'y':'';
+    if(apl){
+     const cur=(o.region||'eg')==='eg'?'EGP':'USD';
+     _sheetFn=function(){const code=String(window._actCode||'').trim().toUpperCase().replace(/\s+/g,'');window._actCode='';
+      ref.set(u,{merge:true}).then(function(){
+       if(!code)return null;
+       return commFor(code,apl,cur,now).then(function(cm){if(!cm){noteSheet('اتفعل ✅<br><b style="color:#ffb74d">الكود '+esc(code)+' مش لمسوق'+(now<COMM_START?' (أو العمولات لسه مبدأتش — بتبدأ 6 يناير)':'')+' — مفيش عمولة.</b>');return 'x';}
+        return commSave('man_'+uid+'_'+now,cm,{uid:uid,email:o.email||'',src:'manual',method:'manual',reported:null},now).then(function(){noteSheet('اتفعل ✅<br>🤝 اتسجلت عمولة '+cmFmt(cm.comm,cur)+' لـ '+esc(cm.name));return 'x';});});
+      }).then(function(r){adminLoad();}).catch(function(e){noteSheet('فشل: '+esc((e&&e.message)||''));});};
+     openSheet('تأكيد','<p class="sub" style="text-align:center;line-height:2.1">هل '+label+'<b>'+esc(o.email||uid)+'</b>؟<br>النسخة: '+(cur==='EGP'?'🇪🇬 مصر (جنيه)':'🌍 دولار')+'</p><input class="full" id="actCode" dir="ltr" placeholder="كود المسوق (اختياري)" style="text-transform:uppercase"><div class="row"><button class="btn" style="flex:1" onclick="closePicker()">إلغاء</button><button class="btn btn-neon" style="flex:1" onclick="window._actCode=(document.getElementById(\'actCode\')||{}).value||\'\';sheetGo()">تأكيد</button></div>');
+     return;
+    }
     _sheetFn=function(){ref.set(u,{merge:true}).then(function(){adminLoad();}).catch(function(e){noteSheet('فشل: '+(e&&e.message));});};
     askSheet('تأكيد','هل '+label+'<b>'+esc(o.email||uid)+'</b>؟','تأكيد',act==='block',function(){ref.set(u,{merge:true}).then(function(){adminLoad();}).catch(function(e){noteSheet('فشل: '+(e&&e.message));});});
     return;
