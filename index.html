@@ -707,7 +707,7 @@ function trPlan(split,days,level,gender,place){
  const perCap=(split==='bro'||split==='arnold')?10:8;
  const plan=seq.map(function(){return {};});
  TR_MUSCLES.forEach(function(m,mi){if(!freq[m]||!vol[m])return;const idx=[];dayMus.forEach(function(ms,i){if(ms.indexOf(m)>-1)idx.push(i);});
-  // البنات (نظام 5 أيام): يوم الجلوتس الجلوتس فيه الأغلبية، ويوم الكوادز الكوادز فيه الأغلبية
+  // البنات (نظام 5 أيام): اليوم اللي أغلبه جلوتس، واليوم اللي أغلبه كوادز
   const W=gender==='f'?idx.map(function(i){const k=seq[i][0];return (TR_DAY_W[k]&&TR_DAY_W[k][m])||1;}):null;
   if(W&&W.some(function(w){return w!==1;})){const tw=W.reduce(function(a,b){return a+b;},0);let left=vol[m];idx.forEach(function(i,k){const s=k===idx.length-1?left:Math.round(vol[m]*W[k]/tw);left-=s;plan[i][m]=Math.min(perCap,Math.max(0,s));});return;}
   const base=Math.floor(vol[m]/idx.length);let extra=vol[m]-base*idx.length;
@@ -1010,7 +1010,7 @@ const I18N={
 'جاري التحميل…':'Loading…','مفيش نتائج':'No results','مفيش بديل مناسب في نفس المجموعة':'No suitable alternative in the same group','فشل التحميل:':'Load failed:','فشل التحميل':'Load failed','فشل تحميل الأكواد':'Failed to load codes','فشل تحميل المسوقين':'Failed to load marketers','فشل التصدير':'Export failed','مفيش مشتركين للتصدير':'No members to export','فشلت — افتح النت وحاول':'Failed — check internet and retry','تعذر الحفظ':'Could not save','عطل تقني:':'Error:','عطل في التشغيل:':'Startup error:','خد سكرين شوت وابعته':'take a screenshot and send it',
 'الصورة دي مش نافعة':'That image did not work','المتصفح ده مش بيدعم الصور':'This browser does not support images','القياس اتحفظ من غير الصورة لأن المساحة مليانة.':'Measurement saved without photo — storage is full.','مساحة التخزين على الجهاز اتملت ومش قادر أحفظ التعديل ده!':'Device storage is full and I cannot save this!',
 'دخول بجوجل':'Sign in with Google','تسجيل خروج؟':'Log out?','هتخرج من حسابك على الجهاز ده. بياناتك محفوظة في السحابة وهرجع لما تدخل تاني.':'You will log out on this device. Your data is safe in the cloud and returns when you sign in again.',
-'مش مسجل دخول.':'Not signed in.','وضع أوفلاين — المزامنة محتاجةة نت.':'Offline — sync needs internet.','لسه متمتش — افتح النت':'Not synced yet — go online','آخر مزامنة:':'Last sync:','مزامنة دلوقتي':'Sync now','اتزامنت ✓':'Synced ✓','اتحفظت على جهازك — وهتتزامن مع النت':'Saved on device — will sync when online','اتحفظت بياناتك ✅':'Saved ✅','اتمسح ✅':'Deleted ✅','اتمسحت':'Deleted','اتنشر ✅':'Published ✅','اتعمل ✅':'Done ✅','اتبعتت لكل المشتركين ✅':'Sent to all members ✅','اتصدّر':'Exported',
+'مش مسجل دخول.':'Not signed in.','وضع أوفلاين — المزامنة محتاجة نت.':'Offline — sync needs internet.','لسه متمتش — افتح النت':'Not synced yet — go online','آخر مزامنة:':'Last sync:','مزامنة دلوقتي':'Sync now','اتزامنت ✓':'Synced ✓','اتحفظت على جهازك — وهتتزامن مع النت':'Saved on device — will sync when online','اتحفظت بياناتك ✅':'Saved ✅','اتمسح ✅':'Deleted ✅','اتمسحت':'Deleted','اتنشر ✅':'Published ✅','اتعمل ✅':'Done ✅','اتبعتت لكل المشتركين ✅':'Sent to all members ✅','اتصدّر':'Exported',
 'الإيميل':'Email','الحالة':'Status','المزامنة':'Sync','حسابي والمزامنة':'My account & sync','بياناتي ✅':'My info ✅','بياناتي':'My info','تعديل التمارين والمجاميع':'Edit exercises & sets',
 'الوزن (كجم)':'Weight (kg)','الطول (سم)':'Height (cm)','العمر':'Age','ذكر':'Male','أنثى':'Female','الوزن':'Weight','الطول':'Length','الدهون':'Body fat','الدهون % (اختياري)':'Body fat % (optional)','القياسات':'Measurements','الصدر / الوسط':'Chest / Waist','الدراع / الفخد':'Arm / Thigh','العمر':'Age','النوع / النشاط':'Type / Activity','أيام التمرين':'Training days','تمارين الأوزان':'Weight exercises','حفظ القياس':'Save measurement','دخل أي قياس الأول':'Enter a measurement first','حذف القياس؟':'Delete measurement?','القياس ده هيتمسح نهائي.':'This measurement will be permanently deleted.','مسح نهائي':'Delete forever',
 'تخسيس':'Cut','ثبات':'Maintain','زيادة':'Bulk','زيادة عضلات ووزن صحي':'Gain muscle and healthy weight','نزول دهون مع الحفاظ على العضلات':'Lose fat while keeping muscle','تحافظ على وزنك وشكلك':'Keep your weight and shape',
@@ -1043,6 +1043,68 @@ const I18N={
 'وقت الراحة بين المجاميع':'Rest between sets','إخفاء':'Hide','إخفاء من الرئيسية':'Hide from Home','إظهار':'Show','إظهار في الرئيسية':'Show on Home','حذف':'Delete','سجّل مجموعة واحدة على الأقل النهارده الأول، وبعدين شارك تمرينتك.':'Log at least one set today first, then share your workout.','حذف التمرين؟':'Delete exercise?','هيتمسح من اليوم ده نهائي ومش هيرجع.':'will be permanently removed from this day.','برنامج جديد؟':'New program?','البرنامج الحالي هيتمسح وتبدأ من الأول. بيانات أوزانك المسجلة مش هتتمسح.':'The current program will be deleted and you start over. Your logged weights stay saved.','امسح وابدأ':'Delete and start','حذف المجموعة؟':'Delete set?','المجموعة دي هتتمسح من السجل نهائي.':'This set will be permanently deleted from the log.','تصفير أحسن وزن؟':'Reset best weight?','«أحسن وزن» للتمرين ده هيرجع يتحسب من جديد. السجل نفسه مش هيتمسح.':'Best weight for this exercise restarts. The log itself stays.','صفّر':'Reset','حذف القياس؟':'Delete measurement?','القياس ده هيتمسح نهائي.':'This measurement will be permanently deleted.','تسجيل خروج؟':'Log out?','هتخرج من حسابك على الجهاز ده. بياناتك محفوظة في السحابة وهرجع لما تدخل تاني.':'You will log out on this device. Your data is safe in the cloud and returns when you sign in again.','خروج':'Log out','كمّل كده':'Continue anyway','جلسات تقيلة':'Heavy sessions','Bro Split في 3 أيام بس = جلسات طويلة (20-30 مجموعة).<br>لو أول مرة جرّب Upper / Lower أخف.':'Bro Split on only 3 days means long sessions (20-30 sets).<br>If it is your first time, try the lighter Upper / Lower.','النظام ده في 3 أيام = جلسات طويلة (20-30 مجموعة).<br>لو طاقتك قليلة جرّب Full Body أو زوّد يوم.':'This split on 3 days means long sessions (20-30 sets).<br>If your energy is low, try Full Body or add a day.','غير معروف':'unknown','كارديو':'Cardio','تمارين هوائية بمؤقت • مشي، جري، نط والمزيد':'Timed cardio with timer • walk, run, jump and more','نظام تدريبي':'Training programs','أيامك في الأسبوع':'Days per week','تمارين مسجلة':'Logged exercises','لسه مسجلتش أوزان.':'No weights logged yet.','دوس «تمرين» واختار من المكتبة أو من تمرين اليوم.':'Tap "Workout" and pick from the library or today\'s session.','اليوم فاضي.':'Today is empty.','ضيف تمارين من المكتبة.':'Add exercises from the library.','(كجم)':'(kg)','(سم)':'(cm)','(اختياري)':'(optional)','ملاحظة (اختياري) — مثلا: كتف وجعني / كانت سهلة':'Note (optional) — e.g. shoulder hurt / it was easy','أيام/أسبوع':'days/week','العدات':'Reps','عدات':'reps','اسم المسوق (مثال: كوتش أشرف)':'Marketer name (e.g. Coach Ashraf)','الكود':'Code','الكود (مثال: RAMADAN20)':'Code (e.g. RAMADAN20)','القيمة (20 = 20% أو 20 جنيه)':'Value (20 = 20% or 20 EGP)','عدد مرات (فاضي = بلا حد)':'Uses (empty = unlimited)','الاسم':'Name','نص الرأي…':'Review text…','ابحث…':'Search…','اسمك (اختياري — يظهر في التحية)':'Your name (optional — shown in greeting)','WhatsApp / واتساب (e.g. +1..., +44..., 01...)':'WhatsApp (e.g. +1..., +44..., 01...)','Confirm number / أكّد الرقم':'Confirm number',
 };
 const MSA={
+'اشترك وكمّل من غير توقف 💪':'اشترك وواصل دون توقف 💪',
+'لسه في فترة التجربة — اشترك دلوقتي والاشتراك هيبدأ من يوم التفعيل:':'ما زلت في فترة التجربة — اشترك الآن وسيبدأ اشتراكك من يوم التفعيل:',
+'اشتراكك شغال — التجديد بيتضاف على المدة اللي فاضلة ليك:':'اشتراكك فعّال — التجديد يُضاف إلى المدة المتبقية لك:',
+'✅ اتمرنت النهارده':'✅ تمرّنت اليوم',
+'(مش من جوه واتساب)':'(وليس من داخل واتساب)',
+'2) دوس':'2) اضغط',
+'فوق ←':'في الأعلى ←',
+'من شاشتك — هتفتح ملء الشاشة وتشتغل أوفلاين':'من شاشتك — سيفتح بملء الشاشة ويعمل دون اتصال',
+'افتح اللينك':'افتح الرابط',
+'تمارين هوائية بمؤقت • مشي، جري، نط والمزيد':'تمارين هوائية بمؤقت • مشي، جري، قفز والمزيد',
+'ده تمرين النهارده':'هذا تمرين اليوم',
+'اتمرن اليوم ده':'تمرّن في هذا اليوم',
+'(النهارده)':'(اليوم)',
+'— تحت كده لازم متابعة دكتور.':'— أقل من ذلك يلزم متابعة الطبيب.',
+'الماكروز اليومية بتاعتك':'الماكروز اليومية الخاصة بك',
+'سعراتك والماكروز والقواعد اللي فوق مفتوحين ليك طول التجربة.':'سعراتك والماكروز والقواعد أعلاه متاحة لك طوال فترة التجربة.',
+'7-10 آلاف خطوة في اليوم بيساعدوا في الحرق وصحة القلب من غير ما يأثروا على تعافيك.':'7-10 آلاف خطوة يوميًا تساعد على الحرق وصحة القلب دون التأثير على تعافيك.',
+'اتوزن مرة في الأسبوع، نفس اليوم، الصبح بعد الحمام وقبل الأكل — عشان الرقم يبقى صادق ومتغيرش بالأكل والمية.':'قِس وزنك مرة في الأسبوع، في اليوم نفسه، صباحًا بعد دخول الحمام وقبل الأكل — ليكون الرقم دقيقًا ولا يتأثر بالأكل والماء.',
+'كام تمرينة عايز تلعبها كل أسبوع؟ وهدفك تخسيس ولا ثبات ولا زيادة؟':'كم تمرينًا تريد في الأسبوع؟ وهل هدفك التخسيس أم الثبات أم الزيادة؟',
+'بياناتك بتتحفظ على حسابك وبتتزامن تلقائيًا لما النت يرجع — وتشتغل أوفلاين في التمرين.':'تُحفظ بياناتك على حسابك وتتزامن تلقائيًا عند عودة الإنترنت — ويعمل التطبيق دون اتصال أثناء التمرين.',
+'🗑️ امسح بياناتي':'🗑️ حذف بياناتي',
+'امسح بياناتي…':'حذف بياناتي…',
+'بيمسح تمارينك وأوزانك وقياساتك وصورك وأكلك وبروفايلك من الموبايل ومن السحابة. حسابك واشتراكك بيفضلوا زي ما هم. لو عايز تمسح الحساب نفسه ابعتلنا رسالة من الكارت اللي فوق.':'يحذف تمارينك وأوزانك وقياساتك وصورك وأكلك وملفك الشخصي من الجوال ومن السحابة. يبقى حسابك واشتراكك كما هما. لحذف الحساب نفسه أرسل لنا رسالة من البطاقة أعلاه.',
+'بياناتك محفوظة على المتصفح ده بس. لو مسحت بيانات المتصفح أو غيرت موبايلك هتضيع — اعمل نسخة كل فترة وابعتها لنفسك على واتساب أو Drive.':'بياناتك محفوظة على هذا المتصفح فقط. إذا مسحت بيانات المتصفح أو غيّرت جوالك ستضيع — احفظ نسخة من وقت لآخر وأرسلها لنفسك على واتساب أو Drive.',
+'لسه معملتش':'لم تقم بذلك بعد',
+'HM Fit — نسخة السحابة. بياناتك بتتزامن تلقائيًا لما النت يرجع.':'HM Fit — نسخة السحابة. تتزامن بياناتك تلقائيًا عند عودة الإنترنت.',
+'🧭 اعرض جولة التطبيق تاني':'🧭 اعرض جولة التطبيق مرة أخرى',
+'لو شايف الرقم ده يبقى دي أحدث نسخة':'إذا ظهر لك هذا الرقم فهذه أحدث نسخة',
+'قريت':'قرأت',
+'وموافق إن الاشتراك محتوى رقمي بيتفتح فورًا، و':'وأوافق على أن الاشتراك محتوى رقمي يُفتح فورًا، و',
+'ومفيش استرداد':'ولا يوجد استرداد',
+'2) ابعت سكرين التحويل على واتساب مع إيميلك:':'2) أرسل لقطة شاشة التحويل على واتساب مع بريدك الإلكتروني:',
+'أو أرسل لقطة الشاشة عبر واتساب بس':'أو أرسل لقطة الشاشة عبر واتساب فقط',
+'— أو ادفع يدوي: —':'— أو ادفع يدويًا: —',
+'اختار المدة ودوس ابدأ — التايمر هيعد تنازلي ويصفر لما تخلص، وتقدر توقفه مؤقتًا وتكمل. وبعدها خد راحتك بنفس مؤقت الراحة بتاعك.':'اختر المدة واضغط ابدأ — سيعدّ المؤقت تنازليًا ويُصدر صوتًا عند الانتهاء، ويمكنك إيقافه مؤقتًا ثم المتابعة. وبعدها خذ راحتك بنفس مؤقت الراحة الخاص بك.',
+'مشي سريع 20-45 دقيقة. ارفع الميل 5-10% عشان حرق أكتر من غير ضغط على الركبة، ومتسندش على الماسكات.':'مشي سريع 20-45 دقيقة. ارفع الميل 5-10% لحرق أكثر دون ضغط على الركبة، ولا تستند على المقابض.',
+'جري بسرعة تقدر تتكلم فيها بجمل قصيرة. انزل على نص رجلك وكتفك مرتاح، وزوّد المسافة تدريجي (مش أكتر من 10% في الأسبوع).':'جري بسرعة تستطيع معها الكلام بجمل قصيرة. اهبط على منتصف القدم وكتفاك مرتاحتان، وزِد المسافة تدريجيًا (لا أكثر من 10% في الأسبوع).',
+'اظبط الكرسي بحيث ركبتك فيها تنية بسيطة تحت. بدّل بمقاومة متوسطة 20-40 دقيقة — أريح كارديو على المفاصل.':'اضبط المقعد بحيث تبقى ركبتك منثنية قليلًا في الأسفل. دوّس بمقاومة متوسطة 20-40 دقيقة — أريح كارديو على المفاصل.',
+'خطوة كاملة واستخدم الماسكات عشان دراعك تشتغل كمان. 20-40 دقيقة بإيقاع ثابت — مفيش خبط على المفاصل.':'خطوة كاملة واستخدم المقابض ليعمل ذراعاك أيضًا. 20-40 دقيقة بإيقاع ثابت — دون صدمات على المفاصل.',
+'نط على مشط رجلك نطات صغيرة وكوعك جنب جسمك والرسغ هو اللي بيلف. ابدأ بجولات دقيقة مع 30 ثانية راحة.':'اقفز على مشط القدم قفزات صغيرة ومرفقاك بجانب جسمك، والرسغ هو الذي يدير الحبل. ابدأ بجولات دقيقة مع 30 ثانية راحة.',
+'اقعد في جهاز التجديف (أو الكابل) وامسك المقبض. ادفع برجلك واسحب المقبض لصدرك مع بعض، وارجع بتحكم.':'اجلس على جهاز التجديف (أو الكابل) وأمسك المقبض. ادفع برجليك واسحب المقبض نحو صدرك معًا، ثم ارجع بتحكم.',
+'نط مع فتح الرجلين ورفع الإيدين لفوق زي الرفرفة الجانبي، وانزل لجنب جسمك — وكرر بإيقاع ثابت.':'اقفز مع فتح الرجلين ورفع اليدين للأعلى كالرفرفة الجانبية، ثم أنزلهما بجانب جسمك — وكرر بإيقاع ثابت.',
+'اجري في مكانك وارفع ركبتك لفوق لحد ما تقرب من إيدك، والإيد التانية بتتحرك زي الجري — وبدّل بسرعة.':'اجرِ في مكانك وارفع ركبتك للأعلى حتى تقترب من يدك، واليد الأخرى تتحرك كما في الجري — وبدّل بسرعة.',
+'إزاي أشترك وأفعّل؟ (مصر — فودافون كاش)':'كيف أشترك وأفعّل؟ (مصر — فودافون كاش)',
+'2) دوس «كلمنا واتساب للاشتراك» — هنبعتلك':'2) اضغط «كلمنا واتساب للاشتراك» — سنرسل لك',
+'هنفعّلك أول ما التحويل يوصل (الشهر = 30 يوم من يوم التفعيل).':'سنفعّل اشتراكك فور وصول التحويل (الشهر = 30 يومًا من يوم التفعيل).',
+'إزاي أشترك وأفعّل؟ (الخليج والدولي — PayPal)':'كيف أشترك وأفعّل؟ (الخليج والدولي — PayPal)',
+'3) ابعت سكرين التحويل على واتساب مع إيميلك.':'3) أرسل لقطة شاشة التحويل على واتساب مع بريدك الإلكتروني.',
+'هنفعّلك خلال ساعات.':'سنفعّل اشتراكك خلال ساعات.',
+'التجربة المجانية فيها إيه؟':'ماذا تتضمن التجربة المجانية؟',
+'أغيّر برنامجي إزاي؟':'كيف أغيّر برنامجي؟',
+'من تبويب التمرين ابنِ برنامج جديد، أو استخدم الكوتش 🤖 (4 أسئلة) ودوس «اعتمد البرنامج». أوزانك المسجلة مش بتتمسح.':'من تبويب التمرين أنشئ برنامجًا جديدًا، أو استخدم الكوتش 🤖 (4 أسئلة) واضغط «اعتمد البرنامج». أوزانك المسجلة لا تُحذف.',
+'التغذية بتشتغل إزاي؟':'كيف تعمل التغذية؟',
+'كمّل وزنك وطولك وعمرك من «جسمي» → نحسب سعراتك (Mifflin). اختار قالب الوجبات وبدّل أي صنف، واستخدم الحاسبة لأي أكل بره نظامك.':'أكمل وزنك وطولك وعمرك من «جسمي» → نحسب سعراتك (Mifflin). اختر قالب الوجبات وبدّل أي صنف، واستخدم الحاسبة لأي طعام خارج نظامك.',
+'قياساتي اتقفلت — أعمل إيه؟':'قياساتي مقفلة — ماذا أفعل؟',
+'الطول والهدف والنشاط بيتفتحوا 24 ساعة مع كل تجديد اشتراك — ولو مشترك وفيه غلطة ابعتلنا واتساب وهنعدلهالك. الوزن حر دايمًا.':'يُفتح الطول والهدف والنشاط لمدة 24 ساعة مع كل تجديد للاشتراك — وإذا كنت مشتركًا ووجدت خطأ أرسل لنا على واتساب وسنعدّله لك. الوزن متاح للتعديل دائمًا.',
+'بياناتي بتضيع لو غيّرت موبايلي؟':'هل تضيع بياناتي إذا غيّرت جوالي؟',
+'لأ — كل حاجة بتتزامن على حسابك في السحابة. ادخل بنفس جوجل على الموبايل الجديد وكمّل من مكانك.':'لا — كل شيء يتزامن مع حسابك في السحابة. سجّل الدخول بنفس حساب جوجل على الجوال الجديد وأكمل من حيث توقفت.',
+'تلقائي = كل تمرين بياخد الراحة المناسبة ليه (المركب أطول والعزل أقصر).':'تلقائي = كل تمرين يأخذ الراحة المناسبة له (المركّب أطول والعزل أقصر).',
+'💡 خليك على ':'💡 ابقَ على ',
+'وزوّد عدة أو اتنين في كل مجموعة لحد ما توصل':'وزِد تكرارًا أو اثنين في كل مجموعة حتى تصل إلى',
+' — مش محسوب':' — لا يُحتسب',
 'جاهز تتمرن النهارده؟':'جاهز لتمرين اليوم؟',
 'تمرين — دوس وابدأ التسجيل':'تمرين — اضغط وابدأ التسجيل',
 'عاش يا وحش! قفلت هدف الأسبوع':'أحسنت يا بطل! حققت هدف الأسبوع',
@@ -1077,7 +1139,7 @@ const MSA={
 'تمام، ثبّته — اخفي الرسالة':'حسنا، ثبّته — إخفاء الرسالة',
 'دخول بجوجل':'تسجيل الدخول عبر جوجل',
 'مش مسجل دخول.':'لم يتم تسجيل الدخول.',
-'وضع أوفلاين — المزامنة محتاجةة نت.':'وضع عدم الاتصال — المزامنة تحتاج إنترنت.',
+'وضع أوفلاين — المزامنة محتاجة نت.':'وضع عدم الاتصال — المزامنة تحتاج إنترنت.',
 'مزامنة دلوقتي':'مزامنة الآن',
 'اتزامنت ✓':'تمت المزامنة ✓',
 'لسه متمتش — افتح النت':'لم تتم بعد — اتصل بالإنترنت',
@@ -1760,6 +1822,7 @@ function render(){
   const v=view.name;
   if(v==='admin'){a.innerHTML=renderAdmin();navOn('nav-more');return;}
   if(v==='comm'){a.innerHTML=renderComm();navOn('nav-more');return;}
+  if(v==='adm'){a.innerHTML=renderAdmSub();navOn('nav-more');return;}
   if(v==='coach'){a.innerHTML=coachHTML();navOn('nav-home');return;}
   if(v==='plans'){a.innerHTML=renderPaywall(false)+'<button class="btn" onclick="go(\'more\')">'+icon('back')+' رجوع</button>';navOn('nav-more');return;}
   if(v==='faq'){a.innerHTML=faqHTML();navOn('nav-more');return;}
@@ -2152,7 +2215,10 @@ function renderPaywallUSD(full){
  const wa='https://wa.me/'+PAY_WA+'?text='+encodeURIComponent((EN?'HM Fit subscription — email: ':'اشتراك HM Fit — إيميلي: ')+(fbUser?fbUser.email:'')+' — '+(EN?'plan: ':'الباقة: ')+planName+' $'+planPrice+(view.coupon?((EN?' — coupon: ':' — كود الخصم: ')+view.coupon.code):'')+(EN?' — sent the screenshot':' — وبعت سكرين التحويل'));
  const payLink=PAYPAL_ME?('https://www.paypal.com/paypalme/'+PAYPAL_ME.replace(/^.*paypal\.me\//,'')):('https://wa.me/'+PAY_WA+'?text='+encodeURIComponent(EN?'Send me the PayPal payment link please':'ابعتلي لينك الدفع PayPal لو سمحت'));
  view._payWa=wa;let h=payReqStatusHTML()+whyHTML()+'<div class="card glow"><div class="loginhero" style="padding:10px 6px"><img src="hm-logo-192.png?v=2" alt="HM Fit">'
-  +'<h2>'+(EN?'Trial ended 😅':'التجربة خلصت 😅')+'</h2><p class="muted">'+(EN?'Keep your progress — activate in a minute:':'عشان تكمل تمرينك ومتخسرش تقدمك، فعّل اشتراكك في دقيقة:')+'</p></div>'
+  +(function(){const k=subState().k;
+     if(k==='trial')return '<h2>'+(EN?'Subscribe and keep going 💪':'اشترك وكمّل من غير توقف 💪')+'</h2><p class="muted">'+(EN?'You are still on your free trial — your plan starts from the day it is activated:':'لسه في فترة التجربة — اشترك دلوقتي والاشتراك هيبدأ من يوم التفعيل:')+'</p>';
+     if(k==='sub')return '<h2>'+(EN?'Renew your plan 💪':'جدّد اشتراكك 💪')+'</h2><p class="muted">'+(EN?'Your plan is active — renewing adds to the time you have left:':'اشتراكك شغال — التجديد بيتضاف على المدة اللي فاضلة ليك:')+'</p>';
+     return '<h2>'+(EN?'Trial ended 😅':'التجربة خلصت 😅')+'</h2><p class="muted">'+(EN?'Keep your progress — activate in a minute:':'عشان تكمل تمرينك ومتخسرش تقدمك، فعّل اشتراكك في دقيقة:')+'</p>';})()+'</div>'
   +'<p class="sub" style="text-align:center">'+offCdHTML()+'</p>'
   +'<div class="paybox hot"><b>'+(EN?'Monthly':'شهري')+' — $'+T.m+'</b>'+(T.m<T.mw?' <s class="muted">'+(EN?'was':'بدل')+' $'+T.mw+'</s>':'')+'</div>'
   +'<div class="paybox"><b>'+(EN?'Yearly':'سنوي')+' — $'+T.y+'</b>'+(T.y<T.yw?' <s class="muted">'+(EN?'was':'بدل')+' $'+T.yw+'</s>':'')+' <span class="badge">'+(EN?'Best value':'الأوفر — أوفر من الشهري')+'</span></div>'
@@ -2652,7 +2718,7 @@ function profileFormHTML(){
 }
 function fbAccountHTML(){
  const EN=myRegion()==='en';
-  if(!fbOK)return EN?'<p class="sub">Offline — sync needs internet.</p>':'<p class="sub">وضع أوفلاين — المزامنة محتاجةة نت.</p>';
+  if(!fbOK)return EN?'<p class="sub">Offline — sync needs internet.</p>':'<p class="sub">وضع أوفلاين — المزامنة محتاجة نت.</p>';
   if(!fbUser)return EN?'<p class="sub">Not signed in.</p>':'<p class="sub">مش مسجل دخول.</p>';
   const st=subState();
   const sync=(_lastCloud||+localStorage.getItem('hmfit_sync')||0);
@@ -2749,29 +2815,57 @@ function plansCardEN(){
 function renderAdmin(){
   if(!isAdmin())return '<div class="card"><div class="empty">للأدمن بس.</div></div>';
   let h='<div class="section-head"><h2>لوحة الأدمن</h2><span class="badge">تحكم كامل</span></div>';
-  h+=backupCardHTML();
-  h+='<div id="admFollow"><div class="card"><p class="muted">جاري تحميل المتابعة…</p></div></div>';
-  h+='<div class="card"><h3>📨 اقتراحات ومشاكل من المشتركين</h3><div id="admFbk"><p class="muted">جاري التحميل…</p></div></div>';h+='<div class="card"><h3>🤔 ليه مشتركوش؟</h3><div id="admWhy"><p class="muted">جاري التحميل…</p></div></div>';h+=ceditHTML();h+='<div class="card"><h3>🐞 أعطال التطبيق</h3><div id="admErr"><p class="muted">جاري التحميل…</p></div></div>';
-  h+='<div class="card"><h3>رسالة جماعية \uD83D\uDCE9</h3><div class="row"><textarea class="full" id="anncIn" rows="1" style="flex:1;text-align:right;min-height:44px" placeholder="اكتب رسالة لكل المشتركين…"></textarea></div><div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="sendAnnc()">إرسال</button><button class="btn btn-sm" onclick="clearAnnc()">مسح</button></div><div id="anncCur"><p class="muted">جاري التحميل…</p></div><div id="anncReads"><p class="muted"></p></div></div>';
-  setTimeout(anncAdminLoad,50);setTimeout(anncReadsLoad,60);setTimeout(friendStateLoad,70);setTimeout(admFbkLoad,80);setTimeout(admErrLoad,90);setTimeout(admWhyLoad,100);
-  h+='<div class="card glow" style="cursor:pointer" onclick="view.cm=null;go(\'comm\')"><div class="row" style="margin:0;align-items:center"><span style="flex:1"><h3 style="margin:0">🤝 العمولات والمسوقين</h3><span class="sub">ملف لكل مسوق • كشف شهري • اتدفع وتصفير • PDF • حاسبة</span></span><button class="btn btn-neon btn-sm">ادخل ◀</button></div></div>';
-  h+='<div class="card"><h3>\u2B50 آراء المشتركين</h3><p class="sub">اللي تظهره هنا بيبان للعملاء في الرئيسية. لو فاضية مش هيظهر حاجة خالص.</p><div class="row"><input class="full" id="rvName" style="flex:1;max-width:140px" placeholder="الاسم"><input class="full" id="rvText" style="flex:2" placeholder="نص الرأي…"></div><div class="row"><input class="w" style="flex:1" id="rvBefore" placeholder="قبل (مثال: 95 كجم)"><input class="w" style="flex:1" id="rvAfter" placeholder="بعد (مثال: 80 كجم)"></div><div class="row"><input class="full" id="rvPhoto" style="flex:1" placeholder="رابط صورة قبل/بعد (اختياري)"></div><button class="btn btn-neon btn-sm btn-block" onclick="revCreate()">نشر الرأي</button><div id="revList"><p class="muted">جاري التحميل…</p></div></div>';
-  setTimeout(revAdminLoad,60);
-  h+='<div class="card"><h3>🎁 أكواد الصحاب</h3><p class="sub">SAHBY20 (مصر) • RAB3Y20 (الخليج) • BUDDY20 (دولي) — كل واحد خصم 20% على الشهري بس. بتشتغل وتقف من هنا بس، ولما تبقى شغالة بيظهر للعملاء كارت "ابعته لصاحبك".</p><p class="sub">الحالة: <b id="frState">…</b></p><div class="row" id="frBtns"></div></div>';
-  h+='<div class="card"><h3>أكواد الخصم</h3><p class="sub">كود يكتبه المستخدم في الاشتراك وياخد الخصم تلقائي. أكواد المسوقين عليها \uD83E\uDD1D.</p>'
-    +'<div class="row"><input class="full" id="cpCode" style="flex:1" placeholder="الكود (مثال: RAMADAN20)"><select id="cpPlan" style="flex:1" onchange="discSync(1)"><option value="m">شهري بس</option><option value="q">3 شهور بس</option><option value="y">سنوي بس</option></select></div>'
-    +'<div class="row"><input class="w" style="flex:1" type="number" id="cpPct" placeholder="% نسبة" oninput="discSync(1)"><input class="w" style="flex:1" type="number" id="cpFlat" placeholder="مبلغ ثابت" oninput="discSync(0)"><input class="w" style="flex:1" type="number" id="cpMax" placeholder="عدد مرات (فاضي = بلا حد)"></div>'
-    +'<p class="sub" id="discHint">اختار الباقة الأول، وبعدين اكتب النسبة أو المبلغ — التاني يتحسب تلقائي من سعرها.</p>'
-    +'<button class="btn btn-neon btn-sm btn-block" onclick="couponCreate()">إنشاء الكود</button><div id="cpnList"><p class="muted">جاري التحميل…</p></div></div>';
+  /* أقسام بتتفتح لوحدها — عشان الشاشة الرئيسية متبقاش زحمة */
+  const T=function(ic,title,sub,on,badgeId){return '<div class="card" style="cursor:pointer;padding:12px 14px;margin:8px 0" onclick="'+on+'"><div class="row" style="margin:0;align-items:center"><span style="font-size:24px">'+ic+'</span><span style="flex:1"><b style="font-size:15.5px">'+title+'</b>'+(badgeId?' <span class="badge" id="'+badgeId+'">…</span>':'')+'<br><span class="sub" style="margin:0">'+sub+'</span></span><span style="color:var(--neon);font-size:18px">◀</span></div></div>';};
+  h+=T('👥','المشتركين','بحث • تفعيل وإيقاف • تقدم كل مشترك • تصدير Excel',"admGo('users')",'admHubN');
+  h+=T('🤝','العمولات والمسوقين','ملف لكل مسوق • كشف شهري • اتدفع وتصفير • PDF • حاسبة',"view.cm=null;go('comm')");
+  h+=T('📩','الرسالة الجماعية','رسالة لكل المشتركين + مين قراها',"admGo('annc')");
+  h+=T('⭐','آراء المشتركين','اللي بيظهر للعملاء في صفحة البداية',"admGo('rev')");
+  h+=T('🎟️','أكواد الخصم والصحاب','أكواد الخصم العادية + أكواد «ابعته لصاحبك»',"admGo('codes')");
   h+='<div class="card"><h3>💳 طلبات الدفع (فودافون كاش + PayPal)</h3><div id="payList"><p class="muted">جاري التحميل…</p></div></div>';
- setTimeout(payAdminLoad,70);
- h+='<div class="card"><h3>الأسعار المعروضة</h3><p class="sub">مصر: شهري '+egPrices().m+' • 3 شهور '+egPrices().q+' • سنوي '+egPrices().y+'<br>دولي: شهري $'+usdPrices().m+' • 3 شهور $'+usdPrices().q+' • سنوي $'+usdPrices().y+'</p></div>';
-  h+='<div id="admActWrap"></div><div class="card"><div class="section-head" style="margin:0 0 4px"><h2>المشتركين</h2><span class="badge" id="admCount">…</span></div><div id="admStats"></div><input class="full" id="admQ" placeholder="ابحث بإيميل المشترك…" value="'+esc(view.admQ||'')+'" oninput="view.admQ=this.value;adminFilter()">'
-    +'<div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="adminLoad()">تحديث</button><button class="btn btn-sm" style="flex:1" onclick="exportUsers()">تصدير Excel</button></div><div id="admList"><p class="muted">جاري التحميل…</p></div></div>';
+  h+='<div id="admFollow"><div class="card"><p class="muted">جاري تحميل المتابعة…</p></div></div>';
+  h+='<div class="card"><h3>📨 اقتراحات ومشاكل من المشتركين</h3><div id="admFbk"><p class="muted">جاري التحميل…</p></div></div>';
+  h+='<div class="card"><h3>🤔 ليه مشتركوش؟</h3><div id="admWhy"><p class="muted">جاري التحميل…</p></div></div>';
+  h+='<div class="card"><h3>🐞 أعطال التطبيق</h3><div id="admErr"><p class="muted">جاري التحميل…</p></div></div>';
+  h+=ceditHTML();
+  h+=backupCardHTML();
+  h+='<div class="card"><h3>الأسعار المعروضة</h3><p class="sub">مصر: شهري '+egPrices().m+' • 3 شهور '+egPrices().q+' • سنوي '+egPrices().y+' جنيه<br>الخليج والعالمي: شهري $'+usdPrices().m+' • 3 شهور $'+usdPrices().q+' • سنوي $'+usdPrices().y+'</p></div>';
   h+='<button class="btn" onclick="go(\'more\')">'+icon('back')+' رجوع</button>';
-  setTimeout(adminLoad,50);
+  setTimeout(payAdminLoad,40);setTimeout(admFbkLoad,60);setTimeout(admErrLoad,80);setTimeout(admWhyLoad,100);setTimeout(adminLoad,50);
   return h;
 }
+function admGo(t){view.admTab=t;go('adm');try{window.scrollTo(0,0);}catch(e){}}
+function renderAdmSub(){
+  if(!isAdmin())return '<div class="card"><div class="empty">للأدمن بس.</div></div>';
+  const t=view.admTab||'users';let h='';
+  const head=function(title){return '<div class="section-head"><h2>'+title+'</h2><button class="btn btn-sm" onclick="go(\'admin\')">'+icon('back')+' اللوحة</button></div>';};
+  if(t==='users'){
+    h+=head('👥 المشتركين');
+    h+='<div id="admActWrap"></div><div class="card"><div class="section-head" style="margin:0 0 4px"><h2>القايمة</h2><span class="badge" id="admCount">…</span></div><div id="admStats"></div><input class="full" id="admQ" placeholder="ابحث بإيميل المشترك…" value="'+esc(view.admQ||'')+'" oninput="view.admQ=this.value;adminFilter()">'
+      +'<div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="adminLoad()">تحديث</button><button class="btn btn-sm" style="flex:1" onclick="exportUsers()">تصدير Excel</button></div><div id="admList"><p class="muted">جاري التحميل…</p></div></div>';
+    setTimeout(adminLoad,40);
+  }else if(t==='annc'){
+    h+=head('📩 الرسالة الجماعية');
+    h+='<div class="card"><p class="sub">الرسالة بتظهر لكل المشتركين أول ما يفتحوا التطبيق. الرسالة الجديدة بتشيل القديمة.</p><div class="row"><textarea class="full" id="anncIn" rows="3" style="flex:1;text-align:right;min-height:88px" placeholder="اكتب رسالة لكل المشتركين…"></textarea></div><div class="row"><button class="btn btn-neon btn-sm" style="flex:1" onclick="sendAnnc()">إرسال</button><button class="btn btn-sm" onclick="clearAnnc()">مسح الرسالة</button></div><div id="anncCur"><p class="muted">جاري التحميل…</p></div><div id="anncReads"><p class="muted"></p></div></div>';
+    setTimeout(anncAdminLoad,40);setTimeout(anncReadsLoad,60);
+  }else if(t==='rev'){
+    h+=head('⭐ آراء المشتركين');
+    h+='<div class="card"><p class="sub">اللي تنشره هنا بيظهر للعملاء في صفحة البداية. لو مفيش آراء، القسم مش بيظهر خالص.</p><div class="row"><input class="full" id="rvName" style="flex:1;max-width:140px" placeholder="الاسم"><input class="full" id="rvText" style="flex:2" placeholder="نص الرأي…"></div><div class="row"><input class="w" style="flex:1" id="rvBefore" placeholder="قبل (مثال: 95 كجم)"><input class="w" style="flex:1" id="rvAfter" placeholder="بعد (مثال: 80 كجم)"></div><div class="row"><input class="full" id="rvPhoto" style="flex:1" placeholder="رابط صورة قبل/بعد (اختياري)"></div><button class="btn btn-neon btn-sm btn-block" onclick="revCreate()">نشر الرأي</button><div id="revList"><p class="muted">جاري التحميل…</p></div></div>';
+    setTimeout(revAdminLoad,40);
+  }else if(t==='codes'){
+    h+=head('🎟️ أكواد الخصم والصحاب');
+    h+='<div class="card"><h3>🎁 أكواد الصحاب</h3><p class="sub">SAHBY20 (مصر) • RAB3Y20 (الخليج) • BUDDY20 (دولي) — كل واحد خصم 20% على الشهري بس. بتشتغل وتقف من هنا بس، ولما تبقى شغالة بيظهر للعملاء كارت «ابعته لصاحبك».</p><p class="sub">الحالة: <b id="frState">…</b></p><div class="row" id="frBtns"></div></div>';
+    h+='<div class="card"><h3>🎟️ أكواد الخصم</h3><p class="sub">كود يكتبه العميل وقت الاشتراك وياخد الخصم تلقائي. أكواد المسوقين عليها 🤝 وبتتظبط من تاب العمولات.</p>'
+      +'<div class="row"><input class="full" id="cpCode" style="flex:1" placeholder="الكود (مثال: RAMADAN20)"><select id="cpPlan" style="flex:1" onchange="discSync(1)"><option value="m">شهري بس</option><option value="q">3 شهور بس</option><option value="y">سنوي بس</option></select></div>'
+      +'<div class="row"><input class="w" style="flex:1" type="number" id="cpPct" placeholder="% نسبة" oninput="discSync(1)"><input class="w" style="flex:1" type="number" id="cpFlat" placeholder="مبلغ ثابت" oninput="discSync(0)"><input class="w" style="flex:1" type="number" id="cpMax" placeholder="عدد مرات (فاضي = بلا حد)"></div>'
+      +'<p class="sub" id="discHint">اختار الباقة الأول، وبعدين اكتب النسبة أو المبلغ — التاني بيتحسب تلقائي من سعرها.</p>'
+      +'<button class="btn btn-neon btn-sm btn-block" onclick="couponCreate()">إنشاء الكود</button><div id="cpnList"><p class="muted">جاري التحميل…</p></div></div>';
+    setTimeout(friendStateLoad,40);setTimeout(couponsLoad,50);
+  }
+  h+='<button class="btn" onclick="go(\'admin\')">'+icon('back')+' رجوع للوحة الأدمن</button>';
+  return h;
+}
+function couponsLoad(){const b=document.getElementById('cpnList');if(!b)return;firebase.firestore().collection('coupons').orderBy('createdAt','desc').limit(100).get().then(function(q){const a=[];q.forEach(function(d){const o=d.data()||{};o._id=d.id;a.push(o);});renderCoupons(a);}).catch(function(){const b2=document.getElementById('cpnList');if(b2)b2.innerHTML='<p class="muted">فشل تحميل الأكواد</p>';});}
 function planOf(o){if(!o||!o.createdAt)return{k:'new',label:'جديد'};if(o.blocked)return{k:'blocked',label:'\u26D4 موقوف'};const now=Date.now();if(o.subUntil&&now<o.subUntil){const left=o.subUntil-now,D=86400000;if(left>300*D)return{k:'y',label:'\u2705 سنوي'};if(left>60*D)return{k:'q',label:'\u2705 3 شهور'};return{k:'m',label:'\u2705 شهري'};}if(o.trialEnds&&now<o.trialEnds)return{k:'trial',label:'\U0001F193 تجربة'};return{k:'exp',label:'\u231B منتهي'};}
 function admStatus(s){
   if(!s||!s.createdAt)return 'جديد';
@@ -2833,14 +2927,14 @@ function admActHTML(){
  }catch(e){return '';}
 }
 function adminLoad(){
-  const box=document.getElementById('admList');if(!box)return;
-  box.innerHTML='<p class="muted">جاري التحميل…</p>';
-  firebase.firestore().collection('users').orderBy('createdAt','desc').limit(200).get().then(function(q){
+  if(!isAdmin())return;const box=document.getElementById('admList');
+  if(box)box.innerHTML='<p class="muted">جاري التحميل…</p>';
+  firebase.firestore().collection('users').orderBy('createdAt','desc').limit(500).get().then(function(q){
     const arr=[];q.forEach(function(d){const o=d.data()||{};o._id=d.id;arr.push(o);});
     view.admUsers=arr;const dc={};arr.forEach(function(o){(o.devices||[]).forEach(function(d){dc[d]=(dc[d]||0)+1;});});view.devCount=dc;adminFilter();
     
-    firebase.firestore().collection('coupons').orderBy('createdAt','desc').limit(100).get().then(function(q){const a=[];q.forEach(function(d){const o=d.data()||{};o._id=d.id;a.push(o);});renderCoupons(a);}).catch(function(){const b=document.getElementById('cpnList');if(b)b.innerHTML='<p class="muted">فشل تحميل الأكواد</p>';});
-  }).catch(function(e){box.innerHTML='<p class="muted">فشل التحميل: '+esc(e&&e.message)+'</p>';});
+    try{couponsLoad();}catch(e){}
+  }).catch(function(e){const bx=document.getElementById('admList');if(bx)bx.innerHTML='<p class="muted">فشل التحميل: '+esc(e&&e.message)+'</p>';});
 }
 /* ===== أدمن: محتاجين متابعة + أرقام + تقدم كل مشترك ===== */
 function admFollowHTML(){const U=(view.admUsers||[]).filter(function(o){return ADMINS.indexOf((o.email||'').toLowerCase())<0;});const now=Date.now(),D=86400000;
@@ -2877,10 +2971,12 @@ function adminDelUser(uid,email){
  });
 }
 function adminFilter(){
-  const box=document.getElementById('admList');if(!box||!view.admUsers)return;
+  if(!view.admUsers)return;const box=document.getElementById('admList');
+  try{const hn=document.getElementById('admHubN');if(hn){const act=view.admUsers.filter(function(o){const k=planOf(o).k;return k==='m'||k==='q'||k==='y';}).length;hn.textContent=act+' مشترك • '+view.admUsers.length+' حساب';}}catch(e){}
   const q=(view.admQ||'').trim().toLowerCase();
   const arr=view.admUsers.filter(function(o){return !q||(o.email||'').toLowerCase().indexOf(q)>-1;});
     try{const cc2=document.getElementById('admStats');if(cc2)cc2.innerHTML=admStatsHTML();const aw=document.getElementById('admActWrap');if(aw)aw.innerHTML=admActHTML();const fw=document.getElementById('admFollow');if(fw)fw.innerHTML=admFollowHTML();}catch(e){}
+  if(!box)return;
   if(!arr.length){box.innerHTML='<p class="muted">مفيش نتائج</p>';return;}
   try{const cc=document.getElementById('admCount');if(cc&&view.admUsers){const act=view.admUsers.filter(function(o){const k=planOf(o).k;return k==='m'||k==='q'||k==='y';}).length,tr=view.admUsers.filter(function(o){return planOf(o).k==='trial';}).length;cc.textContent=act+' مشترك • '+tr+' تجربة';}}catch(e){}
   box.innerHTML='<p class="sub">'+arr.length+' مشترك</p>'+arr.map(function(o){
