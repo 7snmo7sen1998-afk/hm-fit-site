@@ -440,7 +440,9 @@ let _sheetFn=null,_sheetCb=null;
 function openSheet(title,body){pkMode='sheet';const p=document.getElementById('picker');p.style.display='flex';document.getElementById('pkTitle').textContent=title;document.getElementById('pkClose').innerHTML=icon('x');const q=document.getElementById('pkQ');q.style.display='none';document.getElementById('pkChips').innerHTML='';document.getElementById('pkList').innerHTML=body;}
 function noteSheet(msg){openSheet('HM Fit','<p class="sub" style="text-align:center;line-height:2.1">'+msg+'</p><button class="btn btn-neon btn-block" onclick="closePicker()">تمام</button>');}
 /* احتفال خفيف برقم قياسي جديد (بيحترم إعداد تقليل الحركة) */
-function celebrate(){try{if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;try{navigator.vibrate&&navigator.vibrate([30,40,30]);}catch(e){}
+/* الاهتزاز بس بعد أول لمسة (كروم بيرفضه قبلها ويطلع خطأ في الكونسول) */
+function vib(p){try{if(!navigator.vibrate)return;if(navigator.userActivation&&!navigator.userActivation.hasBeenActive)return;navigator.vibrate(p);}catch(e){}}
+function celebrate(){try{if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;try{vib([30,40,30]);}catch(e){}
  const c=document.createElement('canvas');c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90';document.body.appendChild(c);const x=c.getContext('2d');const W=c.width=innerWidth,H=c.height=innerHeight;
  const cols=['#00E676','#69F0AE','#FFD54F','#4FC3F7','#FFFFFF'];const P=[];for(let i=0;i<120;i++)P.push({x:W/2,y:H*0.35,vx:(Math.random()-.5)*12,vy:-Math.random()*12-4,s:4+Math.random()*5,c:cols[i%cols.length],r:Math.random()*6});
  let f=0;(function tick(){x.clearRect(0,0,W,H);P.forEach(function(p){p.vy+=0.35;p.x+=p.vx;p.y+=p.vy;p.r+=0.2;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6);x.restore();});if(++f<90)requestAnimationFrame(tick);else c.remove();})();}catch(e){}}
@@ -850,7 +852,7 @@ let _actx=null;
 function unlockAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!_actx)_actx=new C();if(_actx.state==='suspended')_actx.resume();const o=_actx.createOscillator(),g=_actx.createGain();g.gain.value=0.0001;o.connect(g);g.connect(_actx.destination);o.start();o.stop(_actx.currentTime+0.02);}catch(e){}}
 function beep(){try{if(!_actx)return;if(_actx.state==='suspended')_actx.resume();[0,0.35,0.7].forEach(function(t){const o=_actx.createOscillator(),g=_actx.createGain();o.type='sine';o.frequency.value=t>0.6?1175:880;const st=_actx.currentTime+t;g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.5,st+0.02);g.gain.exponentialRampToValueAtTime(0.0001,st+0.28);o.connect(g);g.connect(_actx.destination);o.start(st);o.stop(st+0.3);});}catch(e){}}
 function startRest(sec,exKey){unlockAudio();beepPrime();wakeSync();restTotal=sec;restEnd=Date.now()+sec*1000;restEx=exKey||null;restDone=false;clearInterval(restTimer);restTimer=setInterval(tickRest,250);}
-function tickRest(){restLeft=Math.max(0,Math.ceil((restEnd-Date.now())/1000));drawRest();if(restLeft<=0&&!restDone){restDone=true;clearInterval(restTimer);beepLoud();try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}restNotify();if(!document.hidden)restFlash();}}
+function tickRest(){restLeft=Math.max(0,Math.ceil((restEnd-Date.now())/1000));drawRest();if(restLeft<=0&&!restDone){restDone=true;clearInterval(restTimer);beepLoud();try{vib([200,100,200]);}catch(e){}restNotify();if(!document.hidden)restFlash();}}
 try{document.addEventListener('visibilitychange',function(){if(!document.hidden&&restEnd&&!restDone)tickRest();});}catch(e){}
 function drawRest(){const el=document.getElementById('restbar');if(!el)return;el.style.display='flex';el.classList.toggle('done',restLeft<=0);el.classList.toggle('last5',restLeft>0&&restLeft<=5);const t=el.querySelector('.t'),b=el.querySelector('.bar>div'),l=el.querySelector('.lbl');const m=Math.floor(restLeft/60),ss=restLeft%60;const ENR=myRegion()==='en';if(t)t.textContent=restLeft<=0?(ENR?'Go!':'يلا!'):(m+':'+String(ss).padStart(2,'0'));const bts=el.querySelectorAll('button'),bt=bts[bts.length-1];el.querySelectorAll('.adj').forEach(function(x){x.style.display=restLeft<=0?'none':'';});if(bt)bt.textContent=restLeft<=0?(ENR?'Done':'تمام'):(ENR?'Skip':'تخطي');if(l)l.textContent=restLeft<=0?(ENR?'Rest over — start your next set':'الراحة خلصت — ابدأ المجموعة الجاية'):(ENR?'Rest before next set':'راحة قبل المجموعة الجاية');if(b)b.style.width=(restTotal?Math.round((restTotal-restLeft)/restTotal*100):0)+'%';}
 function stopRest(){clearInterval(restTimer);restEx=null;restEnd=0;const el=document.getElementById('restbar');if(el)el.remove();}
@@ -909,7 +911,7 @@ function logSet(i){
 const CARDIO_T={'مشي على السير':{opts:[10,15,20,30],def:15},'جري':{opts:[3,5,8,10,15],def:5},'دراجة ثابتة':{opts:[5,10,15,20],def:10},'إليبتكال':{opts:[5,10,15,20],def:10},'حبل نط':{opts:[1,2,3],def:2},'تجديف':{opts:[3,5,8,10],def:5},'جامبنج جاكس':{opts:[1,2,3],def:2},'هاي نيز':{opts:[1,2,3],def:2},'قفز تبديلي':{opts:[1,2,3],def:2}};
 let _ct={};
 function ctStop(i){try{if(_ct[i]&&_ct[i].timer)clearInterval(_ct[i].timer);}catch(e){}}
-function ctBeep(){beep();try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}}
+function ctBeep(){beep();try{vib([200,100,200]);}catch(e){}}
 function ctDraw(i){const box=document.getElementById('ctxt_'+i);if(!box)return;const s=_ct[i];if(!s){box.innerHTML='';return;}const m=Math.floor(Math.max(0,s.left)/60),ss=Math.max(0,s.left)%60;const t=m+':'+String(ss).padStart(2,'0');
  if(s.done){box.innerHTML=s.mode==='work'?'<span id="cdone">خلص! عاش \uD83D\uDCAA</span> <button class="btn btn-sm" onclick="cardioRest('+i+')">راحة</button> <button class="btn btn-sm" onclick="cardioStart('+i+')">من الأول</button>':'<span id="cdone">يلا اللي بعده \uD83D\uDD25</span> <button class="btn btn-sm" onclick="cardioStart('+i+')">من الأول</button>';return;}
  box.innerHTML='<span class="muted">'+(s.mode==='work'?'التمرين: ':'راحة: ')+'</span><span id="cdone">'+t+'</span> <button class="btn btn-sm" onclick="cardioPause('+i+')">'+(s.run?'إيقاف مؤقت':'كمّل')+'</button> <button class="btn btn-sm" onclick="cardioRest('+i+')">راحة</button>';}
@@ -1441,8 +1443,8 @@ function payWaOnly(method){if(!payGate())return false;try{payReqSend(method,'',n
 const FX={v:'',mem:{},achT:0};
 function fxOff(){try{return matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}}
 function fxToast(html,cls){try{let d=document.getElementById('fxToast');if(d)d.remove();d=document.createElement('div');d.id='fxToast';d.className='fxtoast '+(cls||'');d.setAttribute('role','status');d.innerHTML=html;document.body.appendChild(d);setTimeout(function(){d.classList.add('out');},1700);setTimeout(function(){try{d.remove();}catch(e){}},2200);}catch(e){}}
-function fxTick(){const EN=myRegion()==='en';try{navigator.vibrate&&navigator.vibrate(15);}catch(e){}fxToast('<span class="fxchk">✓</span> '+(EN?'Set logged':'المجموعة اتسجلت'));}
-function fxBadge(txt){try{navigator.vibrate&&navigator.vibrate([30,40,30]);}catch(e){}fxToast(txt,'gold');}
+function fxTick(){const EN=myRegion()==='en';try{vib(15);}catch(e){}fxToast('<span class="fxchk">✓</span> '+(EN?'Set logged':'المجموعة اتسجلت'));}
+function fxBadge(txt){try{vib([30,40,30]);}catch(e){}fxToast(txt,'gold');}
 function weekStreak(){try{const goal=num(db.profile.days)||3;const cnt={};(db.wdays||[]).forEach(function(k){const w=weekKey(new Date(k+'T12:00:00').getTime());cnt[w]=(cnt[w]||0)+1;});
  let t=Date.now(),s=0;if((cnt[weekKey(t)]||0)>=goal)s++;for(let i=0;i<104;i++){t-=7*86400000;if((cnt[weekKey(t)]||0)>=goal)s++;else break;}return s;}catch(e){return 0;}}
 function streakChip(){const s=weekStreak();if(s<2)return '';const EN=myRegion()==='en';return '<div class="streak"><span class="flame">🔥</span> '+(EN?(s+' weeks in a row hitting your goal'):(s+' أسابيع ورا بعض قافل هدفك'))+'</div>';}
@@ -1650,15 +1652,19 @@ function swSetup(){navigator.serviceWorker.register('sw.js').then(function(reg){
  const watch=function(w){if(!w)return;w.addEventListener('statechange',function(){if(w.state==='installed'&&navigator.serviceWorker.controller)show();});};
  if(reg.waiting&&navigator.serviceWorker.controller)show();
  reg.addEventListener('updatefound',function(){watch(reg.installing);});
- document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){try{reg.update();}catch(e){}}});
+ document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){try{const u=reg.update();if(u&&u.catch)u.catch(function(){});}catch(e){}}});
 }).catch(function(){});}
 /* ===== تسجيل الأعطال (بيوصل للأدمن) ===== */
-const APP_BUILD=VER+' (2026.11.28)';let _errN=0;const _errSeen={};
+const APP_BUILD=VER+' (2026.12.04)';let _errN=0;const _errSeen={};
 function logErr(msg,src,line){try{if(!fbOK||!fbUser||_errN>=5)return;msg=String(msg||'').slice(0,300);if(!msg||_errSeen[msg])return;_errSeen[msg]=1;_errN++;
- if(/Script error|ResizeObserver|Network|network|offline|Failed to fetch|Load failed|permission/i.test(msg))return;
+ if(/Script error|ResizeObserver|Network|network|offline|Failed to fetch|Load failed|permission/i.test(msg)){_errN--;return;}
+ /* أعطال IndexedDB جوه مكتبة Firebase نفسها على الآيفون — مش من كود التطبيق ومش بتأثر على العميل */
+ if(/in-progress transaction|transaction was aborted|Pending promise was never set|newestWorker is null/i.test(msg)){_errN--;return;}
  firebase.firestore().collection('errors').add({uid:fbUser.uid,msg:msg,src:String(src||'').slice(0,200),line:+line||0,ua:String(navigator.userAgent||'').slice(0,200),v:APP_BUILD,ts:Date.now(),view:String((view&&view.name)||'').slice(0,30)}).catch(function(){});}catch(e){}}
-window.addEventListener('error',function(e){logErr(e&&e.message,e&&e.filename,e&&e.lineno);});
-window.addEventListener('unhandledrejection',function(e){const r=e&&e.reason;logErr('Promise: '+((r&&r.message)||r),'',0);});
+/* أول سطرين من الـ stack عشان أعطال الآيفون تبان جت منين */
+function errWhere(er){try{const st=String((er&&er.stack)||'').split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!/^[A-Za-z]*Error\b/.test(l);}).slice(0,2).join(' < ').replace(/https?:\/\/[^\s)]*\//g,'');return st?' ‹'+st+'›':'';}catch(x){return '';}}
+window.addEventListener('error',function(e){logErr((e&&e.message)+errWhere(e&&e.error),e&&e.filename,e&&e.lineno);});
+window.addEventListener('unhandledrejection',function(e){const r=e&&e.reason;const c=r&&typeof r==='object'&&(r.code||r.name);const m=(r&&r.message)||r;logErr('Promise: '+m+(c&&String(m).indexOf(c)<0?' ['+c+']':'')+errWhere(r),'',0);});
 function admErrLoad(){const box=document.getElementById('admErr');if(!box)return;firebase.firestore().collection('errors').orderBy('ts','desc').limit(30).get().then(function(q){const a=[];q.forEach(function(d){const o=d.data();o._id=d.id;a.push(o);});
  if(!a.length){box.innerHTML='<p class="muted">مفيش أعطال متسجلة 👌</p>';return;}
  const g={};a.forEach(function(o){const k=o.msg;if(!g[k])g[k]={o:o,n:0,u:{}};g[k].n++;g[k].u[o.uid]=1;});
@@ -1816,7 +1822,10 @@ function navOn(id){document.querySelectorAll('nav button').forEach(function(b){b
 function wFilter2(){try{var _t=document.getElementById('wSearchTop');var q=_t?(_t.value||''):'';view.wq=q;var _o=document.getElementById('wSearch');if(_o)_o.value=q;wFilterGo(q);}catch(e){}}
 function wFilterGo(q){try{view.wq=q;var box=document.getElementById('wList');if(!box)return;var ks=Object.keys(db.weights||{}).filter(function(n){return !q||n.indexOf(q)>-1||exEN(n).toLowerCase().indexOf(q.toLowerCase())>-1;});var ENW=myRegion()==='en';box.innerHTML=ks.map(function(n){var ss=sessionsOf(n),l=ss[0];return '<div class="item mainbtn" onclick="view.wex=\''+esc(n)+'\';render()">'+exThumb(n)+'<span class="grow"><span class="nm" dir="ltr" style="text-align:right">'+esc(exEN(n))+'</span><br><span class="meta">'+(l?((ENW?'Last time ('+sessLabel(l)+'): top '+l.max+' kg • ':'آخر مرة ('+sessLabel(l)+'): أعلى '+l.max+' كجم • ')):'')+ss.length+' '+(ENW?(ss.length===1?'session':'sessions'):(ss.length===1?'جلسة':'جلسات'))+(prOf(n)>0?(ENW?' • best '+prOf(n)+' kg':' • أحسن '+prOf(n)+' كجم'):'')+'</span></span></div>';}).join('')||'<p class="muted" style="text-align:center">'+(ENW?'No matches':'مفيش نتائج')+'</p>';var inp=document.getElementById('wSearchTop')||document.getElementById('wSearch');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}}}catch(e){}}
 
-function render(){
+/* حماية: لو render نادت نفسها (مباشرة أو عن طريق go) أكتر من 6 مرات ورا بعض نوقف بدل ما الصفحة تقع بـ Maximum call stack */
+let _rDepth=0;
+function render(){if(_rDepth>6)return;_rDepth++;try{return renderView();}finally{_rDepth--;}}
+function renderView(){
   updateBadge();
   const a=document.getElementById('app');if(!a)return;
   document.body.classList.remove('gated');
@@ -2250,6 +2259,8 @@ function renderPaywallUSD(full){
 function ppInit(){
  try{
   const box=document.getElementById('ppBtns');if(!box||myRegion()==='eg')return;
+  /* عنده طلب لسه بيتراجع: منعرضش زرار PayPal عشان ميدفعش مرتين (والتسجيل التاني هيترفض من القواعد) */
+  if(view.myPayReq&&view.myPayReq.status==='pending'){box.innerHTML='<p class="sub" style="text-align:center">'+(myRegion()==='en'?'⏳ You already have a payment under review — wait for activation before paying again.':(myRegion()==='ar'?'⏳ لديك طلب دفع قيد المراجعة — انتظر التفعيل قبل الدفع مرة أخرى.':'⏳ عندك طلب دفع بيتراجع — استنى التفعيل قبل ما تدفع تاني.'))+'</p>';return;}
   const amt=parseFloat(view._ppAmt)||0;if(!(amt>0))return;
   box.setAttribute('data-amt',amt);
   if(!window.paypal){
@@ -2272,8 +2283,12 @@ function ppRender(){
    style:{layout:'vertical',color:'gold',shape:'rect',label:'paypal'},
    onClick:function(d,act){if(view.payAgree)return act.resolve();payGate();return act.reject();},
    createOrder:function(d,act){return act.order.create({purchase_units:[{description:'HM Fit '+(view.payPlan||'m')+' — '+(fbUser?fbUser.email:''),amount:{currency_code:'USD',value:amt.toFixed(2)}}]});},
-   onApprove:function(d,act){return act.order.capture().then(function(det){ppCaptured(d,det,amt);});},
-   onError:function(e){noteSheet('Payment failed — try again or order the link on WhatsApp');}
+   onApprove:function(d,act){return act.order.capture().then(function(det){
+     /* الكارت اترفض: نرجّع العميل يختار طريقة دفع تانية بدل ما الطلب يتسجل */
+     var er=det&&det.details&&det.details[0];if(er&&er.issue==='INSTRUMENT_DECLINED')return act.restart();
+     if(det&&det.status&&det.status!=='COMPLETED'&&det.status!=='PENDING'){noteSheet(myRegion()==='en'?'Payment was not completed — please try again.':(myRegion()==='ar'?'لم يكتمل الدفع — حاول مرة أخرى.':'الدفع مكملش — جرّب تاني.'));return;}
+     ppCaptured(d,det,amt);});},
+   onError:function(e){noteSheet(myRegion()==='en'?'Payment failed — try again or send us the receipt on WhatsApp.':(myRegion()==='ar'?'فشل الدفع — حاول مرة أخرى أو أرسل لنا صورة الإيصال على واتساب.':'الدفع فشل — جرّب تاني أو ابعتلنا السكرين على واتساب.'));}
   }).render('#ppBtns');
  }catch(e){}
 }
@@ -2379,7 +2394,7 @@ function googleLogin(){
     var p=new firebase.auth.GoogleAuthProvider();
     firebase.auth().signInWithPopup(p).catch(function(e){
       var m=''+((e&&e.code)||'');
-      if(m.indexOf('popup')>-1||m.indexOf('blocked')>-1||m.indexOf('closed')>-1){try{firebase.auth().signInWithRedirect(p);}catch(x){appAlert('الدخول فشل: '+(e&&e.message));}return;}
+      if(m.indexOf('popup')>-1||m.indexOf('blocked')>-1||m.indexOf('closed')>-1){try{firebase.auth().signInWithRedirect(p).catch(function(x){appAlert('الدخول فشل: '+((x&&x.message)||''));});}catch(x){appAlert('الدخول فشل: '+(e&&e.message));}return;}
       appAlert('الدخول فشل: '+(e&&e.message));
     });
   }catch(e){appAlert('الدخول فشل');}
