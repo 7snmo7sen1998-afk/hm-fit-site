@@ -2,7 +2,7 @@
 // Everything here writes to Firestore; the app reads config/* on start, so no code change or app update is needed.
 import { FB_CONFIG, ADMINS, APPCHECK_KEY } from '../config.js';
 import { icon, esc, btn, tag, fmt, toast, sheet, closeSheet, confirmSheet, toggle } from '../ui.js';
-const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'bell', 'التسويق'], ['settings', 'gear', 'الإعدادات']];
+const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'bell', 'التسويق'], ['errors', 'info', 'الأعطال'], ['settings', 'gear', 'الإعدادات']];
 const S = { user: null, owner: false, perms: [], sec: 'home', users: null, chats: [], chat: null, unsub: null, lang: 'eg', base: {}, pack: null };
 const $ = s => document.querySelector(s); const app = () => $('#adm');
 let fs;
@@ -209,6 +209,19 @@ A.tImport = () => {
   s.querySelector('#tfOk').onclick = async () => { const f = s.querySelector('#tf').files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const t = j.t || j; const clean = {}; Object.entries(t).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) clean[k] = v.slice(0, 2000); });
     await fs.collection('config').doc('lang_' + (S.tl || 'eg')).set({ t: clean }, { merge: true }); closeSheet(); toast('اترفع ' + Object.keys(clean).length + ' نص'); render(); } catch (e) { toast('الملف مش مظبوط: ' + e.message); } };
 };
+// errors: automatic reports from the app (js/report.js), the same fault from many people shown once
+const phone = ua => { const a = /Android ([\d.]+)(?:; ([^;)]+))?/.exec(ua || ''); if (a) return 'أندرويد ' + a[1] + (a[2] && a[2] !== 'K' ? ' · ' + a[2].replace(/ Build.*/, '') : ''); const i = /OS (\d+[_\d]*) like Mac/.exec(ua || ''); return i ? 'آيفون ' + i[1].replace(/_/g, '.') : /Windows/.test(ua || '') ? 'ويندوز' : /Mac/.test(ua || '') ? 'ماك' : 'جهاز تاني'; };
+VIEWS.errors = async () => {
+  const q = await fs.collection('errors').orderBy('ts', 'desc').limit(500).get(); const us = await loadUsers().catch(() => []); const mail = {}; us.forEach(u => { mail[u._id] = u.email || u.name || u._id; });
+  const G = {}; q.docs.forEach(d => { const o = d.data(); const [, msg, trail] = /^(.*?)(?: \[(.*)\]?)?$/s.exec(String(o.msg || '')); const k = msg + '|' + (o.src || '') + '|' + (o.line || ''); const g = G[k] = G[k] || { msg, trail: '', o, ids: [], who: new Set(), ph: new Set() }; if (!g.trail && trail) g.trail = trail.replace(/\]$/, ''); g.ids.push(d.id); if (o.uid) g.who.add(o.uid); g.ph.add(phone(o.ua)); });
+  S.errG = Object.values(G); const bugs = await fs.collection('feedback').limit(300).get().catch(() => ({ docs: [] })); const nb = bugs.docs.map(d => Object.assign({ _id: d.id }, d.data())).filter(o => o.type === 'bug' && o.status !== 'done').sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 50);
+  return `<h1>الأعطال</h1><p class="small">الأعطال بتوصل لوحدها من موبايل أي مشترك مسجّل دخول. فيها نص العطل والشاشة ونوع الجهاز بس.</p>
+<div class="card"><h2>مشاكل كتبها المشتركين (${nb.length})</h2>${nb.map(o => `<div class="item"><span class="col grow" style="gap:2px"><span>${esc(o.text || '')}</span><span class="small">${esc(o.name || '')} · ${esc(o.email || '')} · ${day(o.ts)} · ${esc(o.v || '')} · ${esc(phone(o.ua))}</span></span>${btn('اتحلت', 'bugDone', 'soft xs', 'check', `data-v="${esc(o._id)}"`)}</div>`).join('') || '<p class="p">مفيش مشاكل جديدة.</p>'}</div>
+<div class="card"><h2>أعطال أوتوماتيك (${S.errG.length})</h2>${S.errG.map((g, i) => `<div class="item"><span class="col grow" style="gap:3px;min-width:0"><b class="ltr" style="word-break:break-word">${esc(g.msg)}</b><span class="small">${g.ids.length} مرة · ${g.who.size} مشترك · آخر مرة ${day(g.o.ts)} · نسخة ${esc(g.o.v || '؟')} · شاشة ${esc(g.o.view || '؟')}</span><span class="small">${esc([...g.ph].slice(0, 4).join('، '))}</span><span class="small ltr" style="word-break:break-word">${esc(g.o.src || '')}${g.o.line ? ':' + g.o.line : ''}${g.trail ? ' · ' + esc(g.trail) : ''}</span><span class="small ltr" style="word-break:break-word">${esc([...g.who].slice(0, 5).map(u => mail[u] || u).join(', '))}</span></span>${btn('انسخ', 'errCopy', 'ghost xs', '', `data-v="${i}"`)}${btn('اتحل، امسحه', 'errDel', 'soft xs', 'check', `data-v="${i}"`)}</div>`).join('') || '<p class="p">مفيش أعطال. تمام كده.</p>'}</div>`;
+};
+A.bugDone = el => fs.collection('feedback').doc(el.dataset.v).update({ status: 'done' }).then(render).catch(e => toast(e.message));
+A.errCopy = el => { const g = S.errG[el.dataset.v]; navigator.clipboard.writeText(`${g.msg}\n${g.o.src}:${g.o.line}\nscreen: ${g.o.view} | ${g.o.v} | x${g.ids.length}\nsteps: ${g.trail}\n${[...g.ph].join(', ')}`).then(() => toast('اتنسخ')); };
+A.errDel = el => { const g = S.errG[el.dataset.v]; confirmSheet('العطل ده اتحل؟', 'هيتمسح من القائمة، ولو حصل تاني هيرجع يظهر.', 'امسحه', 'لأ', async () => { for (let i = 0; i < g.ids.length; i += 400) { const b = fs.batch(); g.ids.slice(i, i + 400).forEach(id => b.delete(fs.collection('errors').doc(id))); await b.commit(); } render(); }, true); };
 // marketing: announcement + reviews + feedback
 VIEWS.marketing = async () => {
   const an = await getDoc('annc'); const list = await loadLangList();

@@ -1,9 +1,10 @@
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, dateKey } from '../store.js';
 import { L, LF, food, isEN, lang, dayNames, fmtDate } from '../i18n.js';
-import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, lockpanel } from '../ui.js';
+import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, lockpanel, hero } from '../ui.js';
 import { D, foodsFor, foodName, foodState, foodMeasure } from '../data.js';
 import { targets, planDay, planDayWithSwaps, swapList, itemK, itemP, itemM, MEAL_NAMES, shoppingList, weekIndex, eatenToday, logFood, n } from '../calc.js';
+import { shareText } from '../device.js';
 import { hasFull } from '../ent.js';
 import { AI, PHOTO_PER_DAY, FREE_FOOD_LOG as FFL_DEFAULT } from '../config.js';
 import { feat } from '../remote.js';
@@ -11,24 +12,25 @@ const FREE_FOOD_LOG_ON = () => feat('freeFoodLog', FFL_DEFAULT);
 const RAMADAN_NAMES = [['السحور', 'السحور', 'Suhoor'], ['الفطار', 'الإفطار', 'Iftar'], ['سناك', 'وجبة خفيفة', 'Snack'], ['عشا خفيف بعد التراويح', 'عشاء خفيف بعد التراويح', 'Light meal after Taraweeh']];
 const mealName = i => L(...(db.profile.ramadan ? RAMADAN_NAMES : MEAL_NAMES)[i]);
 const measureText = (x) => { const f = D.foodById[x.id]; if (!f || !f.m.g) return `${x.g} ${L('جم', 'جم', 'g')}`; const q = Math.round(x.g / f.m.g * 4) / 4; return `${x.g} ${L('جم', 'جم', 'g')} · ${q === 1 ? '' : fmt(q, 2) + ' × '}${esc(foodMeasure(f))}`; };
-function mealCard(meal, mi, dayIdx, { swaps = false, check = false } = {}) {
+function mealCard(meal, mi, dayIdx, { swaps = false, check = false, next = false } = {}) {
   const k = Math.round(meal.reduce((s, x) => s + itemK(x), 0));
   const doneKey = dateKey(); const done = check && (((db.mealDone || {})[doneKey]) || []).includes(mi);
   const rows = meal.map((x, ii) => { const f = D.foodById[x.id];
     return `<div class="row" style="gap:10px"><span class="col grow" style="gap:1px"><span style="font-size:14px">${esc(foodName(f))} <span class="p xs">(${esc(foodState(f))})</span></span><span class="p sm">${measureText(x)}</span></span><span class="num" style="font-size:14px;color:var(--muted)">${Math.round(itemK(x))}</span>${swaps ? ibtn('swap', L('بدّل', 'استبدل', 'Swap'), 'swapOpen', `data-d="${dayIdx}" data-m="${mi}" data-i2="${ii}"`, 'sm') : ''}</div>`; }).join('');
   const chk = check ? `<button type="button" data-a="mealDone" data-m="${mi}" data-d="${dayIdx}" aria-pressed="${done}" aria-label="${L('أكلتها', 'تناولتها', 'Ate it')}" style="width:28px;height:28px;border-radius:8px;border:1.5px solid ${done ? 'var(--acc)' : 'var(--line)'};background:${done ? 'var(--acc)' : 'transparent'};color:var(--accInk);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer">${done ? icon('check', 14, 2.6) : ''}</button>` : '';
-  return `<div class="card" style="gap:10px"><div class="row" style="gap:8px">${chk}<h2 class="grow" style="font-size:16px">${mealName(mi)}</h2>${num(fmt(k), 18)}<span class="p xs">${L('سعر', 'سعرة', 'kcal')}</span></div><div class="divider"></div><div class="col" style="gap:10px">${rows}</div></div>`;
+  if (done) return `<div class="card tight" style="opacity:.72"><div class="row" style="gap:8px">${chk}<h2 class="grow" style="font-size:15px">${mealName(mi)}</h2><span class="p sm">${L('أكلتها', 'تناولتها', 'Eaten')}</span>${num(fmt(k), 16)}<span class="p xs">${L('سعر', 'سعرة', 'kcal')}</span></div></div>`;
+  return `<div class="card${next ? ' hl' : ''}" style="gap:10px">${next ? `<span class="p sm" style="color:var(--acc);font-weight:600">${L('الدور على', 'التالي', 'Up next')}</span>` : ''}<div class="row" style="gap:8px">${chk}<h2 class="grow" style="font-size:16px">${mealName(mi)}</h2>${num(fmt(k), 18)}<span class="p xs">${L('سعر', 'سعرة', 'kcal')}</span></div><div class="divider"></div><div class="col" style="gap:10px">${rows}</div></div>`;
 }
 const dayTotals = meals => { const all = meals.flat(); return { k: Math.round(all.reduce((s, x) => s + itemK(x), 0)), p: Math.round(all.reduce((s, x) => s + itemP(x), 0)) }; };
 route('food', {
   tab: 2, render: () => {
     const t = targets();
-    if (!t) return `<h1>${L('التغذية', 'التغذية', 'Nutrition')}</h1><div class="card"><h2>${L('محتاجين أرقامك', 'نحتاج أرقامك', 'We need your numbers')}</h2><p class="p">${L('اكتب وزنك وطولك وسنك ونحسب رقمك.', 'أدخل وزنك وطولك وعمرك لنحسب رقمك.', 'Add your weight, height and age to get your number.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', '', '', 'data-v="settings/profile"')}</div>`;
+    if (!t) return `<h1>${L('التغذية', 'التغذية', 'Nutrition')}</h1>${hero('nutrition', `<h2>${L('محتاجين أرقامك', 'نحتاج أرقامك', 'We need your numbers')}</h2><p class="p sm">${L('اكتب وزنك وطولك وسنك ونحسب رقمك.', 'أدخل وزنك وطولك وعمرك لنحسب رقمك.', 'Add your weight, height and age to get your number.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', 'xs', '', 'data-v="settings/profile"')}`, { h: 200, eager: true })}`;
     if (hasFull()) return planView(t);
     const tgt = `<div class="card"><div class="row" style="gap:12px"><div class="col grow" style="gap:4px">${kicker(L('رقمك اليومي', 'رقمك اليومي', 'Your daily number'), '01')}<div class="row base" style="gap:6px">${num(fmt(t.kcal), 34)}<span class="p">${L('سعر', 'سعرة', 'kcal')}</span></div></div><div class="col" style="gap:4px"><span class="p sm">${L('بروتين', 'بروتين', 'Protein')}</span><div class="row base" style="gap:4px">${num(t.protein, 26, 'var(--p)')}<span class="p sm">${L('جم', 'جم', 'g')}</span></div></div>${ibtn('edit', L('عدّل', 'تعديل', 'Edit'), 'go', 'data-v="settings/profile"', 'sm')}</div></div>`;
     const sample = planDay(0, t); const tot = dayTotals(sample);
     const e = eatenToday();
-    return `<h1>${L('التغذية', 'التغذية', 'Nutrition')}</h1>${tgt}
+    return `<h1>${L('التغذية', 'التغذية', 'Nutrition')}</h1>${hero('nutrition', `<span class="k">${L('أكل من بلدك', 'طعام من بلدك', 'Food from your region')}</span><h2 style="font-size:18px">${L('كُل صح من غير حرمان', 'كُل جيدًا بلا حرمان', 'Eat well without missing out')}</h2><p class="p sm">${L('رقمك اليومي ببلاش، والنظام الكامل في الباقة.', 'رقمك اليومي مجانًا، والنظام الكامل في الباقة.', 'Your daily number is free. The full plan is in the subscription.')}</p>`, { h: 150, eager: true })}${tgt}
 ${FREE_FOOD_LOG_ON() ? `<div class="card tight"><div class="row"><div class="col grow" style="gap:2px"><span class="p sm">${L('أكلت النهارده', 'تناولت اليوم', 'Eaten today')}</span><span>${num(fmt(e.k), 20)} <span class="p sm">/ ${fmt(t.kcal)}</span></span></div>${btn(L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'soft xs', 'plus', 'data-v="logfood"')}</div>${bar(e.k, t.kcal)}</div>` : ''}
 <div class="row"><div class="col grow" style="gap:2px">${kicker(L('يوم نموذج ببلاش', 'يوم نموذجي مجانًا', 'Free sample day'), '02')}<p class="p sm">${LF("كده بيبقى شكل نظامك. {0} سعر · {1} جم بروتين", "هكذا يبدو نظامك. {0} سعرة · {1} جم بروتين", "This is how your plan looks. {0} kcal · {1} g protein", [fmt(tot.k), tot.p])}</p></div>${tag(L('ببلاش', 'مجاني', 'Free'), 'acc')}</div>
 ${sample.slice(0, 2).map((m, i) => mealCard(m, i, 0)).join('')}
@@ -51,11 +53,13 @@ function planView(t) {
     return `<button type="button" data-a="planDay" data-v="${i}" aria-pressed="${on}" class="col" style="flex:1;align-items:center;gap:4px;padding:8px 0;border:none;border-radius:var(--r-sm);cursor:pointer;background:${on ? 'var(--acc)' : 'transparent'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span style="font-size:10px;opacity:.8">${names[d.getDay()]}</span><span class="num" style="font-size:16px">${d.getDate()}</span></button>`; }).join('');
   const meals = planDayWithSwaps(sel, t); const tot = dayTotals(meals);
   const isToday = sel === weekIndex(); const e = eatenToday();
+  // today: eaten meals go to the bottom, the next meal comes first
+  const eaten = isToday ? ((db.mealDone || {})[dateKey()] || []) : []; const all = meals.map((m, i) => i); const order = all.filter(i => !eaten.includes(i)).concat(all.filter(i => eaten.includes(i)));
   return `<div class="row"><h1 class="grow sm">${L('نظام أكلي', 'نظام طعامي', 'My meal plan')}</h1>${ibtn('cart', L('قائمة المشتريات', 'قائمة المشتريات', 'Shopping list'), 'go', 'data-v="shopping"')}${ibtn('plus', L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'data-v="logfood"')}</div>
 <div class="row" style="gap:2px">${days}</div>
 <div class="card tight"><div class="row" style="gap:10px"><div class="col grow" style="gap:2px"><span class="p sm">${L('هدف اليوم', 'هدف اليوم', 'Target')}</span>${num(fmt(t.kcal), 22)}</div><div class="col grow" style="gap:2px"><span class="p sm">${L('في النظام', 'في النظام', 'In plan')}</span>${num(fmt(tot.k), 20)}</div><div class="col grow" style="gap:2px"><span class="p sm">${L('بروتين', 'بروتين', 'Protein')}</span>${num(tot.p + ' ' + L('جم', 'جم', 'g'), 20)}</div>${isToday ? `<div class="col grow" style="gap:2px"><span class="p sm">${L('فاضل', 'المتبقي', 'Left')}</span>${num(fmt(Math.max(0, t.kcal - e.k)), 20, 'var(--acc)')}</div>` : ''}</div></div>
 ${db.profile.ramadan ? `<div class="card tight"><div class="row" style="gap:8px">${icon('moon', 18)}<span class="p tx grow">${L('وضع رمضان شغال: نفس السعرات والبروتين على 4 وجبات، واشرب مية بين الفطار والسحور، واتمرن بعد الفطار بساعة لساعتين.', 'وضع رمضان مفعّل: نفس السعرات والبروتين على 4 وجبات، واشرب الماء بين الإفطار والسحور، وتمرّن بعد الإفطار بساعة إلى ساعتين.', 'Ramadan mode is on: same calories and protein over 4 meals; drink water between Iftar and Suhoor; train 1-2 h after Iftar.')}</span></div></div>` : ''}
-${meals.map((m, i) => mealCard(m, i, sel, { swaps: true, check: isToday })).join('')}
+${order.length && order.every(i => eaten.includes(i)) ? `<div class="card tight"><div class="row" style="gap:10px"><span style="color:var(--acc)">${icon('check', 20, 2.4)}</span><span class="grow" style="font-weight:600">${L('خلّصت وجبات النهارده', 'أكملت وجبات اليوم', "All of today's meals are done")}</span></div></div>` : ''}${order.map(i => mealCard(meals[i], i, sel, { swaps: true, check: isToday, next: isToday && i === order[0] && !eaten.includes(i) })).join('')}
 <p class="p sm">${L('دوس ✓ على الوجبة اللي أكلتها تتسجل، أو بدّل أي صنف بصنف من نفس المجموعة وبنفس السعرات.', 'اضغط ✓ على الوجبة التي تناولتها لتُسجَّل، أو استبدل أي صنف بصنف من نفس المجموعة وبنفس السعرات.', 'Tick a meal you ate to log it, or swap any item for one from the same group at the same calories.')}</p>`;
 }
 act('planDay', el => { V.planDay = Number(el.dataset.v); rerender(); });
@@ -165,4 +169,4 @@ ${groups.map(([t, items]) => `<div class="card" style="gap:10px"><p class="p sm"
 });
 act('shopW', el => { V.shopW = Number(el.dataset.v); rerender(); });
 act('shopTog', el => { db.shopGot = db.shopGot || {}; db.shopGot[el.dataset.v] = !db.shopGot[el.dataset.v]; save({ local: true }); rerender(); });
-act('shopShare', () => { const tot = shoppingList(targets(), food(), V.shopW || 1); const t = Object.entries(tot).map(([id, g]) => `- ${foodName(D.foodById[id])}: ${Math.round(g)} ${L('جم', 'جم', 'g')}`).join('\n'); if (navigator.share) navigator.share({ title: L('قائمة المشتريات', 'قائمة المشتريات', 'Shopping list'), text: t }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t); toast(L('اتنسخت', 'تم النسخ', 'Copied')); } });
+act('shopShare', () => { const tot = shoppingList(targets(), food(), V.shopW || 1); const t = Object.entries(tot).map(([id, g]) => `- ${foodName(D.foodById[id])}: ${Math.round(g)} ${L('جم', 'جم', 'g')}`).join('\n'); shareText({ title: L('قائمة المشتريات', 'قائمة المشتريات', 'Shopping list'), text: t }); });

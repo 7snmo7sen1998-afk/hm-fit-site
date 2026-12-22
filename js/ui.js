@@ -113,3 +113,15 @@ export function confirmSheet(title, text, okLabel, cancelLabel, onOk, danger = f
   s.querySelector('[data-ok]').onclick = () => { closeSheet(); onOk(); };
   s.querySelector('[data-cancel]').onclick = closeSheet;
 }
+// mascot art (img/art/<name>.webp, man on one side, dark empty side for text). Small file on phones, bigger on wide screens.
+const ART_W = {"chest":[370,794],"back":[289,620],"shoulders":[280,600],"traps":[280,600],"biceps":[280,600],"triceps":[280,600],"quads":[306,657],"hamstrings":[280,600],"glutes":[361,774],"calves":[280,600],"adductors":[292,626],"abs":[282,604],"cardio":[324,695],"onboarding":[280,600],"nutrition":[280,600],"progress":[280,600],"subscribe":[280,600],"coach":[339,727]}; // [small, big] widths, small is 420px tall, big 900px
+export const ART = Object.keys(ART_W);
+export function artImg(name, eager = false, h = 168) {
+  const w = ART_W[name]; if (!w) return '';
+  const shown = Math.round(h * w[0] / 420); // css px width at this height
+  return `<img class="art-img" src="./img/art/${name}-sm.webp" srcset="./img/art/${name}-sm.webp ${w[0]}w, ./img/art/${name}.webp ${w[1]}w" sizes="${shown}px" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" alt="">`;
+}
+// hero: picture on one side, text on the other. h = height in px.
+export function hero(name, inner, { h = 168, cls = '', eager = false, attrs = '' } = {}) {
+  return `<div class="hero ${cls}" style="--hh:${h}px" ${attrs}>${artImg(name, eager, h)}<div class="hero-txt">${inner}</div></div>`;
+}

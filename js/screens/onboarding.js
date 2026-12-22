@@ -1,8 +1,9 @@
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, S, signInGoogle, signInApple, sendEmailLink } from '../store.js';
 import { L, LF, lang, food, detectLang, detectFood, isEN, langs, loadPack, refreshRemoteLangs } from '../i18n.js';
-import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt } from '../ui.js';
+import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt, hero } from '../ui.js';
 import { targets } from '../calc.js';
+import { isNative } from '../billing.js';
 import { PRIVACY_URL, TERMS_URL } from '../config.js';
 // HMFit logo (final "hm-ring"): ring = accent, letters = text color, so it follows the theme.
 export const logoSVG = (size = 32) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="200 51.3" transform="rotate(-60 50 50)"/><g fill="var(--text)"><rect x="24" y="35" width="6.5" height="30" rx="1.5"/><rect x="36.5" y="35" width="6.5" height="30" rx="1.5"/><rect x="24" y="46.5" width="19" height="7"/><polygon points="47,65 47,35 54,35 61,49 68,35 75,35 75,65 69,65 69,46 63.5,57 58.5,57 53,46 53,65"/></g></svg>`;
@@ -13,10 +14,9 @@ route('welcome', {
     if (!db.profile.langPicked) { setTimeout(() => go('start', true)); return ''; }
     const chips = [['play', L('196 تمرين بالفيديو', '196 تمرينًا بالفيديو', '196 exercises with video')], ['food', L('أكل من بلدك', 'طعام من بلدك', 'Food from your region')], ['check', L('تسجيل الأوزان ببلاش', 'تسجيل الأوزان مجانًا', 'Free weight logging')]];
     return `${wordmark()}
-<div style="display:flex;justify-content:center;padding:8px 0">${bodymap(['chest', 'quads', 'delts'], ['abs', 'biceps', 'lats', 'glutes'], 300, ['', ''], 'HMFit')}</div>
+${hero('onboarding', `<span class="k">HMFit</span><h1 style="font-size:24px;line-height:1.3">${L('تمرينك وأكلك، بلهجتك.', 'تمرينك وطعامك، بلغتك.', 'Your training and food, your way.')}</h1>
+<p class="p" style="font-size:14px">${L('شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك من غير ما تدفع حاجة.', 'شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك مجانًا.', 'Every exercise explained on video. Log your weights and progress for free.')}</p>`, { h: 300, cls: 'tall', eager: true })}
 <div class="row wrap" style="justify-content:center;gap:8px">${chips.map(([i, t]) => `<span class="tag" style="background:var(--s1);border:1px solid var(--line);padding:7px 12px">${icon(i, 14)}<span>${t}</span></span>`).join('')}</div>
-<div class="col" style="gap:10px;margin-top:6px"><h1 class="lg">${L('تمرينك وأكلك، بلهجتك.', 'تمرينك وطعامك، بلغتك.', 'Your training and food, your way.')}</h1>
-<p class="p" style="font-size:15px">${L('شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك من غير ما تدفع حاجة.', 'شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك مجانًا.', 'Every exercise explained on video. Log your weights and progress for free.')}</p></div>
 <div class="spacer"></div>${btn(L('يلا نبدأ', 'لنبدأ', "Let's start"), 'go', '', '', 'data-v="region"')}
 <button class="btn ghost" data-a="go" data-v="signin" style="border:none">${L('عندي حساب، سجّل دخول', 'لدي حساب، تسجيل الدخول', 'I have an account, sign in')}</button>`;
   }
@@ -34,7 +34,8 @@ route('start', {
 <div class="col center" style="gap:2px"><h1 class="sm" lang="en" dir="ltr">Welcome</h1><p class="p" style="font-size:18px;font-weight:600;color:var(--text)" lang="ar" dir="rtl">أهلًا بيك</p></div>
 <div class="col" style="gap:8px">${list.map(opt).join('')}</div>
 <div class="spacer"></div>${btn(L('كمّل', 'متابعة', 'Continue'), 'langDone')}
-<p class="p xs center">${L('تقدر تغيّر اللغة بعدين من المزيد.', 'يمكنك تغيير اللغة لاحقًا من المزيد.', 'You can change the language later in More.')}</p>`;
+<p class="p xs center">${L('تقدر تغيّر اللغة بعدين من المزيد.', 'يمكنك تغيير اللغة لاحقًا من المزيد.', 'You can change the language later in More.')}</p>${isNative() ? '' : `
+<a class="p sm center" href="/download/" style="color:var(--acc);font-weight:600;padding:6px">${L('حمّل تطبيق أندرويد', 'حمّل تطبيق أندرويد', 'Get the Android app')}</a>`}`;
   }
 });
 const ringArt = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0"><circle cx="50" cy="50" r="46" fill="var(--s1)"/><circle cx="50" cy="50" r="46" fill="none" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="230 59" transform="rotate(-60 50 50)"/></svg>`;

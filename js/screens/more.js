@@ -1,11 +1,13 @@
-import { route, act, go, V, rerender } from '../core.js';
+import { route, act, go, V, A, rerender } from '../core.js';
 import { db, save, S, signOut, isAdmin } from '../store.js';
 import { L, LF, lang, food, isEN, langs, langInfo, locale } from '../i18n.js';
-import { icon, esc, btn, num, tag, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, toggle, confirmSheet } from '../ui.js';
+import { icon, esc, btn, num, tag, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, toggle, confirmSheet, hero } from '../ui.js';
 import { plan, isPaid, hasFull, THEMES, effectiveTheme, subUntil } from '../ent.js';
 import { isNative, billingReady, prices, buy, restore } from '../billing.js';
 import { aboutForm, logoSVG, setLanguage } from './onboarding.js';
 import { applyInjury, n } from '../calc.js';
+import { soundOn, soundReady, beep, canRemind, rem, setRem, remGranted, askRemind, askExact, planReminders, restAlert } from '../device.js';
+import { dayNames, weekStart } from '../i18n.js';
 import { PRIVACY_URL, TERMS_URL, VERSION, WA_SUPPORT } from '../config.js';
 const TH = {
   night_lime: { n: ['ليل وليمون', 'ليل وليمون', 'Night & Lime'], bg: '#0F1211', s1: '#181D1B', line: '#2C3430', text: '#EEF3EF', acc: '#C8F542', ink: '#10140F', f: 'Readex Pro', r: 14, br: 999 },
@@ -33,13 +35,55 @@ route('more', {
     return `<h1>${L('المزيد', 'المزيد', 'More')}</h1>${prof}
 ${S.user ? '' : btn(L('سجّل دخول واحفظ بياناتك', 'سجّل الدخول واحفظ بياناتك', 'Sign in to save your data'), 'go', 'soft sm', 'user', 'data-v="signin"')}
 ${grp(L('الاشتراك', 'الاشتراك', 'Subscription'), [item('star', L('باقتي', 'باقتي', 'My plan'), planName(pl), 'go', 'plans'), item('photo', L('شكل التطبيق', 'شكل التطبيق', 'App look'), themeName(effectiveTheme()), 'go', 'themes'), item('info', L('إيه الفرق بين الباقات؟', 'ما الفرق بين الباقات؟', 'How do the plans differ?'), '', 'go', 'plans')])}
-${grp(L('التطبيق', 'التطبيق', 'App'), [item('globe', L('اللغة', 'اللغة', 'Language'), langName(lang()), 'pickLang'), item('food', L('منطقة الأكل', 'منطقة الطعام', 'Food region'), foodName(food()), 'pickFood'), item('timer', L('وقت الراحة', 'وقت الراحة', 'Rest timer'), (n(p.rest) || 90) + ' ' + L('ث', 'ث', 's'), 'pickRest')])}
+${grp(L('التطبيق', 'التطبيق', 'App'), [item('globe', L('اللغة', 'اللغة', 'Language'), langName(lang()), 'pickLang'), item('food', L('منطقة الأكل', 'منطقة الطعام', 'Food region'), foodName(food()), 'pickFood'), item('timer', L('وقت الراحة', 'وقت الراحة', 'Rest timer'), (n(p.rest) || 90) + ' ' + L('ث', 'ث', 's'), 'pickRest'), item('play', L('صوت نهاية الراحة', 'صوت نهاية الراحة', 'Rest timer sound'), '', 'soundTog', '', soundOn())].concat(canRemind() ? [item('bell', L('التذكيرات', 'التذكيرات', 'Reminders'), remGranted() && (rem().wo || rem().we || rem().rest) ? L('شغّالة', 'مفعّلة', 'On') : L('مقفولة', 'متوقفة', 'Off'), 'go', 'settings/reminders')] : []))}
 ${grp(L('التمرين', 'التمرين', 'Training'), [item('user', L('تمرين شباب أو بنات', 'تمرين الشباب أو البنات', 'Training type'), p.gender === 'f' ? L('بنات', 'بنات', 'Women') : L('شباب', 'شباب', 'Men'), 'go', 'settings/profile'), item('shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), p.injury ? ({ shoulder: L('الكتف', 'الكتف', 'Shoulder'), knee: L('الركبة', 'الركبة', 'Knee'), back: L('الضهر', 'الظهر', 'Back') })[p.injury] : L('مقفول', 'مغلق', 'Off'), 'injuryMode'), item('dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), (p.gear && p.gear.length) ? LF("{0} أنواع", "{0} أنواع", "{0} types", [p.gear.length]) : L('الكل', 'الكل', 'All'), 'myGym')])}
 ${grp(L('الأكل', 'الطعام', 'Food'), [item('moon', L('وضع رمضان', 'وضع رمضان', 'Ramadan mode'), '', 'ramTog', '', !!p.ramadan)])}
-${grp(L('الخصوصية والدعم', 'الخصوصية والدعم', 'Privacy & support'), [item('chat', L('كلّم الكوتش', 'راسل المدرب', 'Message the coach'), isPaid() ? '' : L('للمشتركين', 'للمشتركين', 'Members'), 'go', isPaid() ? 'coach' : 'plans'), item('eyeoff', L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy'), '', 'openUrl', PRIVACY_URL), item('book', L('الشروط', 'الشروط', 'Terms'), '', 'openUrl', TERMS_URL)].concat(S.user ? [item('trash', L('امسح بياناتي', 'احذف بياناتي', 'Delete my data'), '', 'wipe'), item('logout', L('تسجيل خروج', 'تسجيل الخروج', 'Sign out'), '', 'logout')] : []))}
+${grp(L('الخصوصية والدعم', 'الخصوصية والدعم', 'Privacy & support'), [item('chat', L('كلّم الكوتش', 'راسل المدرب', 'Message the coach'), isPaid() ? '' : L('للمشتركين', 'للمشتركين', 'Members'), 'go', isPaid() ? 'coach' : 'plans'), item('edit', L('اقتراح أو مشكلة', 'اقتراح أو مشكلة', 'Suggestion or problem'), '', 'go', S.user ? 'feedback' : 'signin'), item('eyeoff', L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy'), '', 'openUrl', PRIVACY_URL), item('book', L('الشروط', 'الشروط', 'Terms'), '', 'openUrl', TERMS_URL)].concat(S.user ? [item('trash', L('امسح بياناتي', 'احذف بياناتي', 'Delete my data'), '', 'wipe'), item('logout', L('تسجيل خروج', 'تسجيل الخروج', 'Sign out'), '', 'logout')] : []))}
 ${!isNative() && isAdmin() ? `<a class="btn ghost sm" href="./admin.html">${L('لوحة الأدمن', 'لوحة الإدارة', 'Admin panel')}</a>` : ''}
 <div class="row" style="justify-content:center;gap:8px;opacity:.7">${logoSVG(22)}<span class="p xs ltr">HMFit ${VERSION}</span></div>`;
   }
+});
+act('soundTog', () => { db.profile.sound = !soundOn(); save(); rerender(); if (soundOn()) { soundReady(); setTimeout(() => beep(true), 120); } });
+// reminders (phone app). Each one is optional.
+route('settings/reminders', {
+  full: true, render: () => {
+    if (!canRemind()) return `${topbar(L('التذكيرات', 'التذكيرات', 'Reminders'))}<p class="p">${L('التذكيرات بتشتغل من التطبيق على الموبايل.', 'التذكيرات تعمل من التطبيق على الهاتف.', 'Reminders work in the phone app.')}</p>`;
+    const r = rem(), ok = remGranted(), nm = dayNames(true), on = k => ok && r[k];
+    const days = (sel, a) => `<div class="row wrap" style="gap:6px">${Array.from({ length: 7 }, (_, i) => (weekStart() + i) % 7).map(d => `<button type="button" class="chip ${sel.includes(d) ? 'on' : ''}" aria-pressed="${sel.includes(d)}" data-a="${a}" data-v="${d}">${nm[d]}</button>`).join('')}</div>`;
+    const time = (v, k) => `<label class="field">${L('الساعة', 'الساعة', 'Time')}<input type="time" class="input ltr" value="${esc(v)}" data-c="remTime" data-k="${k}"></label>`;
+    const card = (k, ic, t, d, body = '') => `<div class="card"><div class="row" style="gap:12px"><span style="color:var(--acc)">${icon(ic, 20)}</span><div class="col grow" style="gap:2px"><h2 style="font-size:16px">${t}</h2><span class="p sm">${d}</span></div>${toggle(on(k), 'remTog', t, `data-v="${k}"`)}</div>${on(k) ? body : ''}</div>`;
+    return `${topbar(L('التذكيرات', 'التذكيرات', 'Reminders'))}<p class="p">${L('كلها اختياري. شغّل اللي يناسبك.', 'كلها اختيارية. فعّل ما يناسبك.', 'All optional. Turn on what suits you.')}</p>
+${card('wo', 'dumbbell', L('ميعاد التمرين', 'موعد التمرين', 'Workout time'), L('مش هيفكرك لو اتمرنت خلاص النهارده.', 'لن يذكّرك إن تمرّنت اليوم.', 'Skipped when you already trained that day.'), days(r.days, 'remDay') + time(r.time, 'time'))}
+${card('we', 'scale', L('الوزن الأسبوعي', 'الوزن الأسبوعي', 'Weekly weigh-in'), L('مرة في الأسبوع قبل الفطار.', 'مرة أسبوعيًا قبل الفطور.', 'Once a week before breakfast.'), days([r.weDay], 'remWe') + time(r.weTime, 'weTime'))}
+${card('rest', 'timer', L('نهاية الراحة', 'نهاية الراحة', 'End of rest'), L('لو قفلت الشاشة أو فتحت تطبيق تاني وانت بتتمرن.', 'إن أغلقت الشاشة أو فتحت تطبيقًا آخر أثناء التمرين.', 'When the screen is off or you switch apps mid-workout.'))}`;
+  }
+});
+act('remTog', async el => {
+  const k = el.dataset.v, on = remGranted() && rem()[k];
+  if (!on) {
+    if (!await askRemind()) { toast(L('افتح إذن الإشعارات لـ HMFit من إعدادات الموبايل', 'فعّل إذن الإشعارات لـ HMFit من إعدادات الهاتف', 'Allow notifications for HMFit in your phone settings'), 4000); return; }
+    if (k === 'rest') { setRem({ rest: true }); await askExact(); return rerender(); }
+  } else if (k === 'rest') restAlert(0);
+  setRem({ [k]: !on }); rerender();
+});
+act('remDay', el => { const d = Number(el.dataset.v), a = rem().days; const x = a.includes(d) ? a.filter(z => z !== d) : a.concat(d); if (!x.length) return toast(L('اختار يوم واحد على الأقل', 'اختر يومًا واحدًا على الأقل', 'Pick at least one day')); setRem({ days: x }); rerender(); });
+act('remWe', el => { setRem({ weDay: Number(el.dataset.v) }); rerender(); });
+act('remTime', el => { if (/^\d\d:\d\d/.test(el.value)) setRem({ [el.dataset.k]: el.value.slice(0, 5) }); });
+// suggestion or problem -> Firestore feedback/{uid_day_1..3} (max 3 a day, see the rules)
+route('feedback', {
+  full: true, render: () => `${topbar(L('اقتراح أو مشكلة', 'اقتراح أو مشكلة', 'Suggestion or problem'))}${seg([L('مشكلة', 'مشكلة', 'Problem'), L('اقتراح', 'اقتراح', 'Suggestion')], V.fbType || 0, 'fbType')}
+<label class="field">${(V.fbType || 0) === 0 ? L('إيه اللي حصل؟ وكنت بتعمل إيه؟', 'ماذا حدث؟ وماذا كنت تفعل؟', 'What happened, and what were you doing?') : L('نفسك في إيه في التطبيق؟', 'ماذا تتمنى في التطبيق؟', 'What would you like in the app?')}<textarea class="input" id="fbTxt" maxlength="800" rows="6" data-i="fbDraft">${esc(V.fbText || '')}</textarea></label>
+<div class="spacer"></div>${btn(L('ابعت', 'أرسل', 'Send'), 'fbSend', '', 'send')}`
+});
+act('fbType', el => { V.fbType = Number(el.dataset.v); rerender(); });
+act('fbDraft', el => { V.fbText = el.value; });
+act('fbSend', async el => {
+  const text = String(V.fbText || '').trim(); if (text.length < 3) return toast(L('اكتب التفاصيل الأول', 'اكتب التفاصيل أولًا', 'Write the details first')); if (!S.user) return go('signin');
+  const dn = Math.floor(Date.now() / 864e5); const key = 'hmfit_fb'; let c = {}; try { c = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { } let i = c.dn === dn ? c.i : 0;
+  el.disabled = true; let ok = false; const fs = window.firebase.firestore();
+  while (i < 3 && !ok) { i++; try { await fs.collection('feedback').doc(`${S.user.uid}_${dn}_${i}`).set({ uid: S.user.uid, email: S.user.email || '', name: String(db.profile.dname || S.user.displayName || '').slice(0, 60), type: (V.fbType || 0) === 0 ? 'bug' : 'idea', text: text.slice(0, 800), dn, ts: Date.now(), v: VERSION + (isNative() ? ' app' : ' web'), ua: navigator.userAgent.slice(0, 200), status: 'new' }); ok = true; } catch (e) { if (!(e && e.code === 'permission-denied')) { i--; break; } } }
+  try { localStorage.setItem(key, JSON.stringify({ dn, i })); } catch (e) { } el.disabled = false;
+  if (ok) { V.fbText = ''; toast(L('وصلت، شكرًا ليك', 'وصلت، شكرًا لك', 'Sent, thank you')); A.back(); } else toast(i >= 3 ? L('وصلت لآخر عدد رسايل النهارده، ابعت بكرة', 'بلغت حد الرسائل اليوم، أرسل غدًا', 'Daily limit reached, try tomorrow') : L('ما اتبعتش، شوف النت وجرّب تاني', 'لم يُرسل، تحقق من الإنترنت وحاول مجددًا', 'Not sent. Check your connection and try again.'));
 });
 act('openUrl', el => window.open(el.dataset.v, '_blank', 'noopener'));
 act('pickLang', () => sheet(`<h2>${L('اللغة', 'اللغة', 'Language')}</h2>${langs().map(x => `<button class="opt ${lang() === x.code ? 'on' : ''}" data-a="setLang2" data-v="${esc(x.code)}" dir="${x.dir || 'ltr'}"><span class="radio"></span><span class="grow">${esc(x.name)}</span></button>`).join('')}`));
@@ -49,7 +93,7 @@ act('setFood2', el => { db.profile.food = el.dataset.v; save(); closeSheet(); re
 act('pickRest', () => sheet(`<h2>${L('وقت الراحة بين المجموعات', 'وقت الراحة بين المجموعات', 'Rest between sets')}</h2><div class="row wrap" style="gap:8px">${[60, 90, 120, 150, 180].map(s => `<button class="chip ${n(db.profile.rest) === s ? 'on' : ''}" data-a="setRest" data-v="${s}">${s} ${L('ث', 'ث', 's')}</button>`).join('')}</div>`));
 act('setRest', el => { db.profile.rest = Number(el.dataset.v); save(); closeSheet(); rerender(); });
 act('ramTog', () => { if (!hasFull()) return go('plans'); db.profile.ramadan = !db.profile.ramadan; save(); rerender(); });
-act('logout', () => confirmSheet(L('تسجيل خروج؟', 'تسجيل الخروج؟', 'Sign out?'), L('بياناتك محفوظة على حسابك وهترجع لما تدخل تاني.', 'بياناتك محفوظة في حسابك وتعود عند الدخول مجددًا.', 'Your data is saved to your account.'), L('خروج', 'خروج', 'Sign out'), L('لأ', 'لا', 'No'), () => signOut().then(() => go('welcome', true))));
+act('logout', () => confirmSheet(L('تسجيل خروج؟', 'تسجيل الخروج؟', 'Sign out?'), L('بياناتك محفوظة على حسابك وهترجع لما تدخل تاني.', 'بياناتك محفوظة في حسابك وتعود عند الدخول مجددًا.', 'Your data is saved to your account.'), L('خروج', 'خروج', 'Sign out'), L('لأ', 'لا', 'No'), () => signOut().then(() => planReminders()).then(() => go('welcome', true))));
 act('wipe', () => confirmSheet(L('تمسح كل بياناتك؟', 'حذف جميع بياناتك؟', 'Delete all your data?'), L('هنمسح أوزانك وروتينك وأكلك من الحساب ومن الموبايل. الاشتراك مش هيتلغي، لإلغاء التجديد ادخل على جوجل بلاي أو آب ستور.', 'سنحذف أوزانك وروتينك وطعامك من الحساب والهاتف. لن يُلغى الاشتراك؛ لإلغاء التجديد ادخل إلى متجر جوجل أو آبل.', 'We delete your lifts, routine and food log from your account and phone. Your subscription is not cancelled; cancel renewal in Google Play or the App Store.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => {
   const fs = window.firebase.firestore(); const ref = fs.collection('users').doc(S.user.uid);
   Promise.all([ref.collection('data').doc('main').delete(), ref.set({ name: '', height: '', weight: '', goal: '', photo: '' }, { merge: true })]).then(() => { localStorage.removeItem('hmfit_v4'); location.reload(); }).catch(() => toast(L('ما اتمسحتش، جرّب تاني', 'لم يتم الحذف، حاول مجددًا', 'Could not delete. Try again.')));
@@ -91,7 +135,7 @@ route('plans', {
 ${mine ? '' : !avail ? `<p class="p sm">${L('الباقة دي شهري أو سنوي بس.', 'هذه الباقة شهرية أو سنوية فقط.', 'Monthly or yearly only.')}</p>` : btn(L('اشترك في ', 'اشترك في ', 'Get ') + name, 'buyPlan', best ? '' : 'ghost', '', `data-v="${pl}"`)}</div>`; };
     const free = `<div class="card tight"><div class="row" style="gap:8px">${icon('check', 18, 2.2)}<h2 style="font-size:15px">${L('ببلاش دايمًا', 'مجاني دائمًا', 'Always free')}</h2></div><p class="p sm">${L('تسجيل التمرين والأوزان مع آخر مرة وتايمر الراحة · مكتبة 196 تمرين بالفيديو · روتينك بنفسك وبرنامجين للمبتدئين · رقم السعرات والبروتين · رسم الوزن والأوزان · يوم أكل نموذج', 'تسجيل التمرين والأوزان مع آخر مرة ومؤقت الراحة · مكتبة 196 تمرينًا بالفيديو · روتينك بنفسك وبرنامجان للمبتدئين · رقم السعرات والبروتين · رسم الوزن والأوزان · يوم طعام نموذجي', 'Workout logging with last time and rest timer · 196-exercise video library · your own routine and 2 beginner programs · calorie and protein target · weight and lift charts · one sample meal day')}</p></div>`;
     const until = subUntil();
-    return `${topbar(L('الباقات', 'الباقات', 'Plans'))}<div class="col" style="gap:6px"><h1 class="sm">${L('وصّل لهدفك أسرع', 'صِل إلى هدفك أسرع', 'Reach your goal faster')}</h1><p class="p">${L('السعر بيظهر بعملة بلدك من المتجر. التجديد تلقائي وتقدر تلغيه في أي وقت.', 'يظهر السعر بعملة بلدك من المتجر. التجديد تلقائي ويمكنك إلغاؤه في أي وقت.', 'Prices show in your currency from the store. Auto-renews; cancel any time.')}</p></div>
+    return `${topbar(L('الباقات', 'الباقات', 'Plans'))}${hero('subscribe', `<span class="k">HMFit</span><h1 style="font-size:22px;line-height:1.3">${L('وصّل لهدفك أسرع', 'صِل إلى هدفك أسرع', 'Reach your goal faster')}</h1><p class="p sm">${L('السعر بيظهر بعملة بلدك من المتجر. التجديد تلقائي وتقدر تلغيه في أي وقت.', 'يظهر السعر بعملة بلدك من المتجر. التجديد تلقائي ويمكنك إلغاؤه في أي وقت.', 'Prices show in your currency from the store. Auto-renews; cancel any time.')}</p>`, { h: 190, eager: true })}
 ${until > Date.now() ? `<div class="card tight"><span class="p">${L('اشتراكك شغال لحد ', 'اشتراكك فعّال حتى ', 'Active until ')}${new Date(until).toLocaleDateString(locale())}</span></div>` : ''}
 ${seg([L('شهري', 'شهري', 'Monthly'), L('3 شهور', '3 أشهر', '3 months'), L('سنوي', 'سنوي', 'Yearly')], per, 'perSel')}
 ${card('full', L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'), L('تمرين + أكل + كوتش', 'تمرين + طعام + مدرب', 'Training + food + coach'), [L('نظام أكل من أكل منطقتك، وبدائل وقائمة مشتريات', 'نظام طعام من منطقتك، وبدائل وقائمة مشتريات', 'Meal plan from your region’s food, swaps and shopping list'), L('تصوير الأكل والباركود', 'تصوير الطعام والباركود', 'Food photos and barcode'), L('تعديل السعرات أوتوماتيك كل أسبوعين وملخص أسبوعي', 'تعديل السعرات تلقائيًا كل أسبوعين وملخص أسبوعي', 'Automatic calorie updates and a weekly summary'), L('وضع رمضان', 'وضع رمضان', 'Ramadan mode'), L('الكوتش', 'المدرب', 'The coach'), L('4 ثيمات لشكل التطبيق', '4 ثيمات لشكل التطبيق', '4 app themes'), L('وكل اللي في باقة التمارين', 'وكل ما في باقة التمارين', 'Everything in the workout plan')], true)}

@@ -59,6 +59,7 @@ for f in F:
                   'n': {'eg': f['name_eg'], 'gulf': f['name_gulf'], 'en': f['name_en']}, 'st': {'en': st[0], 'ar': st[-1]},
                   'k': float(f['kcal_100g']), 'p': float(f['protein_100g']), 'c': float(f['carbs_100g']), 'f': float(f['fat_100g']),
                   'm': {'ar': f['measure_ar'], 'en': f['measure_en'], 'g': float(f['measure_g'] or 0)}, 'src': f['source']})
+# NOTE: the missing en/eg/gulf food names were filled in data/foods.json by hand (2.1.0); running this again drops them.
 json.dump(foods, open(os.path.join(OUT, 'foods.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('exercises', len(items), 'foods', len(foods))
 from collections import Counter

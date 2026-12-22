@@ -1,10 +1,16 @@
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, dateKey } from '../store.js';
 import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
-import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel } from '../ui.js';
+import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel, artImg, hero } from '../ui.js';
 import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
 import { mediaHTML } from '../media.js';
-import { PROGRAMS, programFrom, emptyProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, n } from '../calc.js';
+import { PROGRAMS, programFrom, emptyProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
+import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
+import { cardSheet } from '../card.js';
+import { report } from '../report.js';
+const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'بلاطات', 'Plates');
+const unitT = key => isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : kgT();
+const liftName = key => { const e = exFind(key); return (e ? exName(e) : String(key).replace(/#pl$/, '')) + (isPl(key) ? ' · ' + plT() : ''); };
 import { hasWorkout } from '../ent.js';
 const locktag = (t = L('باقة التمارين', 'باقة التمارين', 'Workout plan')) => tag(t, 'lock', 'lock');
 const T3 = a => L(a[0], a[1], a[2]);
@@ -89,11 +95,17 @@ function library(pick = false) {
 <label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 14px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 196 تمرين', 'ابحث في 196 تمرينًا', 'Search 196 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
 <div class="chips">${groups.map(([k, t]) => `<button type="button" class="chip ${g === k ? 'on' : ''}" data-a="libG" data-v="${k}" aria-pressed="${g === k}">${esc(t)}</button>`).join('')}</div>
 <div class="chips">${eqs.map(k => `<button type="button" class="chip ${eq === k ? 'on' : ''}" data-a="libE" data-v="${k}" aria-pressed="${eq === k}">${esc(eqName(k))}</button>`).join('')}</div>
+${!pick && !g && !q && !eq ? muscleGrid() : ''}${!pick && g ? hero(g, `<span class="k">${L('العضلة', 'العضلة', 'Muscle')}</span><h2>${esc(groupName(g))}</h2><span class="p sm">${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</span>`, { h: 140 }) : ''}
 <p class="p sm tx" style="font-weight:600">${g ? esc(groupName(g)) + ' · ' : ''}${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</p><div class="col" style="gap:0">${rows}</div>`;
+}
+// browse by muscle: one picture card per group
+function muscleGrid() {
+  const cnt = {}; D.ex.forEach(e => { cnt[e.g] = (cnt[e.g] || 0) + 1; });
+  return `<p class="p sm tx" style="font-weight:600">${L('اختار العضلة', 'اختر العضلة', 'Pick a muscle')}</p><div class="mgrid">${D.groups.map(x => `<button type="button" class="hero" data-a="libG" data-v="${x.key}" style="--hh:112px">${artImg(x.key, false, 112)}<span class="hero-txt"><b>${esc(groupName(x.key))}</b><span>${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [cnt[x.key] || 0])}</span></span></button>`).join('')}</div>`;
 }
 let qT = null;
 act('libQ', el => { V.libQ = el.value; clearTimeout(qT); qT = setTimeout(() => { V.libFocus = true; rerender(); }, 250); });
-act('libG', el => { V.libG = el.dataset.v; rerender(); });
+act('libG', el => { V.libG = el.dataset.v; rerender(); if (el.classList.contains('hero')) window.scrollTo(0, 0); });
 act('libE', el => { V.libE = V.libE === el.dataset.v ? '' : el.dataset.v; rerender(); });
 act('openEx', el => { if (el.dataset.v) go('ex/' + el.dataset.v); });
 // ---------------- My lifts ----------------
@@ -102,14 +114,14 @@ function lifts() {
   if (!names.length) return `<div class="card"><h2>${L('لسه مفيش أوزان', 'لا توجد أوزان بعد', 'No lifts yet')}</h2><p class="p">${L('أول ما تسجّل تمرين، هتلاقي هنا رسم تقدّمك في كل تمرين.', 'عند تسجيل أول تمرين، ستجد هنا رسم تقدمك.', 'Log a workout and your progress chart for each lift shows here.')}</p></div>`;
   const sel = V.liftSel && names.includes(V.liftSel) ? V.liftSel : names[0];
   const H = exHist(sel); const e = exFind(sel);
-  const best = Math.max(...H.map(h => h.rm || h.max)); const first = H[0] ? (H[0].rm || H[0].max) : 0;
-  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(e ? exName(e) : sel)}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
-<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + L('كجم', 'كجم', 'kg'), '', 'up') : ''}</div>
-${H.length > 1 ? linechart(H.slice(-12).map(h => h.rm || h.max), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : `<p class="p sm">${L('الرسم بيظهر بعد جلستين.', 'يظهر الرسم بعد جلستين.', 'The chart shows after 2 sessions.')}</p>`}</div>
-<div class="card flat">${names.slice(0, 30).map(nm => { const ee = exFind(nm); const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(ee ? exName(ee) : nm)}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max, 1) + ' ' + L('كجم', 'كجم', 'kg') : ''}</span></button>`; }).join('')}</div>`;
+  const best = Math.max(...H.map(h => histVal(sel, h))); const first = H[0] ? histVal(sel, H[0]) : 0;
+  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(liftName(sel))}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
+<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>
+${H.length > 1 ? linechart(H.slice(-12).map(h => histVal(sel, h)), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : `<p class="p sm">${L('الرسم بيظهر بعد جلستين.', 'يظهر الرسم بعد جلستين.', 'The chart shows after 2 sessions.')}</p>`}</div>
+<div class="card flat">${names.slice(0, 30).map(nm => { const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(liftName(nm))}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max, 1) + ' ' + unitT(nm) : ''}</span></button>`; }).join('')}</div>`;
 }
 act('liftSel', el => { V.liftSel = el.dataset.v; rerender(); scrollTo(0, 0); });
-act('liftPick', () => { const names = loggedNames(); sheet(`<h2>${L('اختار تمرين', 'اختر تمرينًا', 'Pick an exercise')}</h2><div class="card flat">${names.map(nm => { const e = exFind(nm); return `<button class="item" data-a="liftSel2" data-v="${esc(nm)}">${esc(e ? exName(e) : nm)}</button>`; }).join('')}</div>`); });
+act('liftPick', () => { const names = loggedNames(); sheet(`<h2>${L('اختار تمرين', 'اختر تمرينًا', 'Pick an exercise')}</h2><div class="card flat">${names.map(nm => `<button class="item" data-a="liftSel2" data-v="${esc(nm)}">${esc(liftName(nm))}</button>`).join('')}</div>`); });
 act('liftSel2', el => { V.liftSel = el.dataset.v; closeSheet(); rerender(); });
 // ---------------- Exercise detail ----------------
 route('ex', {
@@ -132,7 +144,7 @@ ${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L
 ${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my routine'), 'addToRoutine', '', 'plus', `data-v="${e.id}"`)}`;
   }
 });
-act('shareEx', el => { const e = D.byId[el.dataset.v]; const t = exName(e) + ' · HMFit'; if (navigator.share) navigator.share({ title: t, text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else toast(t); });
+act('shareEx', el => { const e = D.byId[el.dataset.v]; const t = exName(e) + ' · HMFit'; shareText({ title: t, text: t, url: 'https://hm-fit.com/' }); });
 act('addToRoutine', el => {
   const id = el.dataset.v;
   if (!db.program) { db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), Math.min(6, Math.max(1, n(db.profile.days) || 3))); }
@@ -186,86 +198,115 @@ act('startDay', el => {
   const id = el.dataset.v; const p = db.program; const d = p && p.days.find(x => x.id === id); if (!d) return;
   if (db.live && db.live.dayId === id) return go('log');
   const begin = () => {
-    db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const last = lastSession(name);
-      return { id: e ? e.id : '', name, rep: x.rep || '8-12', sets: x.sets.map((s, j) => ({ w: s.w || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
-    db.live.ex.forEach(x => { db.live.prs[x.name] = db.prs[x.name] ? n(db.prs[x.name].w) : 0; });
+    db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const u = unitOf(name); const last = lastSession(hKey({ name, u })); const same = (x.u || '') === u; // saved weights count only in the same unit
+      return { id: e ? e.id : '', name, u, rep: x.rep || '8-12', plan: x.sets.length, sets: x.sets.map((s, j) => ({ w: (same && s.w) || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
+    db.live.ex.forEach(x => { const k = hKey(x); db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0; });
     save({ local: true }); go('log');
   };
   if (db.live) confirmSheet(L('فيه تمرين شغال', 'يوجد تمرين جارٍ', 'A workout is running'), L('تبدأ اليوم ده بدل اللي شغال؟ المجموعات اللي علّمت عليها اتسجلت.', 'هل تبدأ هذا اليوم بدل الجاري؟ المجموعات المعلّمة سُجّلت.', 'Start this day instead? Sets you ticked are already logged.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), begin); else begin();
 });
-let restIv = null;
+let restIv = null, lastLeft = 0;
 function restTick() {
   const L0 = db.live; const box = document.getElementById('restBox'); if (!L0 || !box) { clearInterval(restIv); restIv = null; return; }
   const left = Math.max(0, Math.ceil(((L0.restEnd || 0) - Date.now()) / 1000));
   const t = document.getElementById('restT'), b = document.getElementById('restB'), c = document.getElementById('clockT');
   if (c) { const s = Math.floor((Date.now() - L0.start) / 1000); c.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   if (t) t.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  if (b) b.style.width = (L0.restLen ? Math.min(100, left / L0.restLen * 100) : 0) + '%';
-  box.style.display = left > 0 ? '' : 'none';
-  if (left === 0 && L0.restEnd && !L0.restBuzz) { L0.restBuzz = true; try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } }
+  // the ring fills as the rest goes by; at the end it stays full for a moment
+  const over = L0.restEnd && left === 0 && Date.now() - L0.restEnd < 2000, show = left > 0 || over;
+  if (b) b.style.strokeDashoffset = L0.restLen ? Math.max(0, Math.min(100, (left - 1) / L0.restLen * 100)) : 0;
+  if (over && t) t.textContent = L('يلا!', 'هيا!', 'Go!');
+  box.classList.toggle('over', !!over); box.style.display = show ? '' : 'none'; box.parentElement.classList.toggle('resting', show);
+  if (left !== lastLeft) { if (left >= 1 && left <= 3 && lastLeft > left) beep(); lastLeft = left; if (left === 1 && !document.hidden) restAlert(0); } // on screen: no notification needed
+  if (left === 0 && L0.restEnd && !L0.restBuzz) { L0.restBuzz = true; if (Date.now() - L0.restEnd < 3000) { beep(true); buzz([200, 100, 200]); } }
 }
 route('log', {
   full: true, render: () => {
     const lv = db.live; if (!lv) { setTimeout(() => go('train', true)); return ''; }
     const i = Math.min(lv.i, lv.ex.length - 1); const x = lv.ex[i]; const e = exFind(x.id || x.name);
-    const last = lastSession(x.name);
+    const last = lastSession(hKey(x)); const pl = x.u === 'pl';
     const rows = x.sets.map((s, j) => { const ls = last && last.sets[j]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
       return `<div class="setgrid setrow ${act ? 'act' : ''}"><span class="num" style="font-size:15px">${j + 1}</span><span class="num ltr p" style="font-size:13px">${ls ? esc(ls.w) + ' × ' + esc(ls.r) : '—'}</span>
-<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : L('كجم', 'كجم', 'kg')}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">
+${pl ? `<input readonly value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : '؟'}" data-a="platePick" data-j="${j}" style="cursor:pointer" aria-label="${L('عدد البلاطات مجموعة ', 'عدد البلاطات، المجموعة ', 'Plates, set ')}${j + 1}">` : `<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : kgT()}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">`}
 <input inputmode="numeric" type="number" min="0" value="${esc(s.r)}" placeholder="${ls ? esc(ls.r) : ''}" data-i="setR" data-j="${j}" aria-label="${L('العدات مجموعة ', 'التكرارات، المجموعة ', 'Reps, set ')}${j + 1}">
 <button type="button" class="ok ${s.done ? 'on' : ''}" data-a="setDone" data-j="${j}" aria-pressed="${s.done}" aria-label="${L('خلصت المجموعة ', 'أنهيت المجموعة ', 'Set done ')}${j + 1}">${icon('check', 18, 2.4)}</button></div>`; }).join('');
+    const sg = suggest(x, e); const fresh = !x.sets.some(s => s.done); const uName = pl ? unitT('#pl') : kgT(); const using = sg && sg.up && x.sets.some(s => n(s.w) >= sg.w);
+    const ww = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0); const wu = fresh && e && !['bw', 'band'].includes(e.eq) ? warmup(ww, pl, e.eq) : [];
+    const tip = (sg && !x.sets.every(s => s.done)) || wu.length ? `<div class="tipbox">${sg && !x.sets.every(s => s.done) ? `<div class="row" style="gap:10px"><span style="color:var(--acc)">${icon(sg.up ? 'up' : 'star', 18, 2.2)}</span><span class="grow">${sg.up ? (using ? LF('شغال على {0} {1}. ركّز في الأداء.', 'تعمل على {0} {1}. ركّز على الأداء.', 'Working at {0} {1}. Keep the form clean.', [sg.w, uName]) : LF('كمّلت كل العدّات المرة اللي فاتت. جرّب {0} {1}.', 'أكملت كل التكرارات المرة السابقة. جرّب {0} {1}.', 'You hit every rep last time. Try {0} {1}.', [sg.w, uName])) : LF('كمّل على {0} {1} لحد ما توصل {2} عدّة في كل المجموعات.', 'ابقَ على {0} {1} حتى تصل إلى {2} تكرارًا في كل المجموعات.', 'Stay at {0} {1} until you reach {2} reps in every set.', [sg.w, uName, sg.top])}</span>${sg.up && !using ? `<button type="button" class="chip on" data-a="useSug">${L('استخدمه', 'استخدمه', 'Use it')}</button>` : ''}</div>` : ''}${wu.length ? `<button type="button" class="chip" data-a="warmup" style="align-self:flex-start">${icon('flame', 15)}${L('تسخين (اختياري)', 'إحماء (اختياري)', 'Warm-up (optional)')}</button>` : ''}</div>` : '';
     const nx = lv.ex[i + 1]; const nxe = nx && exFind(nx.id || nx.name);
     const dots = lv.ex.map((z, k) => `<button type="button" data-a="logGo" data-v="${k}" aria-label="${esc(exName(exFind(z.id || z.name)) || z.name)}" style="flex:1;height:6px;border-radius:6px;border:none;padding:0;cursor:pointer;background:${k === i ? 'var(--acc)' : z.sets.every(s => s.done) ? 'var(--acc)' : 'var(--s2)'};opacity:${k === i || z.sets.every(s => s.done) ? 1 : .9};${k !== i && z.sets.every(s => s.done) ? 'opacity:.5' : ''}"></button>`).join('');
     return `<div class="row"><button class="ibtn" data-a="logClose" aria-label="${L('اقفل', 'إغلاق', 'Close')}">${icon('x', 18)}</button><div class="col grow" style="align-items:center;gap:0"><h2 class="num ltr">${esc(lv.name)}</h2><span class="num ltr p" style="font-size:13px" id="clockT">0:00</span></div><button class="btn ghost xs" data-a="logFinish">${L('إنهاء', 'إنهاء', 'Finish')}</button></div>
 <div class="row" style="gap:4px">${dots}</div>
-<div class="card" style="gap:10px"><div class="row" style="gap:10px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>
-<div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><span class="center">${L('كجم', 'كجم', 'kg')}</span><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
+<div class="card" style="gap:10px"><div class="row" style="gap:10px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>${tip}
+<div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><button type="button" class="unitbtn" data-a="unitTog" aria-label="${pl ? L('حوّل لكيلوجرام', 'التحويل إلى كيلوجرام', 'Switch to kg') : L('حوّل لعدد البلاطات', 'التحويل إلى عدد البلاطات', 'Switch to plates')}">${pl ? plT() : kgT()}${icon('swap', 12, 2.2)}</button><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
 <div class="row" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1;width:auto"')}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1;width:auto"')}</div></div>
 <div class="row" style="gap:8px">${i > 0 ? btn(L('اللي قبله', 'السابق', 'Previous'), 'logGo', 'ghost sm', '', `data-v="${i - 1}" style="flex:1;width:auto"`) : ''}${nx ? `<button type="button" class="card tight" data-a="logGo" data-v="${i + 1}" style="flex:2;cursor:pointer;color:var(--text);text-align:start"><div class="row"><span class="p sm">${L('اللي بعده', 'التالي', 'Next')}</span><span class="grow" style="font-size:14px;font-weight:600">${esc(nxe ? exName(nxe) : nx.name)} · ${nx.sets.length} × ${esc(nx.rep)}</span>${icon('fwd', 18)}</div></button>` : btn(L('خلّص التمرين', 'أنهِ التمرين', 'Finish workout'), 'logFinish', '', 'check', 'style="flex:2;width:auto"')}</div>
 <div class="spacer"></div>
-<div class="restbar" id="restBox" style="display:none"><div class="row" style="gap:8px"><div class="col grow" style="gap:2px"><span class="p sm">${L('راحة', 'راحة', 'Rest')}</span><span class="num" style="font-size:30px;color:var(--acc)" id="restT">0:00</span></div><button class="chip" data-a="restAdd" data-v="-15">−15 ${L('ث', 'ث', 's')}</button><button class="chip" data-a="restAdd" data-v="15">+15 ${L('ث', 'ث', 's')}</button><button class="chip on" data-a="restSkip">${L('تخطّي', 'تخطَّ', 'Skip')}</button></div><div class="bar" style="height:6px"><i id="restB" style="width:0%"></i></div></div>`;
-  }, mount: () => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 1000); }
+<div class="restbar" id="restBox" style="display:none"><button type="button" class="restadj" data-a="restAdd" data-v="-15" aria-label="${L('قلّل 15 ثانية', 'إنقاص 15 ثانية', '15 seconds less')}"><b class="ltr">−15</b><span>${L('ثانية', 'ثانية', 'sec')}</span></button>
+<div class="restring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle class="v" id="restB" cx="50" cy="50" r="45" pathLength="100"/></svg><div class="in"><span class="p sm">${L('راحة', 'راحة', 'Rest')}</span><span class="num ltr" id="restT" role="timer">0:00</span></div></div>
+<button type="button" class="restadj" data-a="restAdd" data-v="15" aria-label="${L('زوّد 15 ثانية', 'زيادة 15 ثانية', '15 seconds more')}"><b class="ltr">+15</b><span>${L('ثانية', 'ثانية', 'sec')}</span></button>
+<button type="button" class="btn soft sm restskip" data-a="restSkip">${L('تخطّي', 'تخطَّ', 'Skip')}</button></div>`;
+  }, mount: () => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 250); }
+});
+// one step up on every set that is still open; lighter ramp sets keep their distance
+act('useSug', () => { const x = curEx(), s = suggest(x); if (!s || !s.up) return; const last = lastSession(hKey(x)); x.sets.forEach((z, j) => { if (!z.done) { const was = n(z.w) || n(last.sets[j] && last.sets[j].w) || (s.w - s.step); z.w = String(Math.round((was + s.step) * 100) / 100); } }); buzz(15); save({ local: true }); rerender(); });
+act('warmup', () => {
+  const x = curEx(), e = exFind(x.id || x.name), pl = x.u === 'pl', sg = suggest(x, e); const w = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0);
+  sheet(`<h2>${L('مجموعات تسخين', 'مجموعات إحماء', 'Warm-up sets')}</h2><p class="p sm">${LF('قبل {0} {1}. راحة قصيرة بينهم، ومش بيتسجلوا في أوزانك.', 'قبل {0} {1}. راحة قصيرة بينها، ولا تُسجَّل في أوزانك.', 'Before {0} {1}. Short rests, and they are not logged.', [w, pl ? unitT('#pl') : kgT()])}</p><div class="card flat">${warmup(w, pl, e && e.eq).map((s, i) => `<div class="item" style="cursor:default"><span class="ic num">${i + 1}</span><span class="grow num" style="font-size:18px">${s.w} <span class="p sm">${pl ? unitT('#pl') : kgT()}</span></span><span class="num ltr" style="font-size:16px">× ${s.r}</span></div>`).join('')}</div>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`);
 });
 const curEx = () => db.live.ex[Math.min(db.live.i, db.live.ex.length - 1)];
+// kg <-> number of plates, remembered per exercise. Sets already ticked move to the new unit too.
+act('unitTog', () => {
+  const x = curEx(); const done = x.sets.filter(s => s.done); done.forEach(s => wUndo(hKey(x), s.w, s.r)); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)];
+  x.u = x.u === 'pl' ? '' : 'pl'; setUnit(x.name, x.u); const k = hKey(x); const last = lastSession(k);
+  if (db.live.prs[k] == null) db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0;
+  done.forEach(s => wAdd(k, s.w, s.r)); x.sets.forEach((s, j) => { if (!s.done) s.w = last && last.sets[j] ? last.sets[j].w : ''; });
+  save(); rerender(); toast(x.u ? L('الوزن بقى بعدد البلاطات', 'الوزن الآن بعدد البلاطات', 'Weight is now in plates') : L('الوزن بقى بالكيلو', 'الوزن الآن بالكيلوجرام', 'Weight is now in kg'));
+});
+act('platePick', el => {
+  const j = Number(el.dataset.j), s = curEx().sets[j]; if (s.done) return; const now = n(s.w || el.placeholder);
+  sheet(`<h2>${L('كام بلاطة؟', 'كم بلاطة؟', 'How many plates?')}</h2><p class="p sm">${['bar', 'db', 'smith', 'bw'].includes((exFind(curEx().id || curEx().name) || {}).eq) ? L('عدد البلاطات اللي مركّبها.', 'عدد البلاطات التي تستخدمها.', 'How many plates you loaded.') : L('عدّ البلاطات من فوق لحد مكان المسمار.', 'عُدّ البلاطات من الأعلى حتى موضع المسمار.', 'Count from the top down to the pin.')}</p><div class="plates">${Array.from({ length: 30 }, (_, i) => `<button type="button" class="${i + 1 === now ? 'on' : ''}" data-a="plateSet" data-j="${j}" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>`);
+});
+act('plateSet', el => { const x = curEx(), j = Number(el.dataset.j), old = x.sets[j].w; x.sets.forEach((s, i) => { if (i === j || (i > j && !s.done && (!s.w || s.w === old))) s.w = el.dataset.v; }); save({ local: true }); closeSheet(); rerender(); });
 act('setW', el => { curEx().sets[Number(el.dataset.j)].w = el.value; save({ local: true }); });
 act('setR', el => { curEx().sets[Number(el.dataset.j)].r = el.value; save({ local: true }); });
 act('setDone', el => {
   const x = curEx(), j = Number(el.dataset.j), s = x.sets[j];
-  if (s.done) { s.done = false; wUndo(x.name, s.w, s.r); save(); rerender(); return; }
+  if (s.done) { s.done = false; wUndo(hKey(x), s.w, s.r); save(); rerender(); return; }
   const row = el.closest('.setrow'); const wv = row.querySelectorAll('input')[0].value, rv = row.querySelectorAll('input')[1].value;
   const w = wv || (row.querySelectorAll('input')[0].placeholder.match(/^[\d.]+$/) ? row.querySelectorAll('input')[0].placeholder : ''), r = rv || (row.querySelectorAll('input')[1].placeholder.match(/^\d+$/) ? row.querySelectorAll('input')[1].placeholder : '');
   if (!w && !r) { toast(L('اكتب الوزن أو العدات', 'اكتب الوزن أو التكرارات', 'Enter weight or reps')); return; }
-  s.w = w; s.r = r; s.done = true; wAdd(x.name, w, r);
-  const rest = n(db.profile.rest) || 90; db.live.restLen = rest; db.live.restEnd = Date.now() + rest * 1000; db.live.restBuzz = false;
+  s.w = w; s.r = r; s.done = true; wAdd(hKey(x), w, r); soundReady(); buzz(20); lastLeft = 0;
+  const rest = n(db.profile.rest) || 90; db.live.restLen = rest; db.live.restEnd = Date.now() + rest * 1000; db.live.restBuzz = false; restAlert(db.live.restEnd);
   if (x.sets.every(z => z.done) && db.live.i < db.live.ex.length - 1) { db.live.i++; }
   save(); rerender();
 });
-act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); save({ local: true }); restTick(); });
-act('restSkip', () => { db.live.restEnd = 0; save({ local: true }); restTick(); });
+act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); lv.restBuzz = false; soundReady(); restAlert(lv.restEnd); save({ local: true }); restTick(); });
+act('restSkip', () => { db.live.restEnd = 0; restAlert(0); save({ local: true }); restTick(); });
 act('logGo', el => { db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
 act('logAddSet', () => { const x = curEx(); const l = x.sets[x.sets.length - 1] || { w: '' }; x.sets.push({ w: l.w, r: '', done: false }); save({ local: true }); rerender(); });
 act('logSwap', () => { const x = curEx(); const e = exFind(x.id || x.name); if (!e) return;
-  altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); const last = lastSession(name);
-    x.id = ne.id; x.name = name; x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
-    db.live.prs[name] = db.prs[name] ? n(db.prs[name].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
+  altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); x.id = ne.id; x.name = name; x.u = unitOf(name); x.plan = x.plan || x.sets.length; const last = lastSession(hKey(x)); x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
+    db.live.prs[hKey(x)] = db.prs[hKey(x)] ? n(db.prs[hKey(x)].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
 act('logClose', () => go('train'));
 act('logFinish', () => {
   const lv = db.live; const doneSets = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
   const finish = () => {
     const min = Math.max(1, Math.round((Date.now() - lv.start) / 60000));
-    const vol = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
-    const prs = lv.ex.filter(x => db.prs[x.name] && n(db.prs[x.name].w) > (lv.prs[x.name] || 0) && (lv.prs[x.name] || 0) > 0).map(x => ({ name: x.name, w: db.prs[x.name].w, r: db.prs[x.name].r, was: lv.prs[x.name] }));
-    const k = dateKey(); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets });
+    const pls = lv.ex.filter(x => x.u === 'pl' && x.sets.some(z => z.done)).length; // plates are not kg: left out of the volume
+    const vol = lv.ex.reduce((s, x) => x.u === 'pl' ? s : s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
+    const prs = lv.ex.map(hKey).filter(k => db.prs[k] && n(db.prs[k].w) > (lv.prs[k] || 0) && (lv.prs[k] || 0) > 0).map(k => ({ name: k, w: db.prs[k].w, r: db.prs[k].r, was: lv.prs[k] }));
+    const k = dateKey(); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets, pls });
     const kk = Object.keys(db.wlog).sort(); while (kk.length > 400) delete db.wlog[kk.shift()];
     // previous session of the same day for the volume comparison
-    const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name).map(z => z.vol)).pop() || 0;
+    const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name)).slice(-1).filter(z => (z.pls || 0) === pls).map(z => z.vol)[0] || 0; // compare only like with like
     if (db.program) { db.program.lastDid = lv.dayId; db.program.lastDate = k; db.program.doneDays = db.program.doneDays || {}; db.program.doneDays[k] = lv.dayId;
       // remember the weights for next time
-      const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) x.sets.forEach((s, m) => { if (L0.sets[m] && L0.sets[m].done) s.w = L0.sets[m].w; }); }); }
+      const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) { if ((x.u || '') !== (L0.u || '')) { x.sets.forEach(s => { s.w = ''; }); if (L0.u) x.u = L0.u; else delete x.u; } x.sets.forEach((s, m) => { if (L0.sets[m] && L0.sets[m].done) s.w = L0.sets[m].w; }); } }); }
     V.done = { name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev };
-    db.live = null; save(); go('done', true);
+    db.live = null; save(); restAlert(0); planReminders(); go('done', true);
   };
-  if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); go('train', true); });
+  if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); restAlert(0); go('train', true); });
   else finish();
 });
 route('done', {
@@ -274,12 +315,18 @@ route('done', {
     const st = (v, l) => `<div class="card tight grow" style="align-items:center;text-align:center;gap:4px">${num(v, 26)}<span class="p sm">${l}</span></div>`;
     const pr = d.prs[0]; const pe = pr && exFind(pr.name);
     const up = d.prev ? Math.round((d.vol - d.prev) / d.prev * 100) : null;
-    return `<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
-<div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:10px"><span style="width:84px;height:84px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('trophy', 40, 1.8)}</span><h1>${L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
+    const party = pr && !d.seen ? `<div class="confetti" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.12}s;--r:${(i * 71) % 360}deg;--c:var(--${['acc', 'acc2', 'c', 'f'][i % 4]})"></i>`).join('')}</div>` : ''; d.seen = true;
+    return `${party}<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
+<div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:10px"><span class="pop" style="width:84px;height:84px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('trophy', 40, 1.8)}</span><h1>${L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
 <div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
-${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : pr.name)}</span><span class="p">${esc(pr.w)} ${L('كجم', 'كجم', 'kg')} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
+${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : liftName(pr.name))}</span><span class="p">${esc(pr.w)} ${unitT(pr.name)} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
 ${up != null ? `<div class="card tight"><div class="row" style="gap:10px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
 <div class="spacer"></div>${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
   }
 });
-act('shareDone', () => { const d = V.done; const t = `HMFit · ${d.name} · ${d.min} ${L('د', 'د', 'min')} · ${fmt(d.vol)} kg`; if (navigator.share) navigator.share({ title: 'HMFit', text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t); toast(L('اتنسخ', 'تم النسخ', 'Copied')); } });
+act('shareDone', () => {
+  const d = V.done; if (!d) return; const pr = d.prs[0], min = L('دقيقة', 'دقيقة', 'min');
+  const text = `HMFit · ${d.name} · ${d.min} ${min}${d.vol ? ' · ' + fmt(d.vol) + ' ' + kgT() : ''}\nhttps://hm-fit.com/`;
+  const stats = [[d.min, min], ...(d.vol ? [[fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume')]] : []), [d.sets, L('مجموعة', 'مجموعة', 'sets')]];
+  cardSheet({ kicker: L('خلّصت تمريني', 'أنهيت تمريني', 'Workout done'), title: d.name, stats, note: pr ? `${L('رقم جديد: ', 'رقم جديد: ', 'New best: ')}${liftName(pr.name).replace(/ · .*/, '')} ${pr.w} ${unitT(pr.name)}` : '' }, text).catch(e => { report(e); shareText({ text }); });
+});

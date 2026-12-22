@@ -1,13 +1,18 @@
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, dateKey, S } from '../store.js';
 import { L, LF, fmtDate, dayNames, weekStart, isEN } from '../i18n.js';
-import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, sheet, closeSheet, toast, linechart, lockpanel, confirmSheet } from '../ui.js';
+import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, sheet, closeSheet, toast, linechart, lockpanel, confirmSheet, hero } from '../ui.js';
 import { exFind, exName } from '../data.js';
-import { weightSeries, exHist, loggedNames, targets, autoAdjust, n } from '../calc.js';
+import { streak, isPl, histVal, weightSeries, exHist, loggedNames, targets, autoAdjust, n } from '../calc.js';
+import { shareText } from '../device.js';
+import { cardSheet } from '../card.js';
+import { report } from '../report.js';
+import { weeksText } from './today.js';
 import { hasWorkout, hasFull, isPaid } from '../ent.js';
 import { AI } from '../config.js';
 import { feat } from '../remote.js';
 const kgT = () => L('كجم', 'كجم', 'kg');
+const unitT = key => isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : kgT();
 route('body', {
   tab: 3, render: () => {
     const ws = weightSeries(); const last = ws[ws.length - 1]; const cur = last ? n(last.weight) : n(db.profile.weight);
@@ -17,9 +22,9 @@ route('body', {
 ${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رسم الوزن', 'رسم الوزن', 'Weight chart') }) : `<p class="p sm">${L('سجّل وزنك مرة في الأسبوع والرسم هيظهر هنا.', 'سجّل وزنك مرة أسبوعيًا وسيظهر الرسم هنا.', 'Log your weight weekly and the chart shows here.')}</p>`}${btn(L('سجّل وزن النهارده', 'سجّل وزن اليوم', "Log today's weight"), 'logWeight', 'soft sm', 'plus')}</div>`;
     const names = loggedNames(); const sel = V.bodyLift && names.includes(V.bodyLift) ? V.bodyLift : names[0];
     let lift = '';
-    if (sel) { const H = exHist(sel); const e = exFind(sel); const best = Math.max(...H.map(h => h.rm || h.max)); const first = H[0] ? (H[0].rm || H[0].max) : 0;
+    if (sel) { const H = exHist(sel); const e = exFind(sel); const best = Math.max(...H.map(h => histVal(sel, h))); const first = H[0] ? histVal(sel, H[0]) : 0;
       lift = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '02')}<h2 style="font-size:16px">${esc(e ? exName(e) : sel)}</h2></div><button class="chip" data-a="trainLifts">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
-<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + kgT(), '', 'up') : ''}</div>${H.length > 1 ? linechart(H.slice(-10).map(h => h.rm || h.max), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : ''}</div>`; }
+<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>${H.length > 1 ? linechart(H.slice(-10).map(h => histVal(sel, h)), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : ''}</div>`; }
     // month calendar with completion %
     const now = new Date(); const y = now.getFullYear(), mo = now.getMonth(); const dim = new Date(y, mo + 1, 0).getDate();
     const first = new Date(y, mo, 1).getDay(); const offset = (first - weekStart() + 7) % 7;
@@ -35,11 +40,28 @@ ${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رس
 <div class="cal" style="${calLocked ? 'opacity:.45' : ''}">${hdr}${cells}</div>${calLocked ? btn(L('افتحها بباقة التمارين', 'افتحه بباقة التمارين', 'Unlock with the workout plan'), 'go', 'ghost sm', '', 'data-v="plans"') : ''}</div>`;
     const photos = (db.body || []).filter(b => b.photo).slice(-3);
     const ph = b => `<div class="col grow" style="gap:6px"><div style="aspect-ratio:3/4;border-radius:var(--r-sm);background:var(--s2);overflow:hidden"><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;height:100%;object-fit:cover"></div><span class="p sm center">${fmtDate(b.ts)}</span></div>`;
-    const phCard = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('صور التقدّم', 'صور التقدم', 'Progress photos'), '04')}<div class="row" style="gap:6px">${icon('eyeoff', 14)}<span class="p sm">${L('على موبايلك بس، محدش بيشوفها', 'على هاتفك فقط، لا يراها أحد', 'Only on your phone, nobody else sees them')}</span></div></div><label class="chip" style="cursor:pointer">${icon('camera', 16)}${L('صوّر', 'صوّر', 'Add')}<input type="file" accept="image/*" capture="user" class="sr" data-c="photoAdd"></label></div>
+    const phCard = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('صور التقدّم', 'صور التقدم', 'Progress photos'), '05')}<div class="row" style="gap:6px">${icon('eyeoff', 14)}<span class="p sm">${L('على موبايلك بس، محدش بيشوفها', 'على هاتفك فقط، لا يراها أحد', 'Only on your phone, nobody else sees them')}</span></div></div><label class="chip" style="cursor:pointer">${icon('camera', 16)}${L('صوّر', 'صوّر', 'Add')}<input type="file" accept="image/*" capture="user" class="sr" data-c="photoAdd"></label></div>
 ${photos.length ? `<div class="row top" style="gap:8px">${photos.map(ph).join('')}</div>` : `<p class="p sm">${L('صورة كل أسبوعين بنفس الإضاءة والمكان بتوضّح الفرق أحسن من الميزان.', 'صورة كل أسبوعين بنفس الإضاءة والمكان توضح الفرق أفضل من الميزان.', 'A photo every 2 weeks in the same light shows change better than the scale.')}</p>`}</div>`;
     const more = `<div class="row" style="gap:8px">${btn(L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), 'go', 'soft sm', 'chart', 'data-v="weekly" style="flex:1;width:auto"')}${btn(L('الكوتش', 'المدرب', 'Coach'), 'go', 'soft sm', 'spark', 'data-v="coach" style="flex:1;width:auto"')}</div>`;
-    return `<h1>${L('جسمي', 'جسمي', 'Body')}</h1>${wt}${more}${lift}${cal}${phCard}`;
+    const top = ws.length < 3 ? hero('progress', `<span class="k">${L('تقدّمك', 'تقدّمك', 'Your progress')}</span><h2 style="font-size:18px">${L('شوف تعبك وهو بيبان', 'شاهد تعبك وهو يظهر', 'Watch your work pay off')}</h2><p class="p sm">${L('سجّل وزنك مرة في الأسبوع، والرسم بيوريك الفرق.', 'سجّل وزنك مرة أسبوعيًا، والرسم يُظهر لك الفرق.', 'Log your weight once a week and the chart shows the change.')}</p>`, { h: 150, eager: true }) : '';
+    return `<h1>${L('جسمي', 'جسمي', 'Body')}</h1>${top}${wt}${more}${lift}${cal}${measCard()}${phCard}`;
   }
+});
+// body measurements: optional, kept with the user's own data
+const MEAS = [['waist', 'الوسط', 'الخصر', 'Waist'], ['chest', 'الصدر', 'الصدر', 'Chest'], ['arm', 'الدراع', 'الذراع', 'Arm'], ['hips', 'الأرداف', 'الأرداف', 'Hips'], ['thigh', 'الفخدة', 'الفخذ', 'Thigh']];
+const measOf = k => (db.meas || []).filter(m => n(m[k]) > 0);
+function measCard() {
+  const cm = L('سم', 'سم', 'cm'); const has = MEAS.filter(([k]) => measOf(k).length);
+  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('قياسات الجسم', 'قياسات الجسم', 'Measurements'), '04')}${has.length ? '' : `<span class="p sm">${L('اختياري. بتوضّح الفرق لما الميزان ما يتحركش.', 'اختياري. توضّح الفرق حين لا يتحرك الميزان.', 'Optional. They show change when the scale does not.')}</span>`}</div><button type="button" class="chip" data-a="measAdd">${icon('plus', 15)}${L('سجّل', 'سجّل', 'Add')}</button></div>
+${has.length ? `<div class="measgrid">${has.map(([k, ...t]) => { const a = measOf(k), v = n(a[a.length - 1][k]), d = Math.round((v - n(a[0][k])) * 10) / 10; return `<div class="col" style="gap:2px"><span class="p sm">${L(...t)}</span><span>${num(fmt(v, 1), 20)} <span class="p xs">${cm}</span></span><span class="p xs ltr" style="text-align:start">${a.length > 1 && d ? (d > 0 ? '+' : '−') + fmt(Math.abs(d), 1) : '—'}</span></div>`; }).join('')}</div>` : ''}</div>`;
+}
+act('measAdd', () => {
+  const s = sheet(`<h2>${L('قياسات النهارده', 'قياسات اليوم', "Today's measurements")}</h2><p class="p sm">${L('اكتب اللي عاوزه بس، والباقي سيبه فاضي.', 'اكتب ما تريده فقط واترك الباقي فارغًا.', 'Fill in only what you want.')}</p><div class="measgrid two">${MEAS.map(([k, ...t]) => { const a = measOf(k); return `<label class="numbox"><span class="p sm">${L(...t)} (${L('سم', 'سم', 'cm')})</span><input type="number" inputmode="decimal" step="0.5" data-m="${k}" placeholder="${a.length ? esc(a[a.length - 1][k]) : ''}"></label>`; }).join('')}</div>${btn(L('احفظ', 'احفظ', 'Save'), '', '', '', 'data-ok')}`);
+  s.querySelector('[data-ok]').onclick = () => {
+    const m = {}; let bad = false; s.querySelectorAll('[data-m]').forEach(i => { if (i.value === '') return; const v = n(i.value); if (v < 10 || v > 250) bad = true; else m[i.dataset.m] = v; });
+    if (bad || !Object.keys(m).length) return toast(L('اكتب رقم صح بالسنتيمتر', 'أدخل رقمًا صحيحًا بالسنتيمتر', 'Enter a valid number in cm'));
+    const k = dateKey(); db.meas = db.meas || []; const t = db.meas.find(x => x.k === k); if (t) Object.assign(t, m); else db.meas.push(Object.assign({ k, ts: Date.now() }, m)); if (db.meas.length > 200) db.meas = db.meas.slice(-200);
+    save(); closeSheet(); toast(L('اتحفظ', 'تم الحفظ', 'Saved')); rerender(); };
 });
 act('trainLifts', () => { V.trainTab = 3; go('train'); });
 act('logWeight', () => {
@@ -82,17 +104,19 @@ route('weekly', {
   }
 });
 act('kcalSet', el => { db.profile.kcalOverride = Number(el.dataset.v); save(); toast(L('اتغيّرت', 'تم التغيير', 'Updated')); rerender(); });
-act('weekShare', el => { const [s, v] = el.dataset.v.split('|'); const t = `HMFit · ${L('أسبوعي', 'أسبوعي', 'My week')}: ${s} ${L('تمارين', 'تمارين', 'workouts')} · ${fmt(v)} kg`; if (navigator.share) navigator.share({ title: 'HMFit', text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else toast(t); });
+act('weekShare', el => { const [s, v] = el.dataset.v.split('|'); const t = `HMFit · ${L('أسبوعي', 'أسبوعي', 'My week')}: ${s} ${L('تمارين', 'تمارين', 'workouts')} · ${fmt(v)} kg`; 
+  const stats = [[s, L('تمارين', 'تمارين', 'workouts')], ...(Number(v) ? [[fmt(v), L('كجم حجم', 'كجم حجم', 'kg volume')]] : [])]; const st = streak(weekStart());
+  cardSheet({ kicker: L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), title: L('أسبوعي', 'أسبوعي', 'My week'), stats, note: st.weeks > 1 ? weeksText(st.weeks) : '' }, t + '\nhttps://hm-fit.com/').catch(e => { report(e); shareText({ text: t, url: 'https://hm-fit.com/' }); }); });
 // ---------------- coach (any paid plan) ----------------
 let chatUnsub = null;
 route('coach', {
   full: true, fill: true, render: () => {
-    const hdr = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span style="width:40px;height:40px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('spark', 20)}</span><div class="col grow" style="gap:0"><h2>${L('الكوتش', 'المدرب', 'Coach')}</h2><span class="p xs">${AI.coachEndpoint ? L('بيعرف روتينك وأكلك وهدفك', 'يعرف روتينك وطعامك وهدفك', 'Knows your routine, food and goal') : L('رسالتك بتوصل للكوتش ويرد عليك هنا', 'تصل رسالتك للمدرب ويرد عليك هنا', 'Your message reaches the coach, who replies here')}</span></div>${isPaid() ? '' : tag(L('للمشتركين', 'للمشتركين', 'Members'), 'lock', 'lock')}</div><div class="divider"></div>`;
-    if (!isPaid()) return hdr + lockpanel(L('الكوتش للمشتركين', 'المدرب للمشتركين', 'The coach is for members'), L('اسأل عن تمرينك وأكلك، وخد تعديلات على روتينك.', 'اسأل عن تمرينك وطعامك واحصل على تعديلات لروتينك.', 'Ask about training and food, and get routine changes.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
+    const hdr = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><img class="coach-av" src="./img/coach-avatar.webp" alt="" width="40" height="40"><div class="col grow" style="gap:0"><h2>${L('الكوتش', 'المدرب', 'Coach')}</h2><span class="p xs">${AI.coachEndpoint ? L('بيعرف روتينك وأكلك وهدفك', 'يعرف روتينك وطعامك وهدفك', 'Knows your routine, food and goal') : L('رسالتك بتوصل للكوتش ويرد عليك هنا', 'تصل رسالتك للمدرب ويرد عليك هنا', 'Your message reaches the coach, who replies here')}</span></div>${isPaid() ? '' : tag(L('للمشتركين', 'للمشتركين', 'Members'), 'lock', 'lock')}</div><div class="divider"></div>`;
+    if (!isPaid()) return hdr + hero('coach', `<span class="k">${L('كلّم الكوتش', 'تحدّث مع المدرب', 'Talk to the coach')}</span><h2 style="font-size:18px">${L('اسأل وخد رد على طول', 'اسأل واحصل على رد', 'Ask and get a real answer')}</h2>`, { h: 170, eager: true }) + lockpanel(L('الكوتش للمشتركين', 'المدرب للمشتركين', 'The coach is for members'), L('اسأل عن تمرينك وأكلك، وخد تعديلات على روتينك.', 'اسأل عن تمرينك وطعامك واحصل على تعديلات لروتينك.', 'Ask about training and food, and get routine changes.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
     if (!AI.coachEndpoint && !feat('coachChat', true)) return hdr + `<div class="card"><p class="p">${L('الكوتش مش متاح دلوقتي، جرّب بعد شوية.', 'المدرب غير متاح الآن، حاول لاحقًا.', 'The coach is not available right now. Try again later.')}</p></div>`;
     if (!S.user) return hdr + `<div class="card"><p class="p">${L('سجّل دخول عشان تكلّم الكوتش.', 'سجّل الدخول لتتحدث مع المدرب.', 'Sign in to message the coach.')}</p>${btn(L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', '', '', 'data-v="signin"')}</div>`;
     const msgs = V.chat || [];
-    return hdr + `<div class="col" id="chatBox" style="gap:10px">${msgs.length ? msgs.map(m => `<div class="bubble ${m.from === 'user' ? 'me' : 'bot'}">${esc(m.text)}</div>`).join('') : `<div class="bubble bot">${L('أهلًا! اسألني عن تمرينك أو أكلك.', 'أهلًا! اسألني عن تمرينك أو طعامك.', 'Hi! Ask me about your training or food.')}</div>`}</div>
+    return hdr + `<div class="col" id="chatBox" style="gap:10px">${msgs.length ? msgs.map(m => `<div class="bubble ${m.from === 'user' ? 'me' : 'bot'}">${esc(m.text)}</div>`).join('') : `${hero('coach', `<span class="k">${L('الكوتش', 'المدرب', 'Coach')}</span><h2 style="font-size:18px">${L('أنا معاك', 'أنا معك', "I've got you")}</h2><p class="p sm">${L('اسأل عن تمرينك أو أكلك أو أي وجع.', 'اسأل عن تمرينك أو طعامك أو أي ألم.', 'Ask about training, food or any pain.')}</p>`, { h: 160, eager: true })}<div class="bubble bot">${L('أهلًا! اسألني عن تمرينك أو أكلك.', 'أهلًا! اسألني عن تمرينك أو طعامك.', 'Hi! Ask me about your training or food.')}</div>`}</div>
 <div class="row wrap" style="gap:8px">${[L('إيه البدايل لتمرين بيوجعني؟', 'ما بدائل تمرين يؤلمني؟', 'Alternatives for an exercise that hurts?'), L('عدّل أكلي النهارده', 'عدّل طعامي اليوم', 'Adjust my food today')].map(q => `<button class="chip" data-a="chatQuick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
 <div class="spacer"></div><p class="p xs center">${L('صور جسمك مش بتتبعت للكوتش.', 'صور جسمك لا تُرسل للمدرب.', 'Your body photos are never sent to the coach.')}</p>
 <div class="row" style="gap:8px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-btn);padding:6px"><input id="chatIn" maxlength="1000" placeholder="${L('اكتب للكوتش…', 'اكتب للمدرب…', 'Message the coach…')}" style="flex:1;background:none;border:none;color:var(--text);padding:0 10px;height:40px;outline:none"><button class="ibtn" data-a="chatSend" aria-label="${L('ابعت', 'إرسال', 'Send')}" style="background:var(--acc);color:var(--accInk)">${icon('send', 18)}</button></div>`;

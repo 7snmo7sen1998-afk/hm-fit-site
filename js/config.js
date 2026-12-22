@@ -1,5 +1,5 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),
@@ -44,3 +44,6 @@ export const PRIVACY_URL = 'https://hm-fit.com/privacy.html';
 export const TERMS_URL = 'https://hm-fit.com/terms.html';
 // Food search logging is free (no running cost). Photo and barcode need the full plan.
 export const FREE_FOOD_LOG = true;
+// Android app from hm-fit.com/download: on start it reads this file and offers a newer version.
+// Set UPDATE_URL to '' in the build that goes to Google Play (Play updates the app itself and does not allow other update links).
+export const UPDATE_URL = 'https://hm-fit.com/version.json';

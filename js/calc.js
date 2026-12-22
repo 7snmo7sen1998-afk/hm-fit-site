@@ -36,10 +36,40 @@ export function wUndo(name, w, r) {
   a.splice(i, 1); const H = db.whist[name] || []; const row = H.find(h => h.k === k);
   if (row) { row.sets--; row.vol -= Math.round(n(w) * n(r)); if (row.sets <= 0) H.splice(H.indexOf(row), 1); }
 }
+// weight unit per exercise: kg, or number of plates on the machine's stack. Plates keep their own history, so kg charts and bests stay right.
+export const isPl = key => /#pl$/.test(key || '');
+export const unitOf = name => (db.unit || {})[name] === 'pl' ? 'pl' : '';
+export const setUnit = (name, u) => { db.unit = db.unit || {}; if (u) db.unit[name] = u; else delete db.unit[name]; };
+export const hKey = x => x.name + (x.u === 'pl' ? '#pl' : '');
+export const histVal = (key, h) => isPl(key) ? h.max : (h.rm || h.max); // an estimated 1RM means nothing in plates
 export function exHist(name) {
   let H = (db.whist[name] || []).slice();
   if (!H.length) H = sessionsOf(name).slice().reverse().map(s => ({ k: s.k, max: s.max, rm: Math.max(0, ...s.sets.map(t => epley(t.w, t.r))), vol: s.sets.reduce((x, t) => x + n(t.w) * n(t.r), 0) }));
   return H.filter(h => h.max > 0 || h.rm > 0);
+}
+// next weight (double progression): every set of last time reached the top of the target reps -> one step up; otherwise keep the weight.
+export const STEP = { db: 2, kb: 4, bar: 2.5, smith: 2.5, machine: 2.5, cable: 2.5 };
+export function suggest(x, e = exFind(x.id || x.name)) {
+  const hi = /^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(String(x.rep || '')); const last = lastSession(hKey(x));
+  if (!hi || !last || !last.sets.length || db.profile.injury) return null; // timed sets, first time or injury mode: no advice
+  const top = n(hi[2] || hi[1]), w = last.max; const pl = x.u === 'pl'; if (!(w > 0)) return null;
+  const step = pl ? 1 : (STEP[e && e.eq] || 2.5); const full = last.sets.length >= (x.plan || x.sets.length) && last.sets.every(s => n(s.r) >= top);
+  return full ? { up: true, w: Math.round((w + step) * 100) / 100, step, top } : { up: false, w, step: 0, top };
+}
+// 3 lighter sets before the first working set. Optional, never logged.
+export function warmup(w, pl, eq) {
+  w = n(w); const min = eq === 'bar' ? 20 : 0; const out = [];
+  [[0.4, 10], [0.6, 6], [0.8, 3]].forEach(([p, r]) => { let v = pl ? Math.round(w * p) : Math.round(w * p / 2.5) * 2.5; v = Math.max(v, min, pl ? 1 : 2.5); if (v < w && !out.some(o => o.w === v)) out.push({ w: v, r }); });
+  return out;
+}
+// weeks in a row. A week counts when at most one planned day was missed; the current week never breaks the chain.
+export function streak(first = 6, now = new Date()) {
+  const set = new Set((db.wdays || []).concat(Object.keys(db.wlog || {}))); const goal = Math.max(1, n(db.profile.days) || 3), need = Math.max(1, goal - 1);
+  const s = new Date(now); s.setHours(12, 0, 0, 0); s.setDate(s.getDate() - (s.getDay() - first + 7) % 7);
+  const week = off => Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + off * 7 + i); return set.has(dateKey(d.getTime())); });
+  const cur = week(0), done = cur.filter(Boolean).length; let weeks = done >= need ? 1 : 0;
+  for (let i = 1; i < 520 && week(-i).filter(Boolean).length >= need; i++) weeks++;
+  return { weeks, days: cur, done, goal, need, any: set.size > 0 };
 }
 export const loggedNames = () => Object.keys(db.whist || {}).concat(Object.keys(db.weights || {})).filter((v, i, a) => a.indexOf(v) === i && exHist(v).length);
 // ---------- targets (Mifflin-St Jeor; activity from training days) ----------

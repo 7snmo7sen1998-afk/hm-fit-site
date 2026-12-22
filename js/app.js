@@ -5,8 +5,11 @@ import { effectiveTheme } from './ent.js';
 import { loadData } from './data.js';
 import { loadMedia } from './media.js';
 import { billingInit, billingLogin } from './billing.js';
-import { A, R, V, parse, setRender, go } from './core.js';
-import { icon, esc, closeSheet } from './ui.js';
+import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './core.js';
+import { icon, esc, closeSheet, toast } from './ui.js';
+import { checkUpdate } from './update.js';
+import { awake, initDevice } from './device.js';
+import { report, flushErrors } from './report.js';
 import './screens/onboarding.js';
 import './screens/today.js';
 import './screens/train.js';
@@ -32,28 +35,44 @@ function render() {
   if (!key) { go(db.profile.onboarded ? 'today' : 'start', true); return; }
   const r = R[key];
   let html = '';
-  try { html = r.render(rest, params); } catch (e) { console.error(e); html = `<div class="page"><h1>${L('حصلت مشكلة', 'حدثت مشكلة', 'Something went wrong')}</h1><p class="p">${esc(e && e.message)}</p></div>`; }
+  try { html = r.render(rest, params); } catch (e) { console.error(e); report(e); html = `<div class="page"><h1>${L('حصلت مشكلة', 'حدثت مشكلة', 'Something went wrong')}</h1><p class="p">${esc(e && e.message)}</p></div>`; }
   const tab = r.tab;
   const tabbar = tab != null ? `<nav class="tabbar" aria-label="${L('التنقل', 'التنقل', 'Navigation')}"><div class="in">${TABS.map(([k, ic, t], i) => `<a href="#/${k}" class="${i === tab ? 'on' : ''}" ${i === tab ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${L(...t)}</span></a>`).join('')}</div></nav>` : '';
-  app.innerHTML = `<main class="page${r.full ? ' full' : ''}${r.fill ? ' fill' : ''}" id="main">${html}</main>${tabbar}`;
-  if (r.mount) try { r.mount(app.querySelector('main'), rest, params); } catch (e) { console.error(e); }
+  const here = key + '/' + rest.join('/') + '|' + (key === 'train' ? (V.trainTab || 0) + (V.libG || '') : ''); const enter = here !== V._here; V._here = here; // a new screen slides in, a refresh of the same one does not
+  app.innerHTML = `<main class="page${r.full ? ' full' : ''}${r.fill ? ' fill' : ''}${enter ? ' enter' : ''}" id="main">${html}</main>${tabbar}`;
+  if (r.mount) try { r.mount(app.querySelector('main'), rest, params); } catch (e) { console.error(e); report(e); }
+  track(); awake(!!db.live && (key === 'log' || key === 'ex'));
 }
 setRender(render);
 // one listener for every button in the app
 document.addEventListener('click', e => {
+  const link = e.target.closest('a[href^="#/"]'); if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); go(link.getAttribute('href')); return; }
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = A[el.dataset.a]; if (!fn) return;
-  e.preventDefault(); fn(el, e);
+  e.preventDefault(); window.__hmStep && window.__hmStep(el.dataset.a); fn(el, e);
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && A[el.dataset.c]) A[el.dataset.c](el, e); });
 document.addEventListener('input', e => { const el = e.target.closest('[data-i]'); if (el && A[el.dataset.i]) A[el.dataset.i](el, e); });
-addEventListener('popstate', () => { closeSheet(); render(); });
+try { history.scrollRestoration = 'manual'; } catch (e) { }
+addEventListener('popstate', () => { closeSheet(); const y = restore(); render(); scrollTo(0, y); });
 addEventListener('hashchange', () => { V._nav++; if (V._hash) { V._hash = null; render(); } });
 A.go = el => go(el.dataset.v);
-A.back = () => history.length > 1 ? history.back() : go('today', true);
+A.back = () => back();
+// Android back button: close the open sheet, else the previous screen; on the first screen press twice to leave
+function backButton() {
+  const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (!App || !App.addListener) return;
+  let last = 0;
+  App.addListener('backButton', () => {
+    if (document.querySelector('.sheet-back')) return closeSheet();
+    if (canBack()) return history.back();
+    if (db.profile.onboarded && parse().key !== 'today') return go('today', true);
+    if (Date.now() - last < 2000) return App.minimizeApp();
+    last = Date.now(); toast(L('دوس رجوع تاني عشان تخرج', 'اضغط رجوع مرة أخرى للخروج', 'Press back again to leave'), 2000);
+  });
+}
 
 (async function start() {
-  load(); applyDir(); applyTheme();
+  load(); applyDir(); applyTheme(); if (history.state && history.state.nav) restore(); backButton();
   await loadLangs(); applyDir();
   try { await loadData(); } catch (e) { document.getElementById('app').innerHTML = '<div class="page"><h1>HMFit</h1><p class="p">Offline. Data files missing.</p></div>'; return; }
   loadMedia().then(() => render());
@@ -62,8 +81,10 @@ A.back = () => history.length > 1 ? history.back() : go('today', true);
   let lastLang = lang();
   onChange(() => { if (lang() !== lastLang) { lastLang = lang(); loadPack(lastLang).then(() => { render(); if (window.firebase && window.firebase.apps.length) refreshRemoteLangs(render); }); } });
   let lastUid = null;
-  onChange(() => { if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); } render(); });
+  onChange(() => { if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); flushErrors(); } render(); });
   billingInit().then(ok => { if (ok) render(); });
   render();
+  initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
+  setTimeout(checkUpdate, 3000); // after the intro
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();

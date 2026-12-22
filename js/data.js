@@ -28,7 +28,7 @@ export async function loadDesc(l = lang()) {
   return D.desc[l];
 }
 // an exercise stored in an old program by its Egyptian name still resolves
-export const exFind = key => D.byId[key] || D.byName[key] || null;
+export const exFind = key => { const k = String(key || '').replace(/#pl$/, ''); return D.byId[k] || D.byName[k] || null; };
 export const exName = e => e ? (tx('ex:' + e.id) || e.n[lang()] || (isArabic() ? e.n.ar : e.n.en)) : '';
 export const exKey = e => e.n.eg; // weights/history are keyed by the Egyptian name (same as the old app)
 export const groupName = k => { const g = D.groups.find(x => x.key === k); return g ? (tx('group:' + k) || g.n[lang()] || (isArabic() ? g.n.ar : g.n.en)) : k; };
