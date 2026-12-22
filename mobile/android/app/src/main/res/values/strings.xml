@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HMFit</string>
+    <string name="title_activity_main">HMFit</string>
+    <string name="package_name">com.hmfit.app</string>
+    <string name="custom_url_scheme">com.hmfit.app</string>
+</resources>

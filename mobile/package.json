@@ -5,6 +5,7 @@
   "description": "HMFit store app (Capacitor wrapper around the web app in the repo root)",
   "scripts": {
     "sync-web": "node sync-web.mjs",
+    "icons": "node icons.mjs",
     "android": "node sync-web.mjs && npx cap sync android && npx cap open android",
     "ios": "node sync-web.mjs && npx cap sync ios && npx cap open ios"
   },
