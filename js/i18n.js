@@ -1,0 +1,80 @@
+// Languages come from translation packs: ./lang/<code>.json (bundled) + Firestore config/lang_<code> (admin edits, new languages).
+// Adding a language = admin page > Translations > add + import, no code change, no app update.
+// L(eg, ar, en) keeps the 3 built-in texts inline as the fallback; key = English text ("English|Egyptian" when one English text has several meanings).
+import { db } from './store.js';
+const BUILTIN = { eg: { code: 'eg', name: 'المصري', dir: 'rtl', locale: 'ar-EG' }, ar: { code: 'ar', name: 'العربية', dir: 'rtl', locale: 'ar' }, en: { code: 'en', name: 'English', dir: 'ltr', locale: 'en-GB' } };
+let LANGS = Object.values(BUILTIN).map(x => Object.assign({}, x));
+let PACK = null; // {code, name, dir, locale, t}
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+export const langs = () => LANGS.filter(x => x.enabled !== false);
+export const langInfo = (c = lang()) => LANGS.find(x => x.code === c) || BUILTIN[c] || { code: c, name: c, dir: 'ltr', locale: c };
+export function detectLang() {
+  const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map(String);
+  for (const n of list) {
+    if (/^ar/i.test(n)) return /-EG$/i.test(n) ? 'eg' : 'ar';
+    const base = n.split('-')[0].toLowerCase(); if (langs().some(x => x.code === base)) return base;
+  }
+  return 'en';
+}
+export function detectFood() {
+  const n = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { }
+  if (/-EG$/i.test(n) || tz === 'Africa/Cairo') return 'eg';
+  if (/^ar/i.test(n) || /Riyadh|Dubai|Kuwait|Qatar|Bahrain|Muscat|Baghdad|Amman|Beirut|Damascus|Aden|Tripoli|Tunis|Algiers|Casablanca|Khartoum|Gaza|Hebron/.test(tz)) return 'gulf';
+  return 'intl';
+}
+export const lang = () => (db.profile && db.profile.lang) || detectLang();
+export const food = () => (db.profile && db.profile.food) || detectFood();
+export const dir = () => langInfo().dir || 'ltr';
+export const isRTL = () => dir() === 'rtl';
+export const isEN = () => !isRTL(); // left-to-right languages share the English layout choices
+export const isArabic = () => lang() === 'eg' || lang() === 'ar';
+const fb = (l, eg, ar, en) => l === 'eg' ? eg : l === 'ar' ? ar : en;
+export function L(eg, ar, en) {
+  const l = lang();
+  if (PACK && PACK.code === l && PACK.t) { const v = PACK.t[en + '|' + eg]; if (v != null && v !== '') return v; const w = PACK.t[en]; if (w != null && w !== '') return w; }
+  return fb(l, eg, ar, en);
+}
+export const LF = (eg, ar, en, vars) => L(eg, ar, en).replace(/\{(\d+)\}/g, (m, i) => vars[i] == null ? '' : vars[i]);
+// extra keys a pack may hold: "ex:<id>" exercise name, "food:<id>" food name, "group:<key>" muscle group
+export const tx = key => (PACK && PACK.code === lang() && PACK.t && PACK.t[key]) || '';
+export const locale = () => langInfo().locale || lang();
+export const nm = o => o ? (o[lang()] || (isArabic() ? o.ar || o.eg : o.en) || o.eg || '') : '';
+export function applyDir() { document.documentElement.lang = isArabic() ? 'ar' : lang(); document.documentElement.dir = dir(); }
+export function dayNames(short = true) {
+  const l = lang();
+  if (l === 'eg') return short ? ['حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'] : ['الحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  if (l === 'ar') return short ? ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] : ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  try { const f = new Intl.DateTimeFormat(locale(), { weekday: short ? 'short' : 'long' }); return Array.from({ length: 7 }, (_, i) => f.format(new Date(2024, 0, 7 + i))); } catch (e) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; }
+}
+export const weekStart = () => isArabic() ? 6 : 1;
+export function fmtDate(t, opts = { day: 'numeric', month: 'short' }) { try { return new Date(t).toLocaleDateString(locale(), opts); } catch (e) { return ''; } }
+// ---- loading packs
+async function getJSON(u) { try { const r = await fetch(u, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } }
+export async function loadLangs() {
+  const idx = await getJSON('./lang/index.json');
+  if (idx && idx.langs) idx.langs.forEach(x => { if (!LANGS.find(y => y.code === x.code)) LANGS.push(x); });
+  const remote = lsGet('hmfit_langs'); if (remote) mergeLangList(remote);
+  await loadPack(lang());
+}
+function mergeLangList(list) { (list || []).forEach(x => { const i = LANGS.findIndex(y => y.code === x.code); if (i < 0) LANGS.push(x); else LANGS[i] = Object.assign({}, LANGS[i], x); }); }
+export async function loadPack(code) {
+  const base = code === 'en' ? null : await getJSON(`./lang/${code}.json`);
+  const over = lsGet('hmfit_lang_' + code);
+  PACK = Object.assign({ code, t: {} }, base || {}, over ? { name: over.name || (base && base.name), dir: over.dir || (base && base.dir), locale: over.locale || (base && base.locale) } : {});
+  PACK.t = Object.assign({}, (base && base.t) || {}, (over && over.t) || {});
+  const li = langInfo(code); if (PACK.dir && !li.dir) li.dir = PACK.dir;
+}
+// called after Firebase starts: admin edits and added languages (config/langs, config/lang_<code>)
+export async function refreshRemoteLangs(onChange) {
+  try {
+    const fs = window.firebase.firestore();
+    const ls = await fs.collection('config').doc('langs').get();
+    if (ls.exists) { const list = ls.data().list || []; lsSet('hmfit_langs', list); mergeLangList(list); }
+    const code = lang(); const d = await fs.collection('config').doc('lang_' + code).get();
+    const prev = JSON.stringify(lsGet('hmfit_lang_' + code));
+    if (d.exists) lsSet('hmfit_lang_' + code, d.data()); else localStorage.removeItem('hmfit_lang_' + code);
+    if (JSON.stringify(lsGet('hmfit_lang_' + code)) !== prev) { await loadPack(code); onChange && onChange(); }
+  } catch (e) { }
+}

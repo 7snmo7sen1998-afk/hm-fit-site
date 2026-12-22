@@ -1,0 +1,120 @@
+import { route, act, go, V, rerender } from '../core.js';
+import { db, save, dateKey, S } from '../store.js';
+import { L, LF, fmtDate, dayNames, weekStart, isEN } from '../i18n.js';
+import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, sheet, closeSheet, toast, linechart, lockpanel, confirmSheet } from '../ui.js';
+import { exFind, exName } from '../data.js';
+import { weightSeries, exHist, loggedNames, targets, autoAdjust, n } from '../calc.js';
+import { hasWorkout, hasFull, isPaid } from '../ent.js';
+import { AI } from '../config.js';
+import { feat } from '../remote.js';
+const kgT = () => L('كجم', 'كجم', 'kg');
+route('body', {
+  tab: 3, render: () => {
+    const ws = weightSeries(); const last = ws[ws.length - 1]; const cur = last ? n(last.weight) : n(db.profile.weight);
+    const m4 = ws.filter(b => b.ts > Date.now() - 28 * 864e5); const diff = m4.length > 1 ? n(m4[m4.length - 1].weight) - n(m4[0].weight) : 0;
+    const pts = ws.slice(-10); const labels = pts.map((b, i) => (i === 0 || i === pts.length - 1) ? fmtDate(b.ts) : '');
+    const wt = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('وزنك', 'وزنك', 'Your weight'), '01')}<div class="row base" style="gap:6px">${num(cur ? fmt(cur, 1) : '—', 34)}<span class="p">${kgT()}</span></div></div>${diff ? tag((diff > 0 ? '+' : '−') + fmt(Math.abs(diff), 1) + L(' في 4 أسابيع', ' خلال 4 أسابيع', ' in 4 weeks'), 'acc', diff > 0 ? 'up' : 'down') : ''}</div>
+${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رسم الوزن', 'رسم الوزن', 'Weight chart') }) : `<p class="p sm">${L('سجّل وزنك مرة في الأسبوع والرسم هيظهر هنا.', 'سجّل وزنك مرة أسبوعيًا وسيظهر الرسم هنا.', 'Log your weight weekly and the chart shows here.')}</p>`}${btn(L('سجّل وزن النهارده', 'سجّل وزن اليوم', "Log today's weight"), 'logWeight', 'soft sm', 'plus')}</div>`;
+    const names = loggedNames(); const sel = V.bodyLift && names.includes(V.bodyLift) ? V.bodyLift : names[0];
+    let lift = '';
+    if (sel) { const H = exHist(sel); const e = exFind(sel); const best = Math.max(...H.map(h => h.rm || h.max)); const first = H[0] ? (H[0].rm || H[0].max) : 0;
+      lift = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '02')}<h2 style="font-size:16px">${esc(e ? exName(e) : sel)}</h2></div><button class="chip" data-a="trainLifts">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
+<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + kgT(), '', 'up') : ''}</div>${H.length > 1 ? linechart(H.slice(-10).map(h => h.rm || h.max), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : ''}</div>`; }
+    // month calendar with completion %
+    const now = new Date(); const y = now.getFullYear(), mo = now.getMonth(); const dim = new Date(y, mo + 1, 0).getDate();
+    const first = new Date(y, mo, 1).getDay(); const offset = (first - weekStart() + 7) % 7;
+    const doneDays = new Set(Object.keys(db.wlog || {}).concat(db.wdays || []));
+    const planned = Math.max(1, Math.round((n(db.profile.days) || 3) * Math.min(now.getDate(), dim) / 7));
+    const doneThisMonth = [...doneDays].filter(k => k.startsWith(`${y}-${String(mo + 1).padStart(2, '0')}`)).length;
+    const pct = Math.min(100, Math.round(doneThisMonth / planned * 100));
+    const cells = Array.from({ length: offset }, () => '<span style="opacity:.35"></span>').join('') + Array.from({ length: dim }, (_, i) => { const k = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`; const on = doneDays.has(k);
+      return `<span style="${on ? 'background:var(--acc);color:var(--accInk)' : ''}${i + 1 === now.getDate() ? ';outline:1.5px solid var(--acc)' : ''}">${i + 1}</span>`; }).join('');
+    const names7 = dayNames(true); const hdr = Array.from({ length: 7 }, (_, i) => `<span style="background:none">${names7[(weekStart() + i) % 7]}</span>`).join('');
+    const calLocked = !hasWorkout();
+    const cal = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('تقويم ', 'تقويم ', '') + fmtDate(now, { month: 'long' }), '03')}<div class="row base" style="gap:6px">${num(calLocked ? '—' : pct + '%', 26)}<span class="p sm">${L('من تمارينك اتعملت', 'من تمارينك أُنجزت', 'of your workouts done')}</span></div></div>${calLocked ? tag(L('باقة التمارين', 'باقة التمارين', 'Workout plan'), 'lock', 'lock') : ''}</div>
+<div class="cal" style="${calLocked ? 'opacity:.45' : ''}">${hdr}${cells}</div>${calLocked ? btn(L('افتحها بباقة التمارين', 'افتحه بباقة التمارين', 'Unlock with the workout plan'), 'go', 'ghost sm', '', 'data-v="plans"') : ''}</div>`;
+    const photos = (db.body || []).filter(b => b.photo).slice(-3);
+    const ph = b => `<div class="col grow" style="gap:6px"><div style="aspect-ratio:3/4;border-radius:var(--r-sm);background:var(--s2);overflow:hidden"><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;height:100%;object-fit:cover"></div><span class="p sm center">${fmtDate(b.ts)}</span></div>`;
+    const phCard = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('صور التقدّم', 'صور التقدم', 'Progress photos'), '04')}<div class="row" style="gap:6px">${icon('eyeoff', 14)}<span class="p sm">${L('على موبايلك بس، محدش بيشوفها', 'على هاتفك فقط، لا يراها أحد', 'Only on your phone, nobody else sees them')}</span></div></div><label class="chip" style="cursor:pointer">${icon('camera', 16)}${L('صوّر', 'صوّر', 'Add')}<input type="file" accept="image/*" capture="user" class="sr" data-c="photoAdd"></label></div>
+${photos.length ? `<div class="row top" style="gap:8px">${photos.map(ph).join('')}</div>` : `<p class="p sm">${L('صورة كل أسبوعين بنفس الإضاءة والمكان بتوضّح الفرق أحسن من الميزان.', 'صورة كل أسبوعين بنفس الإضاءة والمكان توضح الفرق أفضل من الميزان.', 'A photo every 2 weeks in the same light shows change better than the scale.')}</p>`}</div>`;
+    const more = `<div class="row" style="gap:8px">${btn(L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), 'go', 'soft sm', 'chart', 'data-v="weekly" style="flex:1;width:auto"')}${btn(L('الكوتش', 'المدرب', 'Coach'), 'go', 'soft sm', 'spark', 'data-v="coach" style="flex:1;width:auto"')}</div>`;
+    return `<h1>${L('جسمي', 'جسمي', 'Body')}</h1>${wt}${more}${lift}${cal}${phCard}`;
+  }
+});
+act('trainLifts', () => { V.trainTab = 3; go('train'); });
+act('logWeight', () => {
+  const s = sheet(`<h2>${L('وزنك النهارده', 'وزنك اليوم', "Today's weight")}</h2><p class="p sm">${L('اتوزن الصبح قبل الفطار.', 'تَوزّن صباحًا قبل الفطور.', 'Weigh in the morning before breakfast.')}</p><label class="numbox"><span class="p sm">${kgT()}</span><input type="number" inputmode="decimal" step="0.1" id="wIn" value="${esc(db.profile.weight)}"></label>${btn(L('احفظ', 'احفظ', 'Save'), '', '', '', 'id="wOk"')}`);
+  s.querySelector('#wOk').onclick = () => { const v = n(s.querySelector('#wIn').value); if (!(v > 25 && v < 300)) return toast(L('اكتب وزن صح', 'أدخل وزنًا صحيحًا', 'Enter a valid weight'));
+    const k = dateKey(); db.body = (db.body || []).filter(b => !(b.ts && dateKey(b.ts) === k && !b.photo)); db.body.push({ ts: Date.now(), date: new Date().toLocaleString(), weight: String(v), fat: '', photo: '' }); db.profile.weight = String(v); save(); closeSheet(); rerender(); };
+});
+act('photoAdd', el => {
+  const f = el.files && el.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
+  img.onload = () => { const max = 720, sc = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    db.body.push({ ts: Date.now(), date: new Date().toLocaleString(), weight: '', photo: c.toDataURL('image/jpeg', 0.72) }); URL.revokeObjectURL(url);
+    if (!save()) { db.body.pop(); toast(L('المساحة على الموبايل مليانة', 'مساحة الهاتف ممتلئة', 'Phone storage is full')); } rerender(); };
+  img.src = url;
+});
+// ---------------- weekly summary (full plan) ----------------
+route('weekly', {
+  full: true, render: () => {
+    const top = `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary')}</span><span style="width:40px"></span></div>`;
+    if (!hasFull()) return top + lockpanel(L('الملخص الأسبوعي مع الباقة الكاملة', 'الملخص الأسبوعي مع الباقة الكاملة', 'Weekly summary is in the full plan'), L('تمارينك وحجمك ووزنك وأيام البروتين، وتعديل السعرات أوتوماتيك كل أسبوعين.', 'تمارينك وحجمك ووزنك وأيام البروتين، وتعديل السعرات تلقائيًا كل أسبوعين.', 'Workouts, volume, weight and protein days, plus automatic calorie updates every 2 weeks.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; }); const keys = days.map(d => dateKey(d.getTime()));
+    const prevKeys = days.map(d => dateKey(d.getTime() - 7 * 864e5));
+    const vol = ks => ks.reduce((s, k) => s + ((db.wlog || {})[k] || []).reduce((a, x) => a + n(x.vol), 0), 0);
+    const sessions = keys.filter(k => ((db.wlog || {})[k] || []).length).length;
+    const v1 = vol(keys), v0 = vol(prevKeys); const t = targets();
+    const protDays = t ? keys.filter(k => ((db.flog || {})[k] || []).reduce((s, x) => s + n(x.p), 0) >= t.protein * 0.9).length : 0;
+    const ws = weightSeries(); const avg = (from, to) => { const a = ws.filter(b => b.ts >= from && b.ts < to).map(b => n(b.weight)); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0; };
+    const now = Date.now(), wNow = avg(now - 7 * 864e5, now + 1), wPrev = avg(now - 21 * 864e5, now - 14 * 864e5);
+    const st = (l, v, d, up) => `<div class="card tight grow" style="gap:6px;min-width:0"><span class="p sm">${l}</span>${num(v, 24)}${d ? `<div class="row" style="gap:4px">${icon(up ? 'up' : 'down', 14, 2.4)}<span style="font-size:12px">${d}</span></div>` : ''}</div>`;
+    const names = dayNames(true); const maxV = Math.max(1, ...keys.map(k => vol([k])));
+    const bars = keys.map((k, i) => { const h = Math.round(vol([k]) / maxV * 100); return `<div class="col grow" style="align-items:center;gap:6px"><div style="height:110px;width:100%;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(h, 3)}%;border-radius:8px 8px 3px 3px;background:${h ? 'var(--acc)' : 'var(--s2)'}"></div></div><span class="p xs">${names[days[i].getDay()]}</span></div>`; }).join('');
+    let adj = '';
+    if (t && wNow && wPrev) { const nk = autoAdjust(wPrev, wNow, n(db.profile.weight) || wNow, db.profile.goal, t.kcal);
+      adj = nk === t.kcal ? `<div class="card"><div class="row" style="gap:8px">${icon('flame', 20)}<h2 style="font-size:16px">${LF("سعراتك هتفضل {0}", "ستبقى سعراتك {0}", "Your calories stay at {0}", [fmt(t.kcal)])}</h2></div><p class="p">${L('وزنك ماشي بمعدل كويس، فمش محتاجين نغيّر حاجة.', 'وزنك يسير بمعدل جيد، فلا حاجة للتغيير.', 'Your weight is moving at a good pace, so no change needed.')}</p></div>`
+        : `<div class="card"><div class="row" style="gap:8px">${icon('flame', 20)}<h2 style="font-size:16px">${LF("نقترح {0} سعر بدل {1}", "نقترح {0} سعرة بدل {1}", "We suggest {0} kcal instead of {1}", [fmt(nk), fmt(t.kcal)])}</h2></div><p class="p">${L('على حسب متوسط وزنك في آخر أسبوعين.', 'بناءً على متوسط وزنك في آخر أسبوعين.', 'Based on your average weight over the last 2 weeks.')}</p>${btn(L('غيّرها', 'غيّرها', 'Apply'), 'kcalSet', 'sm', '', `data-v="${nk}"`)}</div>`; }
+    return top + `<div class="col" style="gap:4px"><h1 class="sm">${sessions >= (n(db.profile.days) || 3) ? L('أسبوع قوي', 'أسبوع قوي', 'A strong week') : L('أسبوعك', 'أسبوعك', 'Your week')}</h1><p class="p">${fmtDate(days[0])} – ${fmtDate(days[6])}</p></div>
+<div class="row" style="gap:8px">${st(L('التمارين', 'التمارين', 'Workouts'), `${sessions}/${n(db.profile.days) || 3}`, '', true)}${st(L('حجم التمرين', 'حجم التمرين', 'Volume'), fmt(v1), v0 ? (v1 >= v0 ? '+' : '') + Math.round((v1 - v0) / v0 * 100) + '%' : '', v1 >= v0)}</div>
+<div class="row" style="gap:8px">${st(L('الوزن', 'الوزن', 'Weight'), wNow ? fmt(wNow, 1) : '—', wNow && wPrev ? fmt(wNow - wPrev, 1) + ' ' + kgT() : '', wNow > wPrev)}${st(L('أيام البروتين', 'أيام البروتين', 'Protein days'), `${protDays}/7`, '', true)}</div>
+<div class="card">${kicker(L('الحجم في كل يوم', 'الحجم لكل يوم', 'Volume per day'), '01')}<div class="row" style="gap:8px">${bars}</div></div>${adj}
+<div class="spacer"></div>${btn(L('شارك الملخص', 'شارك الملخص', 'Share summary'), 'weekShare', '', 'share', `data-v="${sessions}|${Math.round(v1)}"`)}`;
+  }
+});
+act('kcalSet', el => { db.profile.kcalOverride = Number(el.dataset.v); save(); toast(L('اتغيّرت', 'تم التغيير', 'Updated')); rerender(); });
+act('weekShare', el => { const [s, v] = el.dataset.v.split('|'); const t = `HMFit · ${L('أسبوعي', 'أسبوعي', 'My week')}: ${s} ${L('تمارين', 'تمارين', 'workouts')} · ${fmt(v)} kg`; if (navigator.share) navigator.share({ title: 'HMFit', text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else toast(t); });
+// ---------------- coach (any paid plan) ----------------
+let chatUnsub = null;
+route('coach', {
+  full: true, fill: true, render: () => {
+    const hdr = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span style="width:40px;height:40px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('spark', 20)}</span><div class="col grow" style="gap:0"><h2>${L('الكوتش', 'المدرب', 'Coach')}</h2><span class="p xs">${AI.coachEndpoint ? L('بيعرف روتينك وأكلك وهدفك', 'يعرف روتينك وطعامك وهدفك', 'Knows your routine, food and goal') : L('رسالتك بتوصل للكوتش ويرد عليك هنا', 'تصل رسالتك للمدرب ويرد عليك هنا', 'Your message reaches the coach, who replies here')}</span></div>${isPaid() ? '' : tag(L('للمشتركين', 'للمشتركين', 'Members'), 'lock', 'lock')}</div><div class="divider"></div>`;
+    if (!isPaid()) return hdr + lockpanel(L('الكوتش للمشتركين', 'المدرب للمشتركين', 'The coach is for members'), L('اسأل عن تمرينك وأكلك، وخد تعديلات على روتينك.', 'اسأل عن تمرينك وطعامك واحصل على تعديلات لروتينك.', 'Ask about training and food, and get routine changes.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
+    if (!AI.coachEndpoint && !feat('coachChat', true)) return hdr + `<div class="card"><p class="p">${L('الكوتش مش متاح دلوقتي، جرّب بعد شوية.', 'المدرب غير متاح الآن، حاول لاحقًا.', 'The coach is not available right now. Try again later.')}</p></div>`;
+    if (!S.user) return hdr + `<div class="card"><p class="p">${L('سجّل دخول عشان تكلّم الكوتش.', 'سجّل الدخول لتتحدث مع المدرب.', 'Sign in to message the coach.')}</p>${btn(L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', '', '', 'data-v="signin"')}</div>`;
+    const msgs = V.chat || [];
+    return hdr + `<div class="col" id="chatBox" style="gap:10px">${msgs.length ? msgs.map(m => `<div class="bubble ${m.from === 'user' ? 'me' : 'bot'}">${esc(m.text)}</div>`).join('') : `<div class="bubble bot">${L('أهلًا! اسألني عن تمرينك أو أكلك.', 'أهلًا! اسألني عن تمرينك أو طعامك.', 'Hi! Ask me about your training or food.')}</div>`}</div>
+<div class="row wrap" style="gap:8px">${[L('إيه البدايل لتمرين بيوجعني؟', 'ما بدائل تمرين يؤلمني؟', 'Alternatives for an exercise that hurts?'), L('عدّل أكلي النهارده', 'عدّل طعامي اليوم', 'Adjust my food today')].map(q => `<button class="chip" data-a="chatQuick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+<div class="spacer"></div><p class="p xs center">${L('صور جسمك مش بتتبعت للكوتش.', 'صور جسمك لا تُرسل للمدرب.', 'Your body photos are never sent to the coach.')}</p>
+<div class="row" style="gap:8px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-btn);padding:6px"><input id="chatIn" maxlength="1000" placeholder="${L('اكتب للكوتش…', 'اكتب للمدرب…', 'Message the coach…')}" style="flex:1;background:none;border:none;color:var(--text);padding:0 10px;height:40px;outline:none"><button class="ibtn" data-a="chatSend" aria-label="${L('ابعت', 'إرسال', 'Send')}" style="background:var(--acc);color:var(--accInk)">${icon('send', 18)}</button></div>`;
+  }, mount: () => { if (isPaid() && S.user && !AI.coachEndpoint && !chatUnsub) chatListen(); const b = document.getElementById('chatBox'); if (b) b.lastElementChild && b.lastElementChild.scrollIntoView({ block: 'end' }); }
+});
+function chatListen() {
+  try { chatUnsub = window.firebase.firestore().collection('chats').doc(S.user.uid).collection('messages').orderBy('at').limitToLast(100)
+    .onSnapshot(s => { V.chat = s.docs.map(d => d.data()); if (location.hash.startsWith('#/coach')) rerender(); }, () => { }); } catch (e) { }
+}
+async function sendChat(text) {
+  text = String(text || '').trim().slice(0, 1000); if (!text) return;
+  if (AI.coachEndpoint) {
+    V.chat = (V.chat || []).concat({ from: 'user', text }); rerender();
+    try { const tk = await window.firebase.auth().currentUser.getIdToken(); const t = targets();
+      const r = await fetch(AI.coachEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: V.chat.slice(-12), context: { lang: db.profile.lang, food: db.profile.food, goal: db.profile.goal, days: db.profile.days, level: db.profile.level, injury: db.profile.injury || '', kcal: t && t.kcal, protein: t && t.protein, routine: db.program && db.program.days.map(d => ({ name: d.name, ex: d.exercises.map(x => x.name) })) } }) });
+      const j = await r.json(); V.chat = V.chat.concat({ from: 'admin', text: j.reply || '…' });
+    } catch (e) { V.chat = V.chat.concat({ from: 'admin', text: L('حصلت مشكلة، جرّب تاني.', 'حدثت مشكلة، حاول مجددًا.', 'Something went wrong. Try again.') }); }
+    rerender(); return;
+  }
+  const fs = window.firebase.firestore(), uid = S.user.uid, now = Date.now(), c = fs.collection('chats').doc(uid);
+  await c.set({ name: db.profile.dname || S.user.displayName || '', email: S.user.email || '', lastAt: now, lastText: text.slice(0, 120), unreadAdmin: window.firebase.firestore.FieldValue.increment(1), unreadUser: 0 }, { merge: true });
+  await c.collection('messages').add({ from: 'user', text, at: now });
+}
+act('chatSend', () => { const i = document.getElementById('chatIn'); const v = i.value; i.value = ''; sendChat(v).catch(() => toast(L('ما اتبعتتش', 'لم تُرسل', 'Not sent'))); });
+act('chatQuick', el => sendChat(el.dataset.v).catch(() => { }));
