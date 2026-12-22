@@ -1,0 +1,285 @@
+import { route, act, go, V, rerender } from '../core.js';
+import { db, save, dateKey } from '../store.js';
+import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
+import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel } from '../ui.js';
+import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
+import { mediaHTML } from '../media.js';
+import { PROGRAMS, programFrom, emptyProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, n } from '../calc.js';
+import { hasWorkout } from '../ent.js';
+const locktag = (t = L('باقة التمارين', 'باقة التمارين', 'Workout plan')) => tag(t, 'lock', 'lock');
+const T3 = a => L(a[0], a[1], a[2]);
+// ---------------- Train tab ----------------
+route('train', {
+  tab: 1, render: (rest) => {
+    const tabIdx = Number(V.trainTab || 0);
+    const s = seg([L('روتيني', 'روتيني', 'My routine'), L('البرامج', 'البرامج', 'Programs'), L('المكتبة', 'المكتبة', 'Library'), L('أوزاني', 'أوزاني', 'My lifts')], tabIdx, 'trainTab');
+    const head = `<div class="row"><h1 class="grow">${L('تمرين', 'التمرين', 'Train')}</h1>${ibtn('search', L('دوّر', 'بحث', 'Search'), 'trainTab', 'data-v="2"')}</div>${s}`;
+    return head + [mine, programs, library, lifts][tabIdx]();
+  }, mount: root => { const q = root.querySelector('#exq'); if (q && V.libFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); V.libFocus = false; } }
+});
+act('trainTab', el => { V.trainTab = Number(el.dataset.v); if (location.hash !== '#/train') go('train'); else rerender(); });
+function mine() {
+  const p = db.program;
+  if (!p) return `<div class="card">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${L('لسه مفيش روتين', 'لا يوجد روتين بعد', 'No routine yet')}</h2><p class="p">${L('اختار برنامج جاهز تحت، أو ابني روتينك بنفسك من المكتبة.', 'اختر برنامجًا جاهزًا بالأسفل، أو ابنِ روتينك بنفسك من المكتبة.', 'Pick a ready program below, or build your own from the library.')}</p></div>`
+    + btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus') + progList(true);
+  const nd = nextDay(p); const sel = V.selDay || (nd && nd.id);
+  const days = p.days.map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id;
+    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : L('يوم ', 'يوم ', 'Day ') + (i + 1)}</span></button>`; }).join('');
+  const sd = p.days.find(d => d.id === sel) || p.days[0];
+  const list = sd ? sd.exercises.map(x => { const e = exFind(x.id || x.name); return `<button type="button" class="item" data-a="openEx" data-v="${e ? e.id : ''}">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:72px"') : ''}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(e ? exName(e) : x.name)}</span><span class="p sm">${x.sets.length} × ${esc(x.rep || '8-12')}</span></span>${icon('fwd', 16)}</button>`; }).join('') : '';
+  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${esc(p.name)} · ${LF("{0} أيام", "{0} أيام", "{0} days", [p.days.length])}</h2></div>${ibtn('edit', L('عدّل الروتين', 'عدّل الروتين', 'Edit routine'), 'go', 'data-v="builder"')}</div>
+<div class="row" style="gap:6px;overflow-x:auto">${days}</div>${sd ? btn((db.live ? L('كمّل ', 'تابع ', 'Resume ') : L('ابدأ ', 'ابدأ ', 'Start ')) + esc(sd.name), 'startDay', 'sm', 'play', `data-v="${sd.id}"`) : ''}</div>
+${list ? `<div class="card flat">${list}</div>` : ''}${btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus')}${progList(true)}`;
+}
+act('selDay', el => { V.selDay = el.dataset.v; rerender(); });
+function progCard(key) {
+  const P = PROGRAMS[key]; const free = P.free; const locked = !free && !hasWorkout();
+  const right = free ? tag(L('ببلاش', 'مجاني', 'Free'), 'acc') : (locked ? locktag() : '');
+  return `<button type="button" class="card tight" data-a="pickProg" data-v="${key}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(P.ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${T3(P.name)}</span><span class="p sm">${T3(P.sub)}</span></span>${right}</div></button>`;
+}
+function specialCard(a, ic, t, s) {
+  const locked = !hasWorkout();
+  return `<button type="button" class="card tight" data-a="${a}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${t}</span><span class="p sm">${s}</span></span>${locked ? locktag() : ''}</div></button>`;
+}
+function progList(short) {
+  return `<div class="col" style="gap:10px">${kicker(L('برامج جاهزة للمبتدئين', 'برامج جاهزة للمبتدئين', 'Beginner programs'), '02')}${progCard('fb_beg')}${progCard('girls_fb')}</div>
+<div class="col" style="gap:10px">${kicker(L('مع باقة التمارين', 'مع باقة التمارين', 'With the workout plan'), '03')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
+${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${progCard('ul4')}${progCard('ppl6')}</div>`;
+}
+const programs = () => progList(false) + specialCard('myGym', 'dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), L('التمارين بتتختار من الأجهزة اللي عندك بس', 'تُختار التمارين من الأجهزة المتوفرة فقط', 'Exercises picked only from what your gym has'));
+const plansGate = () => { go('plans'); };
+act('pickProg', el => {
+  const key = el.dataset.v, P = PROGRAMS[key]; if (!P.free && !hasWorkout()) return plansGate();
+  const apply = () => { db.program = programFrom(key, T3(P.name)); if (db.profile.injury) applyInjury(db.program, db.profile.injury, db.profile.gear); save(); V.trainTab = 0; V.selDay = null; toast(L('الروتين اتغيّر', 'تم تغيير الروتين', 'Routine changed')); go('train'); };
+  if (db.program) confirmSheet(L('تغيّر روتينك؟', 'تغيير روتينك؟', 'Change your routine?'), L('أوزانك المسجلة مش هتتمسح.', 'لن تُحذف أوزانك المسجلة.', 'Your logged weights stay.'), L('غيّر', 'غيّر', 'Change'), L('لأ', 'لا', 'No'), apply); else apply();
+});
+act('autoProg', () => {
+  if (!hasWorkout()) return plansGate();
+  const p = db.profile;
+  confirmSheet(L('برنامج أوتوماتيك', 'برنامج تلقائي', 'Auto program'), LF("هنبني برنامج {0} أيام لمستواك{2}. روتينك الحالي هيتبدّل.", "سنبني برنامج {0} أيام لمستواك{3}. سيُستبدل روتينك الحالي.", "We'll build a {0}-day program for your level{1}. It replaces your current routine.", [p.days, p.gear && p.gear.length ? ' from your gym equipment' : '', p.gear && p.gear.length ? ' من أجهزة جيمك' : '', p.gear && p.gear.length ? ' من أجهزة ناديك' : '']),
+    L('ابنيه', 'ابنِه', 'Build it'), L('لأ', 'لا', 'No'), () => { db.program = autoProgram(p, L('برنامجي الأوتوماتيك', 'برنامجي التلقائي', 'My auto program')); save(); V.trainTab = 0; V.selDay = null; go('train'); });
+});
+act('injuryMode', () => {
+  if (!hasWorkout()) return plansGate();
+  const cur = db.profile.injury || '';
+  const o = (v, t) => `<button type="button" class="opt ${cur === v ? 'on' : ''}" data-a="setInjury" data-v="${v}"><span class="radio"></span><span class="grow">${t}</span></button>`;
+  sheet(`<h2>${L('وضع الإصابة', 'وضع الإصابة', 'Injury mode')}</h2><p class="p">${L('هنبدّل التمارين اللي بتضغط على المفصل ببدايل لنفس العضلة. لو الوجع زاد أو فضل أكتر من أسبوع، اكشف عند دكتور.', 'سنستبدل التمارين التي تضغط على المفصل ببدائل لنفس العضلة. إن زاد الألم أو استمر أكثر من أسبوع، راجع طبيبًا.', "We'll swap exercises that load the joint for same-muscle alternatives. If pain grows or lasts over a week, see a doctor.")}</p>
+${o('', L('مقفول', 'مغلق', 'Off'))}${o('shoulder', L('الكتف', 'الكتف', 'Shoulder'))}${o('knee', L('الركبة', 'الركبة', 'Knee'))}${o('back', L('أسفل الضهر', 'أسفل الظهر', 'Lower back'))}`);
+});
+act('setInjury', el => { db.profile.injury = el.dataset.v; if (db.program && el.dataset.v) applyInjury(db.program, el.dataset.v, db.profile.gear); save(); closeSheet(); toast(el.dataset.v ? L('اتبدّلت التمارين في روتينك', 'تم استبدال التمارين في روتينك', 'Your routine was updated') : L('وضع الإصابة اتقفل', 'تم إيقاف وضع الإصابة', 'Injury mode off')); rerender(); });
+act('myGym', () => {
+  if (!hasWorkout()) return plansGate();
+  const g = db.profile.gear || []; const all = ['bar', 'db', 'machine', 'cable', 'smith', 'band', 'kb'];
+  sheet(`<h2>${L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment')}</h2><p class="p">${L('علّم على اللي موجود في جيمك. تمارين وزن الجسم دايمًا متاحة.', 'حدد المتوفر في ناديك. تمارين وزن الجسم متاحة دائمًا.', 'Tick what your gym has. Bodyweight moves are always included.')}</p><div class="row wrap" style="gap:8px">${all.map(k => `<button type="button" class="chip ${g.includes(k) ? 'on' : ''}" data-a="gearTog" data-v="${k}" aria-pressed="${g.includes(k)}">${eqName(k)}</button>`).join('')}</div>${btn(L('تمام', 'تم', 'Done'), 'gearDone')}`);
+});
+act('gearTog', el => { const g = db.profile.gear = db.profile.gear || []; const k = el.dataset.v; const i = g.indexOf(k); if (i < 0) g.push(k); else g.splice(i, 1); save(); el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); });
+act('gearDone', () => { closeSheet(); if (db.program && db.profile.gear && db.profile.gear.length) applyInjury(db.program, db.profile.injury, db.profile.gear), save(); rerender(); });
+act('newRoutine', () => {
+  const mk = () => { db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), Math.min(6, Math.max(1, n(db.profile.days) || 3))); save(); V.bDay = 0; go('builder'); };
+  if (db.program) confirmSheet(L('روتين جديد؟', 'روتين جديد؟', 'New routine?'), L('الروتين الحالي هيتبدّل. أوزانك المسجلة مش هتتمسح.', 'سيُستبدل الروتين الحالي. لن تُحذف أوزانك.', 'This replaces your current routine. Your logged weights stay.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), mk); else mk();
+});
+// ---------------- Library ----------------
+function library(pick = false) {
+  const q = (V.libQ || '').trim().toLowerCase(); const g = V.libG || ''; const eq = V.libE || '';
+  const groups = [['', L('الكل', 'الكل', 'All')]].concat(D.groups.map(x => [x.key, groupName(x.key)]));
+  const eqs = ['bar', 'db', 'machine', 'cable', 'bw', 'smith'];
+  let items = D.ex.filter(e => (!g || e.g === g) && (!eq || e.eq === eq) && (!q || [e.n.eg, e.n.ar, e.n.en].some(s => s.toLowerCase().includes(q))));
+  const rows = items.slice(0, 80).map(e => `<button type="button" class="item" data-a="${pick ? 'pickEx' : 'openEx'}" data-v="${e.id}">${mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:112px"')}<span class="col grow" style="gap:3px"><span style="font-size:15px;font-weight:600">${esc(exName(e))}</span><span class="p sm">${esc(groupName(e.g))} · ${esc(eqName(e.eq))}</span></span>${pick ? icon('plus', 18) : icon('fwd', 18)}</button>`).join('');
+  return `${pick ? '' : `<div class="row"><div class="col grow" style="gap:2px"><h2>${L('المكتبة', 'المكتبة', 'Library')}</h2><p class="p sm">${L('كل تمرين بفيديو وشرح بلهجتك', 'كل تمرين بفيديو وشرح بلغتك', 'Every exercise with video and a clear guide')}</p></div>${tag(L('ببلاش', 'مجاني', 'Free'), 'acc')}</div>`}
+<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 14px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 196 تمرين', 'ابحث في 196 تمرينًا', 'Search 196 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
+<div class="chips">${groups.map(([k, t]) => `<button type="button" class="chip ${g === k ? 'on' : ''}" data-a="libG" data-v="${k}" aria-pressed="${g === k}">${esc(t)}</button>`).join('')}</div>
+<div class="chips">${eqs.map(k => `<button type="button" class="chip ${eq === k ? 'on' : ''}" data-a="libE" data-v="${k}" aria-pressed="${eq === k}">${esc(eqName(k))}</button>`).join('')}</div>
+<p class="p sm tx" style="font-weight:600">${g ? esc(groupName(g)) + ' · ' : ''}${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</p><div class="col" style="gap:0">${rows}</div>`;
+}
+let qT = null;
+act('libQ', el => { V.libQ = el.value; clearTimeout(qT); qT = setTimeout(() => { V.libFocus = true; rerender(); }, 250); });
+act('libG', el => { V.libG = el.dataset.v; rerender(); });
+act('libE', el => { V.libE = V.libE === el.dataset.v ? '' : el.dataset.v; rerender(); });
+act('openEx', el => { if (el.dataset.v) go('ex/' + el.dataset.v); });
+// ---------------- My lifts ----------------
+function lifts() {
+  const names = loggedNames();
+  if (!names.length) return `<div class="card"><h2>${L('لسه مفيش أوزان', 'لا توجد أوزان بعد', 'No lifts yet')}</h2><p class="p">${L('أول ما تسجّل تمرين، هتلاقي هنا رسم تقدّمك في كل تمرين.', 'عند تسجيل أول تمرين، ستجد هنا رسم تقدمك.', 'Log a workout and your progress chart for each lift shows here.')}</p></div>`;
+  const sel = V.liftSel && names.includes(V.liftSel) ? V.liftSel : names[0];
+  const H = exHist(sel); const e = exFind(sel);
+  const best = Math.max(...H.map(h => h.rm || h.max)); const first = H[0] ? (H[0].rm || H[0].max) : 0;
+  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(e ? exName(e) : sel)}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
+<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + L('كجم', 'كجم', 'kg'), '', 'up') : ''}</div>
+${H.length > 1 ? linechart(H.slice(-12).map(h => h.rm || h.max), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : `<p class="p sm">${L('الرسم بيظهر بعد جلستين.', 'يظهر الرسم بعد جلستين.', 'The chart shows after 2 sessions.')}</p>`}</div>
+<div class="card flat">${names.slice(0, 30).map(nm => { const ee = exFind(nm); const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(ee ? exName(ee) : nm)}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max, 1) + ' ' + L('كجم', 'كجم', 'kg') : ''}</span></button>`; }).join('')}</div>`;
+}
+act('liftSel', el => { V.liftSel = el.dataset.v; rerender(); scrollTo(0, 0); });
+act('liftPick', () => { const names = loggedNames(); sheet(`<h2>${L('اختار تمرين', 'اختر تمرينًا', 'Pick an exercise')}</h2><div class="card flat">${names.map(nm => { const e = exFind(nm); return `<button class="item" data-a="liftSel2" data-v="${esc(nm)}">${esc(e ? exName(e) : nm)}</button>`; }).join('')}</div>`); });
+act('liftSel2', el => { V.liftSel = el.dataset.v; closeSheet(); rerender(); });
+// ---------------- Exercise detail ----------------
+route('ex', {
+  full: true, render: (rest) => {
+    const e = D.byId[rest[0]]; if (!e) return `<p class="p">—</p>`;
+    const d = (D.desc[lang()] || {})[e.id];
+    if (!d) { loadDesc().then(() => rerender()); return `<div class="skel" style="height:220px"></div><div class="skel" style="height:300px"></div>`; }
+    const li = (items, ok) => `<div class="col" style="gap:8px">${items.map(x => `<div class="row top" style="gap:8px"><span style="color:${ok ? 'var(--acc)' : 'var(--err)'}">${icon(ok ? 'check' : 'x', 16, 2.4)}</span><span style="font-size:14px;line-height:1.55">${esc(x)}</span></div>`).join('')}</div>`;
+    const sec = (t, b) => `<div class="col" style="gap:6px"><h2 style="font-size:16px">${t}</h2>${b}</div>`;
+    const alts = e.alt.slice(0, 3).map(id => D.byId[id]).filter(Boolean);
+    const legend = `<div class="row" style="justify-content:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:var(--acc)"></span><span class="p sm">${L('أساسي', 'أساسية', 'Primary')}</span><span style="width:10px;height:10px;border-radius:3px;background:var(--acc);opacity:.42;margin-inline-start:10px"></span><span class="p sm">${L('مساعد', 'مساعدة', 'Secondary')}</span></div>`;
+    const showMap = e.mp.length || e.ms.length;
+    return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('شرح التمرين', 'شرح التمرين', 'Exercise')}</span>${ibtn('share', L('شارك', 'مشاركة', 'Share'), 'shareEx', `data-v="${e.id}"`)}</div>
+${mediaHTML(e.id, exName(e))}
+<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:6px">${tag(esc(groupName(e.g)))}${tag(esc(eqName(e.eq)))}${tag(e.cmp ? L('مركّب', 'مركّب', 'Compound') : L('عزل', 'عزل', 'Isolation'))}</div></div>
+${showMap ? `<div class="card" style="gap:8px;align-items:center">${bodymap(e.mp, e.ms, 300, [L('أمام', 'أمام', 'Front'), L('خلف', 'خلف', 'Back')], L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'))}${legend}</div>` : ''}
+${sec(L('الأدوات', 'الأدوات', 'Equipment'), `<p class="p tx">${esc(d.equip)}</p>`)}${sec(L('وضع البداية', 'وضع البداية', 'Setup'), `<p class="p tx">${esc(d.setup)}</p>`)}${sec(L('الحركة', 'الحركة', 'Movement'), `<p class="p tx">${esc(d.move)}</p>`)}
+${sec(L('اعمل كده', 'افعل ذلك', 'Do'), li(d.cues || [], true))}${sec(L('ابعد عن', 'تجنّب', 'Avoid'), li(d.avoid || [], false))}
+${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L('بدائل لنفس العضلة', 'بدائل لنفس العضلة', 'Alternatives, same muscle')}</h2><div class="row top" style="gap:10px">${alts.map(a => `<button type="button" class="col grow" data-a="openEx" data-v="${a.id}" style="gap:6px;background:none;border:none;color:var(--text);padding:0;text-align:start;cursor:pointer">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:100%"')}<span style="font-size:12px;font-weight:600;line-height:1.4">${esc(exName(a))}</span></button>`).join('')}</div></div>` : ''}
+${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my routine'), 'addToRoutine', '', 'plus', `data-v="${e.id}"`)}`;
+  }
+});
+act('shareEx', el => { const e = D.byId[el.dataset.v]; const t = exName(e) + ' · HMFit'; if (navigator.share) navigator.share({ title: t, text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else toast(t); });
+act('addToRoutine', el => {
+  const id = el.dataset.v;
+  if (!db.program) { db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), Math.min(6, Math.max(1, n(db.profile.days) || 3))); }
+  sheet(`<h2>${L('ضيفه لأنهي يوم؟', 'أضفه إلى أي يوم؟', 'Add to which day?')}</h2><div class="card flat">${db.program.days.map((d, i) => `<button class="item" data-a="addToDay" data-v="${i}" data-x="${id}"><span class="grow" style="font-weight:600">${esc(d.name)}</span><span class="p sm">${d.exercises.length}</span></button>`).join('')}</div>`);
+});
+act('addToDay', el => { const d = db.program.days[Number(el.dataset.v)]; d.exercises.push(newEx(el.dataset.x)); save(); closeSheet(); toast(L('اتضاف', 'تمت الإضافة', 'Added')); });
+// ---------------- Builder ----------------
+route('builder', {
+  full: true, render: () => {
+    if (!db.program) db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), 3);
+    const p = db.program; const di = Math.min(V.bDay || 0, p.days.length - 1); const d = p.days[di];
+    const tabs = p.days.map((x, i) => `<button type="button" class="chip ${i === di ? 'on' : ''}" data-a="bDay" data-v="${i}">${L('يوم ', 'يوم ', 'Day ')}${i + 1} · ${esc(x.name)}</button>`).join('') + (p.days.length < 7 ? `<button type="button" class="chip" data-a="bAddDay" aria-label="${L('ضيف يوم', 'أضف يومًا', 'Add day')}">${icon('plus', 16)}</button>` : '');
+    const exs = d.exercises.map((x, i) => { const e = exFind(x.id || x.name);
+      return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span>
+<span class="row" style="gap:6px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:74px;padding:0 8px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}"></span></span>
+<span class="col" style="gap:4px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span>
+<span class="col" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div></div>`; }).join('');
+    return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('روتيني', 'روتيني', 'My routine')}</span><span style="width:40px"></span></div>
+<label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(p.name)}" data-c="bName"></label>
+<div class="chips">${tabs}</div>
+<div class="row" style="gap:8px"><label class="field grow">${L('اسم اليوم', 'اسم اليوم', 'Day name')}<input class="input" value="${esc(d.name)}" data-c="bDayName"></label>${p.days.length > 1 ? `<button class="btn ghost xs" style="margin-top:20px" data-a="bDelDay">${L('امسح اليوم', 'احذف اليوم', 'Delete day')}</button>` : ''}</div>
+<div class="col" style="gap:8px">${exs || `<p class="p">${L('اليوم ده فاضي. ضيف تمارين من المكتبة.', 'هذا اليوم فارغ. أضف تمارين من المكتبة.', 'This day is empty. Add exercises from the library.')}</p>`}</div>
+${btn(L('ضيف تمرين من المكتبة', 'أضف تمرينًا من المكتبة', 'Add from the library'), 'bAdd', 'ghost sm', 'plus')}
+<div class="spacer"></div>${btn(L('احفظ الروتين', 'احفظ الروتين', 'Save routine'), 'bSave')}`;
+  }
+});
+const curDay = () => db.program.days[Math.min(V.bDay || 0, db.program.days.length - 1)];
+act('bDay', el => { V.bDay = Number(el.dataset.v); rerender(); });
+act('bAddDay', () => { db.program.days.push({ id: Date.now().toString(36), name: 'Day ' + (db.program.days.length + 1), exercises: [] }); V.bDay = db.program.days.length - 1; save(); rerender(); });
+act('bDelDay', () => confirmSheet(L('تمسح اليوم ده؟', 'حذف هذا اليوم؟', 'Delete this day?'), '', L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => { db.program.days.splice(Math.min(V.bDay || 0, db.program.days.length - 1), 1); V.bDay = 0; save(); rerender(); }, true));
+act('bName', el => { db.program.name = el.value.slice(0, 40) || db.program.name; save(); });
+act('bDayName', el => { curDay().name = el.value.slice(0, 24) || curDay().name; save(); });
+act('bSets', el => { const x = curDay().exercises[Number(el.dataset.i2)]; const v = Number(el.dataset.v); if (v > 0 && x.sets.length < 10) x.sets.push({ w: '', r: '' }); if (v < 0 && x.sets.length > 1) x.sets.pop(); save(); rerender(); });
+act('bRep', el => { curDay().exercises[Number(el.dataset.i2)].rep = el.value.slice(0, 10); save(); });
+act('bMove', el => { const a = curDay().exercises, i = Number(el.dataset.i2), j = i + Number(el.dataset.v); if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; save(); rerender(); });
+act('bDel', el => { curDay().exercises.splice(Number(el.dataset.i2), 1); save(); rerender(); });
+act('bSwap', el => { const i = Number(el.dataset.i2); const x = curDay().exercises[i]; const e = exFind(x.id || x.name); if (!e) return;
+  altSheet(e, id => { const ne = D.byId[id]; x.id = ne.id; x.name = exKey(ne); x.muscle = ne.g; save(); closeSheet(); rerender(); }); });
+act('bAdd', () => { V.picking = true; sheet(`<h2>${L('ضيف تمرين', 'أضف تمرينًا', 'Add exercise')}</h2><div id="pickLib">${library(true)}</div>`); });
+act('pickEx', el => { curDay().exercises.push(newEx(el.dataset.v)); save(); toast(L('اتضاف', 'تمت الإضافة', 'Added'), 1200); });
+act('bSave', () => { save(); V.trainTab = 0; toast(L('الروتين اتحفظ', 'تم حفظ الروتين', 'Routine saved')); go('train'); });
+// re-render the library inside the add sheet when filters change
+const _libQ = null;
+function altSheet(e, onPick) {
+  const alts = e.alt.map(id => D.byId[id]).filter(Boolean);
+  const s = sheet(`<h2>${L('بدايل لـ ', 'بدائل لـ ', 'Alternatives for ')}${esc(exName(e))}</h2><p class="p sm">${L('نفس العضلة، الأقرب في الحركة الأول.', 'نفس العضلة، والأقرب حركةً أولًا.', 'Same muscle, closest movement first.')}</p><div class="card flat">${alts.map(a => `<button class="item" data-alt="${a.id}">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:72px"')}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(exName(a))}</span><span class="p sm">${esc(eqName(a.eq))}</span></span></button>`).join('')}</div>`);
+  s.querySelectorAll('[data-alt]').forEach(b => b.onclick = () => onPick(b.dataset.alt));
+}
+// ---------------- Live workout ----------------
+act('startDay', el => {
+  const id = el.dataset.v; const p = db.program; const d = p && p.days.find(x => x.id === id); if (!d) return;
+  if (db.live && db.live.dayId === id) return go('log');
+  const begin = () => {
+    db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const last = lastSession(name);
+      return { id: e ? e.id : '', name, rep: x.rep || '8-12', sets: x.sets.map((s, j) => ({ w: s.w || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
+    db.live.ex.forEach(x => { db.live.prs[x.name] = db.prs[x.name] ? n(db.prs[x.name].w) : 0; });
+    save({ local: true }); go('log');
+  };
+  if (db.live) confirmSheet(L('فيه تمرين شغال', 'يوجد تمرين جارٍ', 'A workout is running'), L('تبدأ اليوم ده بدل اللي شغال؟ المجموعات اللي علّمت عليها اتسجلت.', 'هل تبدأ هذا اليوم بدل الجاري؟ المجموعات المعلّمة سُجّلت.', 'Start this day instead? Sets you ticked are already logged.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), begin); else begin();
+});
+let restIv = null;
+function restTick() {
+  const L0 = db.live; const box = document.getElementById('restBox'); if (!L0 || !box) { clearInterval(restIv); restIv = null; return; }
+  const left = Math.max(0, Math.ceil(((L0.restEnd || 0) - Date.now()) / 1000));
+  const t = document.getElementById('restT'), b = document.getElementById('restB'), c = document.getElementById('clockT');
+  if (c) { const s = Math.floor((Date.now() - L0.start) / 1000); c.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  if (t) t.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  if (b) b.style.width = (L0.restLen ? Math.min(100, left / L0.restLen * 100) : 0) + '%';
+  box.style.display = left > 0 ? '' : 'none';
+  if (left === 0 && L0.restEnd && !L0.restBuzz) { L0.restBuzz = true; try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } }
+}
+route('log', {
+  full: true, render: () => {
+    const lv = db.live; if (!lv) { setTimeout(() => go('train', true)); return ''; }
+    const i = Math.min(lv.i, lv.ex.length - 1); const x = lv.ex[i]; const e = exFind(x.id || x.name);
+    const last = lastSession(x.name);
+    const rows = x.sets.map((s, j) => { const ls = last && last.sets[j]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
+      return `<div class="setgrid setrow ${act ? 'act' : ''}"><span class="num" style="font-size:15px">${j + 1}</span><span class="num ltr p" style="font-size:13px">${ls ? esc(ls.w) + ' × ' + esc(ls.r) : '—'}</span>
+<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : L('كجم', 'كجم', 'kg')}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">
+<input inputmode="numeric" type="number" min="0" value="${esc(s.r)}" placeholder="${ls ? esc(ls.r) : ''}" data-i="setR" data-j="${j}" aria-label="${L('العدات مجموعة ', 'التكرارات، المجموعة ', 'Reps, set ')}${j + 1}">
+<button type="button" class="ok ${s.done ? 'on' : ''}" data-a="setDone" data-j="${j}" aria-pressed="${s.done}" aria-label="${L('خلصت المجموعة ', 'أنهيت المجموعة ', 'Set done ')}${j + 1}">${icon('check', 18, 2.4)}</button></div>`; }).join('');
+    const nx = lv.ex[i + 1]; const nxe = nx && exFind(nx.id || nx.name);
+    const dots = lv.ex.map((z, k) => `<button type="button" data-a="logGo" data-v="${k}" aria-label="${esc(exName(exFind(z.id || z.name)) || z.name)}" style="flex:1;height:6px;border-radius:6px;border:none;padding:0;cursor:pointer;background:${k === i ? 'var(--acc)' : z.sets.every(s => s.done) ? 'var(--acc)' : 'var(--s2)'};opacity:${k === i || z.sets.every(s => s.done) ? 1 : .9};${k !== i && z.sets.every(s => s.done) ? 'opacity:.5' : ''}"></button>`).join('');
+    return `<div class="row"><button class="ibtn" data-a="logClose" aria-label="${L('اقفل', 'إغلاق', 'Close')}">${icon('x', 18)}</button><div class="col grow" style="align-items:center;gap:0"><h2 class="num ltr">${esc(lv.name)}</h2><span class="num ltr p" style="font-size:13px" id="clockT">0:00</span></div><button class="btn ghost xs" data-a="logFinish">${L('إنهاء', 'إنهاء', 'Finish')}</button></div>
+<div class="row" style="gap:4px">${dots}</div>
+<div class="card" style="gap:10px"><div class="row" style="gap:10px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>
+<div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><span class="center">${L('كجم', 'كجم', 'kg')}</span><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
+<div class="row" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1;width:auto"')}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1;width:auto"')}</div></div>
+<div class="row" style="gap:8px">${i > 0 ? btn(L('اللي قبله', 'السابق', 'Previous'), 'logGo', 'ghost sm', '', `data-v="${i - 1}" style="flex:1;width:auto"`) : ''}${nx ? `<button type="button" class="card tight" data-a="logGo" data-v="${i + 1}" style="flex:2;cursor:pointer;color:var(--text);text-align:start"><div class="row"><span class="p sm">${L('اللي بعده', 'التالي', 'Next')}</span><span class="grow" style="font-size:14px;font-weight:600">${esc(nxe ? exName(nxe) : nx.name)} · ${nx.sets.length} × ${esc(nx.rep)}</span>${icon('fwd', 18)}</div></button>` : btn(L('خلّص التمرين', 'أنهِ التمرين', 'Finish workout'), 'logFinish', '', 'check', 'style="flex:2;width:auto"')}</div>
+<div class="spacer"></div>
+<div class="restbar" id="restBox" style="display:none"><div class="row" style="gap:8px"><div class="col grow" style="gap:2px"><span class="p sm">${L('راحة', 'راحة', 'Rest')}</span><span class="num" style="font-size:30px;color:var(--acc)" id="restT">0:00</span></div><button class="chip" data-a="restAdd" data-v="-15">−15 ${L('ث', 'ث', 's')}</button><button class="chip" data-a="restAdd" data-v="15">+15 ${L('ث', 'ث', 's')}</button><button class="chip on" data-a="restSkip">${L('تخطّي', 'تخطَّ', 'Skip')}</button></div><div class="bar" style="height:6px"><i id="restB" style="width:0%"></i></div></div>`;
+  }, mount: () => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 1000); }
+});
+const curEx = () => db.live.ex[Math.min(db.live.i, db.live.ex.length - 1)];
+act('setW', el => { curEx().sets[Number(el.dataset.j)].w = el.value; save({ local: true }); });
+act('setR', el => { curEx().sets[Number(el.dataset.j)].r = el.value; save({ local: true }); });
+act('setDone', el => {
+  const x = curEx(), j = Number(el.dataset.j), s = x.sets[j];
+  if (s.done) { s.done = false; wUndo(x.name, s.w, s.r); save(); rerender(); return; }
+  const row = el.closest('.setrow'); const wv = row.querySelectorAll('input')[0].value, rv = row.querySelectorAll('input')[1].value;
+  const w = wv || (row.querySelectorAll('input')[0].placeholder.match(/^[\d.]+$/) ? row.querySelectorAll('input')[0].placeholder : ''), r = rv || (row.querySelectorAll('input')[1].placeholder.match(/^\d+$/) ? row.querySelectorAll('input')[1].placeholder : '');
+  if (!w && !r) { toast(L('اكتب الوزن أو العدات', 'اكتب الوزن أو التكرارات', 'Enter weight or reps')); return; }
+  s.w = w; s.r = r; s.done = true; wAdd(x.name, w, r);
+  const rest = n(db.profile.rest) || 90; db.live.restLen = rest; db.live.restEnd = Date.now() + rest * 1000; db.live.restBuzz = false;
+  if (x.sets.every(z => z.done) && db.live.i < db.live.ex.length - 1) { db.live.i++; }
+  save(); rerender();
+});
+act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); save({ local: true }); restTick(); });
+act('restSkip', () => { db.live.restEnd = 0; save({ local: true }); restTick(); });
+act('logGo', el => { db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
+act('logAddSet', () => { const x = curEx(); const l = x.sets[x.sets.length - 1] || { w: '' }; x.sets.push({ w: l.w, r: '', done: false }); save({ local: true }); rerender(); });
+act('logSwap', () => { const x = curEx(); const e = exFind(x.id || x.name); if (!e) return;
+  altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); const last = lastSession(name);
+    x.id = ne.id; x.name = name; x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
+    db.live.prs[name] = db.prs[name] ? n(db.prs[name].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
+act('logClose', () => go('train'));
+act('logFinish', () => {
+  const lv = db.live; const doneSets = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
+  const finish = () => {
+    const min = Math.max(1, Math.round((Date.now() - lv.start) / 60000));
+    const vol = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
+    const prs = lv.ex.filter(x => db.prs[x.name] && n(db.prs[x.name].w) > (lv.prs[x.name] || 0) && (lv.prs[x.name] || 0) > 0).map(x => ({ name: x.name, w: db.prs[x.name].w, r: db.prs[x.name].r, was: lv.prs[x.name] }));
+    const k = dateKey(); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets });
+    const kk = Object.keys(db.wlog).sort(); while (kk.length > 400) delete db.wlog[kk.shift()];
+    // previous session of the same day for the volume comparison
+    const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name).map(z => z.vol)).pop() || 0;
+    if (db.program) { db.program.lastDid = lv.dayId; db.program.lastDate = k; db.program.doneDays = db.program.doneDays || {}; db.program.doneDays[k] = lv.dayId;
+      // remember the weights for next time
+      const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) x.sets.forEach((s, m) => { if (L0.sets[m] && L0.sets[m].done) s.w = L0.sets[m].w; }); }); }
+    V.done = { name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev };
+    db.live = null; save(); go('done', true);
+  };
+  if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); go('train', true); });
+  else finish();
+});
+route('done', {
+  full: true, fill: true, render: () => {
+    const d = V.done; if (!d) { setTimeout(() => go('today', true)); return ''; }
+    const st = (v, l) => `<div class="card tight grow" style="align-items:center;text-align:center;gap:4px">${num(v, 26)}<span class="p sm">${l}</span></div>`;
+    const pr = d.prs[0]; const pe = pr && exFind(pr.name);
+    const up = d.prev ? Math.round((d.vol - d.prev) / d.prev * 100) : null;
+    return `<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
+<div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:10px"><span style="width:84px;height:84px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('trophy', 40, 1.8)}</span><h1>${L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
+<div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
+${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : pr.name)}</span><span class="p">${esc(pr.w)} ${L('كجم', 'كجم', 'kg')} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
+${up != null ? `<div class="card tight"><div class="row" style="gap:10px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
+<div class="spacer"></div>${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
+  }
+});
+act('shareDone', () => { const d = V.done; const t = `HMFit · ${d.name} · ${d.min} ${L('د', 'د', 'min')} · ${fmt(d.vol)} kg`; if (navigator.share) navigator.share({ title: 'HMFit', text: t, url: 'https://hm-fit.com/' }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t); toast(L('اتنسخ', 'تم النسخ', 'Copied')); } });

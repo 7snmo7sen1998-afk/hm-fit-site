@@ -1,0 +1,19 @@
+{
+ "langs": [
+  {
+   "code": "en",
+   "name": "English",
+   "dir": "ltr"
+  },
+  {
+   "code": "ar",
+   "name": "العربية",
+   "dir": "rtl"
+  },
+  {
+   "code": "eg",
+   "name": "المصري",
+   "dir": "rtl"
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+// ===== HMFit additions (paste inside `match /databases/{database}/documents { ... }` of the LIVE rules) =====
+// Get the live rules first (Firebase console > Firestore > Rules); the copy in the hm7-fit repo is older.
+// Uses the existing isAdmin(), isOwner(uid), signedIn() helpers.
+
+    // Admin <-> subscriber chat. One thread per subscriber: chats/{uid}, messages in chats/{uid}/messages.
+    match /chats/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      // the subscriber creates/updates only their own header fields; admin may update everything
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'lastAt', 'lastText', 'unreadAdmin', 'unreadUser']);
+      allow update: if isAdmin() || (isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastText', 'unreadAdmin', 'unreadUser']));
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if (isOwner(uid)
+            && request.resource.data.from == 'user'
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 1000
+            && request.resource.data.keys().hasOnly(['from', 'text', 'at']))
+          || (isAdmin() && request.resource.data.from == 'admin');
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Prices, plans, offers, feature switches: everyone reads, only admin writes.
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Gift codes: only admin and the redeemGift Cloud Function touch these.
+    match /giftCodes/{code} {
+      allow read, write: if isAdmin();
+    }
+
+    // Outgoing email queue for the Trigger Email extension: only Cloud Functions write here.
+    match /mail/{id} {
+      allow read, write: if false;
+    }

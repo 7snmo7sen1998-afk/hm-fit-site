@@ -1,0 +1,12 @@
+{
+  "appId": "com.hmfit.app",
+  "appName": "HMFit",
+  "webDir": "www",
+  "backgroundColor": "#0F1211",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https", "hostname": "app.hm-fit.com" },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#0F1211", "showSpinner": false },
+    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com", "apple.com"] }
+  }
+}
