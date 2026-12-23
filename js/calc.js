@@ -109,9 +109,14 @@ export const PROGRAMS = {
       ['Legs', [['e46', 4, '6-8'], ['e53', 3, '8-10'], ['e49', 3, '10-12'], ['e50', 3, '12-15'], ['e51', 3, '10-12'], ['e56', 4, '10-15']]],
       ['Push 2', [['e66', 4, '6-8'], ['e24', 3, '10'], ['e04', 3, '10-12'], ['e26', 3, '12-15'], ['e41', 3, '10-12'], ['e06', 2, '12-15']]],
       ['Pull 2', [['e12', 3, '6-10'], ['e16', 3, '8-10'], ['e17', 3, '10'], ['e74', 3, '12-15'], ['e33', 3, '10-12'], ['e70', 2, '12']]],
-      ['Legs 2', [['n16', 3, '6-8'], ['e48', 3, '10'], ['e71', 3, '10'], ['e52', 3, '12'], ['e55', 3, '10'], ['e57', 4, '12-15']]]] }
+      ['Legs 2', [['n16', 3, '6-8'], ['e48', 3, '10'], ['e71', 3, '10'], ['e52', 3, '12'], ['e55', 3, '10'], ['e57', 4, '12-15']]]] },
+  // Hassan's own program (owner accounts only, see ADMINS). Machines, 3 days. 4th item = note shown under the exercise.
+  hassan: { free: true, admin: true, days: 3, ic: 'star', name: ['تمريني: أبر · لور · فل بادي', 'تمريني: علوي · سفلي · كامل', 'My program: Upper · Lower · Full'], sub: ['3 أيام · أجهزة', '3 أيام · أجهزة', '3 days · machines'],
+    plan: [['السبت · أبر', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
+      ['الاتنين · لور وبطن', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
+      ['الأربع/الخميس · فل بادي', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
 };
-const mkEx = (id, sets, rep) => { const e = D.byId[id]; return { id, name: e ? exKey(e) : id, muscle: e ? e.g : '', sets: Array.from({ length: sets }, () => ({ w: '', r: '' })), rep }; };
+const mkEx = (id, sets, rep, note) => { const e = D.byId[id]; const x = { id, name: e ? exKey(e) : id, muscle: e ? e.g : '', sets: Array.from({ length: sets }, () => ({ w: '', r: '' })), rep }; if (note) x.note = note; return x; };
 export function programFrom(key, name) {
   const P = PROGRAMS[key];
   return { id: uid36(), name, tpl: key, startedAt: Date.now(), days: P.plan.map(([dn, exs]) => ({ id: uid36(), name: dn, exercises: exs.map(x => mkEx(...x)) })) };

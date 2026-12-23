@@ -1,5 +1,5 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),
@@ -20,6 +20,7 @@ export const ADMINS = ['hmohsen282@gmail.com', '7snmo7sen1998@gmail.com'];
 // so replacing a video needs only a push to the site, no app update. Offline, the bundled copy plays.
 export const MEDIA_BASE = 'https://hm-fit.com/media/';
 export const MEDIA_LOCAL = './media/';
+// 2.2.0: the phone app carries only the pictures (posters); videos stream from MEDIA_BASE or play from the phone after "Download all videos".
 
 // Store billing (RevenueCat). Public SDK keys only. Leave '' until the store products exist.
 export const BILLING = {
@@ -42,6 +43,8 @@ export const PHOTO_PER_DAY = 3;
 export const WA_SUPPORT = '';           // optional WhatsApp number for website support (never shown in store apps)
 export const PRIVACY_URL = 'https://hm-fit.com/privacy.html';
 export const TERMS_URL = 'https://hm-fit.com/terms.html';
+export const DELETE_URL = 'https://hm-fit.com/delete-account.html'; // the "delete your account" page Google Play asks for
+export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.hmfit.app';
 // Food search logging is free (no running cost). Photo and barcode need the full plan.
 export const FREE_FOOD_LOG = true;
 // Android app from hm-fit.com/download: on start it reads this file and offers a newer version.

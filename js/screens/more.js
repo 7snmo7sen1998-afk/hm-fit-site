@@ -8,7 +8,11 @@ import { aboutForm, logoSVG, setLanguage } from './onboarding.js';
 import { applyInjury, n } from '../calc.js';
 import { soundOn, soundReady, beep, canRemind, rem, setRem, remGranted, askRemind, askExact, planReminders, restAlert } from '../device.js';
 import { dayNames, weekStart } from '../i18n.js';
-import { PRIVACY_URL, TERMS_URL, VERSION, WA_SUPPORT } from '../config.js';
+import { PRIVACY_URL, TERMS_URL, VERSION, WA_SUPPORT, DELETE_URL } from '../config.js';
+import { videoStats, downloadAll, downloading, stopDownload, removeDownloads, netType } from '../media.js';
+import { deleteAccount, deleteNote } from '../delete.js';
+import { healthPoints } from './onboarding.js';
+import { waterTimes } from '../device.js';
 const TH = {
   night_lime: { n: ['ليل وليمون', 'ليل وليمون', 'Night & Lime'], bg: '#0F1211', s1: '#181D1B', line: '#2C3430', text: '#EEF3EF', acc: '#C8F542', ink: '#10140F', f: 'Readex Pro', r: 14, br: 999 },
   sand_olive: { n: ['رمل وزيتون', 'رمل وزيتون', 'Sand & Olive'], bg: '#F4EFE7', s1: '#FFFFFF', line: '#E2D9CA', text: '#1D2420', acc: '#1F5A43', ink: '#FFFFFF', f: 'Alexandria', r: 12, br: 999 },
@@ -35,10 +39,10 @@ route('more', {
     return `<h1>${L('المزيد', 'المزيد', 'More')}</h1>${prof}
 ${S.user ? '' : btn(L('سجّل دخول واحفظ بياناتك', 'سجّل الدخول واحفظ بياناتك', 'Sign in to save your data'), 'go', 'soft sm', 'user', 'data-v="signin"')}
 ${grp(L('الاشتراك', 'الاشتراك', 'Subscription'), [item('star', L('باقتي', 'باقتي', 'My plan'), planName(pl), 'go', 'plans'), item('photo', L('شكل التطبيق', 'شكل التطبيق', 'App look'), themeName(effectiveTheme()), 'go', 'themes'), item('info', L('إيه الفرق بين الباقات؟', 'ما الفرق بين الباقات؟', 'How do the plans differ?'), '', 'go', 'plans')])}
-${grp(L('التطبيق', 'التطبيق', 'App'), [item('globe', L('اللغة', 'اللغة', 'Language'), langName(lang()), 'pickLang'), item('food', L('منطقة الأكل', 'منطقة الطعام', 'Food region'), foodName(food()), 'pickFood'), item('timer', L('وقت الراحة', 'وقت الراحة', 'Rest timer'), (n(p.rest) || 90) + ' ' + L('ث', 'ث', 's'), 'pickRest'), item('play', L('صوت نهاية الراحة', 'صوت نهاية الراحة', 'Rest timer sound'), '', 'soundTog', '', soundOn())].concat(canRemind() ? [item('bell', L('التذكيرات', 'التذكيرات', 'Reminders'), remGranted() && (rem().wo || rem().we || rem().rest) ? L('شغّالة', 'مفعّلة', 'On') : L('مقفولة', 'متوقفة', 'Off'), 'go', 'settings/reminders')] : []))}
+${grp(L('التطبيق', 'التطبيق', 'App'), [item('globe', L('اللغة', 'اللغة', 'Language'), langName(lang()), 'pickLang'), item('food', L('منطقة الأكل', 'منطقة الطعام', 'Food region'), foodName(food()), 'pickFood'), item('timer', L('وقت الراحة', 'وقت الراحة', 'Rest timer'), (n(p.rest) || 90) + ' ' + L('ث', 'ث', 's'), 'pickRest'), item('play', L('صوت نهاية الراحة', 'صوت نهاية الراحة', 'Rest timer sound'), '', 'soundTog', '', soundOn()), item('down', L('الفيديوهات من غير نت', 'الفيديوهات دون إنترنت', 'Videos offline'), (st => st.total && !st.left ? L('متحمّلة', 'محمّلة', 'Saved') : '')(videoStats()), 'go', 'settings/videos')].concat(canRemind() ? [item('bell', L('التذكيرات', 'التذكيرات', 'Reminders'), remGranted() && (rem().wo || rem().we || rem().rest || rem().wa) ? L('شغّالة', 'مفعّلة', 'On') : L('مقفولة', 'متوقفة', 'Off'), 'go', 'settings/reminders')] : []))}
 ${grp(L('التمرين', 'التمرين', 'Training'), [item('user', L('تمرين شباب أو بنات', 'تمرين الشباب أو البنات', 'Training type'), p.gender === 'f' ? L('بنات', 'بنات', 'Women') : L('شباب', 'شباب', 'Men'), 'go', 'settings/profile'), item('shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), p.injury ? ({ shoulder: L('الكتف', 'الكتف', 'Shoulder'), knee: L('الركبة', 'الركبة', 'Knee'), back: L('الضهر', 'الظهر', 'Back') })[p.injury] : L('مقفول', 'مغلق', 'Off'), 'injuryMode'), item('dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), (p.gear && p.gear.length) ? LF("{0} أنواع", "{0} أنواع", "{0} types", [p.gear.length]) : L('الكل', 'الكل', 'All'), 'myGym')])}
 ${grp(L('الأكل', 'الطعام', 'Food'), [item('moon', L('وضع رمضان', 'وضع رمضان', 'Ramadan mode'), '', 'ramTog', '', !!p.ramadan)])}
-${grp(L('الخصوصية والدعم', 'الخصوصية والدعم', 'Privacy & support'), [item('chat', L('كلّم الكوتش', 'راسل المدرب', 'Message the coach'), isPaid() ? '' : L('للمشتركين', 'للمشتركين', 'Members'), 'go', isPaid() ? 'coach' : 'plans'), item('edit', L('اقتراح أو مشكلة', 'اقتراح أو مشكلة', 'Suggestion or problem'), '', 'go', S.user ? 'feedback' : 'signin'), item('eyeoff', L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy'), '', 'openUrl', PRIVACY_URL), item('book', L('الشروط', 'الشروط', 'Terms'), '', 'openUrl', TERMS_URL)].concat(S.user ? [item('trash', L('امسح بياناتي', 'احذف بياناتي', 'Delete my data'), '', 'wipe'), item('logout', L('تسجيل خروج', 'تسجيل الخروج', 'Sign out'), '', 'logout')] : []))}
+${grp(L('الخصوصية والدعم', 'الخصوصية والدعم', 'Privacy & support'), [item('chat', L('كلّم الكوتش', 'راسل المدرب', 'Message the coach'), isPaid() ? '' : L('للمشتركين', 'للمشتركين', 'Members'), 'go', isPaid() ? 'coach' : 'plans'), item('send', L('ابعت ملاحظة أو مشكلة', 'أرسل ملاحظة أو مشكلة', 'Send a note or problem'), '', 'go', S.user ? 'feedback' : 'signin'), item('shield', L('تنبيه صحي', 'تنبيه صحي', 'Health note'), '', 'healthInfo'), item('eyeoff', L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy'), '', 'openUrl', PRIVACY_URL), item('book', L('الشروط', 'الشروط', 'Terms'), '', 'openUrl', TERMS_URL)].concat(S.user ? [item('trash', L('امسح بياناتي', 'احذف بياناتي', 'Delete my data'), '', 'wipe'), item('x', L('احذف حسابي نهائيًا', 'احذف حسابي نهائيًا', 'Delete my account'), '', 'delAcc'), item('logout', L('تسجيل خروج', 'تسجيل الخروج', 'Sign out'), '', 'logout')] : []))}
 ${!isNative() && isAdmin() ? `<a class="btn ghost sm" href="./admin.html">${L('لوحة الأدمن', 'لوحة الإدارة', 'Admin panel')}</a>` : ''}
 <div class="row" style="justify-content:center;gap:8px;opacity:.7">${logoSVG(22)}<span class="p xs ltr">HMFit ${VERSION}</span></div>`;
   }
@@ -55,6 +59,7 @@ route('settings/reminders', {
     return `${topbar(L('التذكيرات', 'التذكيرات', 'Reminders'))}<p class="p">${L('كلها اختياري. شغّل اللي يناسبك.', 'كلها اختيارية. فعّل ما يناسبك.', 'All optional. Turn on what suits you.')}</p>
 ${card('wo', 'dumbbell', L('ميعاد التمرين', 'موعد التمرين', 'Workout time'), L('مش هيفكرك لو اتمرنت خلاص النهارده.', 'لن يذكّرك إن تمرّنت اليوم.', 'Skipped when you already trained that day.'), days(r.days, 'remDay') + time(r.time, 'time'))}
 ${card('we', 'scale', L('الوزن الأسبوعي', 'الوزن الأسبوعي', 'Weekly weigh-in'), L('مرة في الأسبوع قبل الفطار.', 'مرة أسبوعيًا قبل الفطور.', 'Once a week before breakfast.'), days([r.weDay], 'remWe') + time(r.weTime, 'weTime'))}
+${card('wa', 'drop', L('اشرب مية', 'اشرب ماء', 'Drink water'), L('كل كام ساعة في وقت انت تختاره.', 'كل بضع ساعات في وقت تختاره.', 'Every few hours, in hours you pick.'), `<div class="row" style="gap:8px">${time(r.waFrom, 'waFrom').replace(L('الساعة', 'الساعة', 'Time'), L('من', 'من', 'From'))}${time(r.waTo, 'waTo').replace(L('الساعة', 'الساعة', 'Time'), L('لحد', 'حتى', 'To'))}</div><div class="row wrap" style="gap:6px">${[1, 2, 3].map(h => `<button type="button" class="chip ${Number(r.waEvery) === h ? 'on' : ''}" data-a="remWaEvery" data-v="${h}">${LF('كل {0} ساعة', 'كل {0} ساعة', 'Every {0} h', [h])}</button>`).join('')}</div><p class="p xs">${LF('{0} تذكير في اليوم', '{0} تذكير يوميًا', '{0} reminders a day', [waterTimes(r).length])}</p>`)}
 ${card('rest', 'timer', L('نهاية الراحة', 'نهاية الراحة', 'End of rest'), L('لو قفلت الشاشة أو فتحت تطبيق تاني وانت بتتمرن.', 'إن أغلقت الشاشة أو فتحت تطبيقًا آخر أثناء التمرين.', 'When the screen is off or you switch apps mid-workout.'))}`;
   }
 });
@@ -67,11 +72,12 @@ act('remTog', async el => {
   setRem({ [k]: !on }); rerender();
 });
 act('remDay', el => { const d = Number(el.dataset.v), a = rem().days; const x = a.includes(d) ? a.filter(z => z !== d) : a.concat(d); if (!x.length) return toast(L('اختار يوم واحد على الأقل', 'اختر يومًا واحدًا على الأقل', 'Pick at least one day')); setRem({ days: x }); rerender(); });
+act('remWaEvery', el => { setRem({ waEvery: Number(el.dataset.v) }); rerender(); });
 act('remWe', el => { setRem({ weDay: Number(el.dataset.v) }); rerender(); });
-act('remTime', el => { if (/^\d\d:\d\d/.test(el.value)) setRem({ [el.dataset.k]: el.value.slice(0, 5) }); });
+act('remTime', el => { if (/^\d\d:\d\d/.test(el.value)) { setRem({ [el.dataset.k]: el.value.slice(0, 5) }); if (/^wa/.test(el.dataset.k)) rerender(); } });
 // suggestion or problem -> Firestore feedback/{uid_day_1..3} (max 3 a day, see the rules)
 route('feedback', {
-  full: true, render: () => `${topbar(L('اقتراح أو مشكلة', 'اقتراح أو مشكلة', 'Suggestion or problem'))}${seg([L('مشكلة', 'مشكلة', 'Problem'), L('اقتراح', 'اقتراح', 'Suggestion')], V.fbType || 0, 'fbType')}
+  full: true, render: () => `${topbar(L('ابعت ملاحظة', 'أرسل ملاحظة', 'Send a note'))}<p class="p sm">${L('رسالتك بتوصل لينا على طول، ومعاها نسخة التطبيق ونوع الموبايل والشاشة اللي كنت فيها، عشان نصلّح أسرع.', 'تصلنا رسالتك مباشرة مع نسخة التطبيق ونوع الهاتف والشاشة التي كنت فيها، لنصلح أسرع.', 'Your note reaches us right away, with the app version, phone type and the screen you were on, so we can fix things faster.')}</p>${seg([L('مشكلة', 'مشكلة', 'Problem'), L('اقتراح', 'اقتراح', 'Suggestion')], V.fbType || 0, 'fbType')}
 <label class="field">${(V.fbType || 0) === 0 ? L('إيه اللي حصل؟ وكنت بتعمل إيه؟', 'ماذا حدث؟ وماذا كنت تفعل؟', 'What happened, and what were you doing?') : L('نفسك في إيه في التطبيق؟', 'ماذا تتمنى في التطبيق؟', 'What would you like in the app?')}<textarea class="input" id="fbTxt" maxlength="800" rows="6" data-i="fbDraft">${esc(V.fbText || '')}</textarea></label>
 <div class="spacer"></div>${btn(L('ابعت', 'أرسل', 'Send'), 'fbSend', '', 'send')}`
 });
@@ -81,7 +87,7 @@ act('fbSend', async el => {
   const text = String(V.fbText || '').trim(); if (text.length < 3) return toast(L('اكتب التفاصيل الأول', 'اكتب التفاصيل أولًا', 'Write the details first')); if (!S.user) return go('signin');
   const dn = Math.floor(Date.now() / 864e5); const key = 'hmfit_fb'; let c = {}; try { c = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { } let i = c.dn === dn ? c.i : 0;
   el.disabled = true; let ok = false; const fs = window.firebase.firestore();
-  while (i < 3 && !ok) { i++; try { await fs.collection('feedback').doc(`${S.user.uid}_${dn}_${i}`).set({ uid: S.user.uid, email: S.user.email || '', name: String(db.profile.dname || S.user.displayName || '').slice(0, 60), type: (V.fbType || 0) === 0 ? 'bug' : 'idea', text: text.slice(0, 800), dn, ts: Date.now(), v: VERSION + (isNative() ? ' app' : ' web'), ua: navigator.userAgent.slice(0, 200), status: 'new' }); ok = true; } catch (e) { if (!(e && e.code === 'permission-denied')) { i--; break; } } }
+  while (i < 3 && !ok) { i++; try { await fs.collection('feedback').doc(`${S.user.uid}_${dn}_${i}`).set({ uid: S.user.uid, email: S.user.email || '', name: String(db.profile.dname || S.user.displayName || '').slice(0, 60), type: (V.fbType || 0) === 0 ? 'bug' : 'idea', text: text.slice(0, 800), dn, ts: Date.now(), v: VERSION + (isNative() ? ' app' : ' web'), app: isNative() ? window.Capacitor.getPlatform() : 'web', screen: String(V._prevView || '').slice(0, 40), lang: lang(), ua: navigator.userAgent.slice(0, 200), status: 'new' }); ok = true; } catch (e) { if (!(e && e.code === 'permission-denied')) { i--; break; } } }
   try { localStorage.setItem(key, JSON.stringify({ dn, i })); } catch (e) { } el.disabled = false;
   if (ok) { V.fbText = ''; toast(L('وصلت، شكرًا ليك', 'وصلت، شكرًا لك', 'Sent, thank you')); A.back(); } else toast(i >= 3 ? L('وصلت لآخر عدد رسايل النهارده، ابعت بكرة', 'بلغت حد الرسائل اليوم، أرسل غدًا', 'Daily limit reached, try tomorrow') : L('ما اتبعتش، شوف النت وجرّب تاني', 'لم يُرسل، تحقق من الإنترنت وحاول مجددًا', 'Not sent. Check your connection and try again.'));
 });
@@ -98,6 +104,51 @@ act('wipe', () => confirmSheet(L('تمسح كل بياناتك؟', 'حذف جم�
   const fs = window.firebase.firestore(); const ref = fs.collection('users').doc(S.user.uid);
   Promise.all([ref.collection('data').doc('main').delete(), ref.set({ name: '', height: '', weight: '', goal: '', photo: '' }, { merge: true })]).then(() => { localStorage.removeItem('hmfit_v4'); location.reload(); }).catch(() => toast(L('ما اتمسحتش، جرّب تاني', 'لم يتم الحذف، حاول مجددًا', 'Could not delete. Try again.')));
 }, true));
+act('healthInfo', () => sheet(`<h2>${L('تنبيه صحي', 'تنبيه صحي', 'Health note')}</h2>${healthPoints().map(([i, t]) => `<div class="row top" style="gap:10px">${icon(i, 18)}<span class="p tx">${t}</span></div>`).join('')}`));
+// delete account (Google Play rule): account + all its data
+act('delAcc', () => {
+  const s = sheet(`<h2>${L('تحذف حسابك نهائيًا؟', 'حذف حسابك نهائيًا؟', 'Delete your account for good?')}</h2><p class="p">${esc(deleteNote())}</p>
+<label class="field">${L('اكتب "احذف" للتأكيد', 'اكتب "احذف" للتأكيد', 'Type DELETE to confirm')}<input class="input" id="delTxt" autocomplete="off"></label>
+<button class="btn" data-ok style="background:var(--err);color:#fff">${L('احذف حسابي', 'احذف حسابي', 'Delete my account')}</button><button class="btn ghost" data-cancel>${L('لأ', 'لا', 'No')}</button>`);
+  s.querySelector('[data-cancel]').onclick = closeSheet;
+  s.querySelector('[data-ok]').onclick = async ev => {
+    const t = String(s.querySelector('#delTxt').value || '').trim().toLowerCase(); if (!['احذف', 'delete'].includes(t)) return toast(L('اكتب "احذف" الأول', 'اكتب "احذف" أولًا', 'Type DELETE first'));
+    ev.target.disabled = true; ev.target.textContent = L('بنحذف...', 'جارٍ الحذف...', 'Deleting...');
+    const r = await deleteAccount();
+    if (r === 'done') { closeSheet(); toast(L('حسابك اتحذف', 'تم حذف حسابك', 'Your account is deleted'), 3000); setTimeout(() => { location.hash = '#/start'; location.reload(); }, 1500); return; }
+    ev.target.disabled = false; ev.target.textContent = L('احذف حسابي', 'احذف حسابي', 'Delete my account');
+    if (r === 'cancel') return;
+    if (r === 'other') { closeSheet(); return toast(L('اخترت حساب تاني، وما حذفناش حاجة. ادخل بالحساب اللي عايز تحذفه.', 'اخترت حسابًا آخر ولم نحذف شيئًا. ادخل بالحساب الذي تريد حذفه.', 'You picked a different account, so nothing was deleted. Sign in with the account you want to delete.'), 5000); }
+    if (r === 'relogin') return toast(L('سجّل خروج وادخل تاني، وبعدين احذف على طول', 'سجّل الخروج ثم ادخل مجددًا، ثم احذف مباشرة', 'Sign out and in again, then delete right away'), 5000);
+    toast(L('ما اتحذفش، شوف النت وجرّب تاني', 'لم يتم الحذف، تحقق من الإنترنت وحاول مجددًا', 'Not deleted. Check your connection and try again.'), 4000);
+  };
+});
+// offline videos: download all on Wi-Fi (size shown first), or remove them
+route('settings/videos', {
+  full: true, render: () => {
+    const st = videoStats(), busy = downloading();
+    const pct = st.total ? Math.round(((V.dlDone != null && busy ? V.dlDone : st.done) / Math.max(1, busy ? V.dlTotal : st.total)) * 100) : 0;
+    return `${topbar(L('الفيديوهات من غير نت', 'الفيديوهات دون إنترنت', 'Videos offline'))}
+<p class="p">${L('الفيديوهات بتشتغل من النت لما تفتح التمرين. لو عايزها تشتغل في الجيم من غير نت، حمّلها كلها مرة واحدة على الواي فاي.', 'تعمل الفيديوهات من الإنترنت عند فتح التمرين. لتعمل في النادي دون إنترنت، حمّلها كلها مرة واحدة عبر الواي فاي.', 'Videos play online when you open an exercise. To use them at the gym without internet, download them all once on Wi-Fi.')}</p>
+<div class="card"><div class="row"><div class="col grow" style="gap:2px"><span class="p sm">${L('متحمّل على موبايلك', 'محمّل على هاتفك', 'Saved on your phone')}</span>${num(st.done + ' / ' + st.total, 24)}</div>${icon('down', 26)}</div>${busy ? `<div class="bar" style="height:8px"><i style="width:${pct}%;background:var(--acc)"></i></div><span class="p sm">${LF('بنحمّل... {0}%', 'جارٍ التحميل... {0}%', 'Downloading... {0}%', [pct])}</span>` : ''}</div>
+${busy ? btn(L('وقّف التحميل', 'أوقف التحميل', 'Stop'), 'vidStop', 'ghost') : st.left ? btn(LF('حمّل كل الفيديوهات ({0} ميجا)', 'حمّل كل الفيديوهات ({0} ميجابايت)', 'Download all videos ({0} MB)', [st.mbLeft]), 'vidAll', '', 'down') : `<div class="card tight"><div class="row" style="gap:8px">${icon('check', 18, 2.2)}<span class="p tx">${L('كل الفيديوهات على موبايلك وبتشتغل من غير نت.', 'كل الفيديوهات على هاتفك وتعمل دون إنترنت.', 'All videos are on your phone and work offline.')}</span></div></div>`}
+${st.done && !busy ? btn(LF('امسحهم من الموبايل (يوفّر {0} ميجا)', 'احذفها من الهاتف (يوفّر {0} ميجابايت)', 'Remove them from the phone (frees {0} MB)', [Math.max(1, st.mbAll - st.mbLeft)]), 'vidDel', 'ghost sm', 'trash') : ''}
+<p class="p xs">${L('لما فيديو يتغيّر عندنا، بيرجع يشتغل من النت لحد ما تحمّل تاني.', 'عند تحديث فيديو لدينا، يعمل من الإنترنت حتى تحمّل مجددًا.', 'When we update a video it plays online until you download again.')}</p>`;
+  }
+});
+const startDl = () => { V.dlDone = 0; V.dlTotal = videoStats().left; let last = 0;
+  downloadAll((d, t) => { V.dlDone = d; V.dlTotal = t; if (Date.now() - last > 400 || d === t) { last = Date.now(); if (location.hash.includes('settings/videos')) rerender(); } })
+    .then(r => { if (location.hash.includes('settings/videos')) rerender(); toast(r.failed ? LF('اتحمّل {0}، و{1} ما اتحمّلوش. جرّب تاني.', 'تم تحميل {0}، وفشل {1}. حاول مجددًا.', '{0} saved, {1} failed. Try again.', [r.ok, r.failed]) : r.stopped ? L('اتوقف التحميل', 'توقف التحميل', 'Stopped') : L('كل الفيديوهات اتحمّلت', 'تم تحميل كل الفيديوهات', 'All videos saved'), 3000); });
+  rerender(); };
+act('vidAll', () => {
+  const t = netType(); const mb = videoStats().mbLeft;
+  if (t === 'none' || !navigator.onLine) return toast(L('مفيش نت دلوقتي', 'لا يوجد اتصال بالإنترنت', 'No internet connection'));
+  if (t === 'cellular') return toast(L('اتصل بالواي فاي الأول، التحميل بيشتغل على الواي فاي بس عشان باقة النت', 'اتصل بالواي فاي أولًا، التحميل عبر الواي فاي فقط حفاظًا على باقتك', 'Connect to Wi-Fi first. Downloads run on Wi-Fi only to save your data plan.'), 4500);
+  if (t === 'wifi' || t === 'ethernet') return startDl();
+  confirmSheet(L('انت على واي فاي؟', 'هل أنت على واي فاي؟', 'Are you on Wi-Fi?'), LF('مش قادرين نعرف نوع النت. التحميل حوالي {0} ميجا، كمّل بس لو انت على واي فاي.', 'لا يمكننا معرفة نوع الاتصال. التحميل نحو {0} ميجابايت، تابع فقط إن كنت على واي فاي.', 'We cannot tell your connection type. The download is about {0} MB; continue only on Wi-Fi.', [mb]), L('أيوه، حمّل', 'نعم، حمّل', 'Yes, download'), L('لأ', 'لا', 'No'), startDl);
+});
+act('vidStop', () => { stopDownload(); toast(L('بيقف بعد الملفات اللي شغالة', 'يتوقف بعد الملفات الجارية', 'Stopping after the current files')); });
+act('vidDel', () => confirmSheet(L('تمسح الفيديوهات من الموبايل؟', 'حذف الفيديوهات من الهاتف؟', 'Remove videos from the phone?'), L('هتشتغل من النت تاني لما تفتح التمرين.', 'ستعمل من الإنترنت مجددًا عند فتح التمرين.', 'They will play online again when you open an exercise.'), L('امسح', 'احذف', 'Remove'), L('لأ', 'لا', 'No'), () => removeDownloads().then(() => { rerender(); toast(L('اتمسحت', 'تم الحذف', 'Removed')); })));
 // profile settings
 route('settings/profile', {
   full: true, render: () => `${topbar(L('بياناتي', 'بياناتي', 'My details'))}<label class="field">${L('اسمك', 'اسمك', 'Your name')}<input class="input" value="${esc(db.profile.dname || (S.user && S.user.displayName) || '')}" data-c="dname" maxlength="30"></label>${aboutForm(db.profile)}

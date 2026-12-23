@@ -8,6 +8,7 @@ import { billingInit, billingLogin } from './billing.js';
 import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './core.js';
 import { icon, esc, closeSheet, toast } from './ui.js';
 import { checkUpdate } from './update.js';
+import { maybeRate, firstUse } from './rate.js';
 import { awake, initDevice } from './device.js';
 import { report, flushErrors } from './report.js';
 import './screens/onboarding.js';
@@ -31,9 +32,11 @@ function render() {
   applyDir(); applyTheme();
   const app = document.getElementById('app');
   let { key, rest, params } = parse();
-  if (!db.profile.onboarded && !['start', 'welcome', 'lang', 'region', 'about', 'number', 'signin', 'sample', 'plans', 'ex', 'legal'].includes(key)) { go('start', true); return; }
+  if (!db.profile.onboarded && !['start', 'welcome', 'lang', 'region', 'about', 'number', 'signin', 'sample', 'plans', 'ex', 'legal', 'health'].includes(key)) { go('start', true); return; }
+  if (db.profile.langPicked && !db.profile.healthOk && !['start', 'lang', 'health', 'legal'].includes(key)) { go('health', true); return; } // health note once, also for people who had the app before 2.2.0
   if (!key) { go(db.profile.onboarded ? 'today' : 'start', true); return; }
   const r = R[key];
+  if (key !== 'feedback') V._prevView = key + (rest.length ? '/' + rest.join('/') : ''); // sent with a note, so the admin knows which screen it was about
   let html = '';
   try { html = r.render(rest, params); } catch (e) { console.error(e); report(e); html = `<div class="page"><h1>${L('حصلت مشكلة', 'حدثت مشكلة', 'Something went wrong')}</h1><p class="p">${esc(e && e.message)}</p></div>`; }
   const tab = r.tab;
@@ -86,5 +89,6 @@ function backButton() {
   render();
   initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
   setTimeout(checkUpdate, 3000); // after the intro
+  firstUse(); setTimeout(maybeRate, 9000);
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();

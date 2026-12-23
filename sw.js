@@ -1,10 +1,10 @@
 // HMFit v2 service worker (website only; the store apps load files from the app bundle).
-const CACHE = 'hmfit-2.1.0';
+const CACHE = 'hmfit-2.2.0';
 const CORE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './img/logo.svg', './js/intro.js', './img/intro-avatar.webp', './img/coach-avatar.webp',
   './js/boot.js', './js/app.js', './js/core.js', './js/config.js', './js/store.js', './js/i18n.js', './js/ent.js', './js/billing.js', './js/data.js', './js/media.js', './js/calc.js', './js/ui.js',
   './js/screens/onboarding.js', './img/bust.webp', './js/screens/today.js', './js/screens/train.js', './js/screens/food.js', './js/screens/body.js', './js/screens/more.js',
   './data/exercises.json', './data/foods.json', './data/ex-desc-eg.json', './data/ex-desc-ar.json', './data/ex-desc-en.json',
-  './fonts/night_lime.css', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js', './vendor/firebase-app-check-compat.js', './vendor/firebase-functions-compat.js', './js/remote.js', './js/update.js', './js/device.js', './js/card.js', './js/report.js', './lang/index.json', './lang/eg.json', './lang/ar.json', './lang/en.json'];
+  './fonts/night_lime.css', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js', './vendor/firebase-app-check-compat.js', './vendor/firebase-functions-compat.js', './js/remote.js', './js/update.js', './js/device.js', './js/card.js', './js/report.js', './lang/index.json', './lang/eg.json', './lang/ar.json', './lang/en.json', './js/rate.js', './js/delete.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'hmfit-media').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -12,7 +12,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // exercise media: cache after first view (works offline later)
   if (u.pathname.includes('/media/')) {
-    if (e.request.headers.get('range')) return; // let the browser stream videos
+    // a video saved with "Download all videos" plays from the cache, also offline; otherwise the browser streams it
+    if (e.request.headers.get('range')) { e.respondWith(caches.open('hmfit-media').then(c => c.match(e.request.url, { ignoreSearch: false })).then(r => r || fetch(e.request))); return; }
     e.respondWith(caches.open('hmfit-media').then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => { if (res.ok && res.status === 200) c.put(e.request, res.clone()); return res; }))));
     return;
   }

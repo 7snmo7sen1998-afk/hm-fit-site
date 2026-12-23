@@ -1,0 +1,20 @@
+// ===== HMFit 2.2.0: changes to the LIVE Firestore rules (inside match /databases/{database}/documents) =====
+// 1) Notes now carry the app, screen and language. In fbkOk(): add 'app', 'screen', 'lang' to hasOnly([...]) and this line:
+//      && strMax(d, 'app', 20) && strMax(d, 'screen', 40) && strMax(d, 'lang', 12)
+// 2) "Delete my account": the owner may blank their own profile (never the subscription fields).
+function wipedProfile(d) {
+  return changed().hasOnly(['name', 'email', 'height', 'weight', 'goal', 'photo', 'region', 'lang', 'food', 'theme', 'deleted', 'deletedAt'])
+    && d.get('deleted', false) == true && d.deletedAt is number
+    && d.name == '' && d.email == '' && d.height == '' && d.weight == '' && d.goal == ''
+    && d.photo == '' && d.region == '' && d.lang == '' && d.food == '' && d.theme == '';
+}
+//    and in match /users/{uid}, allow update: ... || (isOwner(uid) && wipedProfile(request.resource.data))
+//    (allow delete: if isAdmin(); is already there)
+// 3) The app leaves a request here; the admin panel (الملاحظات) clears what is left.
+match /delreq/{uid} {
+  allow create, update: if isOwner(uid)
+    && request.resource.data.keys().hasOnly(['uid', 'email', 'ts'])
+    && request.resource.data.uid == uid
+    && strMax(request.resource.data, 'email', 200) && request.resource.data.ts is number;
+  allow read, delete: if isAdmin();
+}

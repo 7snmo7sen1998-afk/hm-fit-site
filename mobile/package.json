@@ -1,15 +1,17 @@
 {
   "name": "hmfit-mobile",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "HMFit store app (Capacitor wrapper around the web app in the repo root)",
   "scripts": {
     "sync-web": "node sync-web.mjs",
     "icons": "node icons.mjs",
     "android": "node sync-web.mjs && npx cap sync android && npx cap open android",
-    "ios": "node sync-web.mjs && npx cap sync ios && npx cap open ios"
+    "ios": "node sync-web.mjs && npx cap sync ios && npx cap open ios",
+    "play": "node sync-web.mjs --play && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor-community/in-app-review": "^7.1.0",
     "@capacitor-community/keep-awake": "^7.1.0",
     "@capacitor-firebase/authentication": "^7.0.0",
     "@capacitor/android": "^7.0.0",

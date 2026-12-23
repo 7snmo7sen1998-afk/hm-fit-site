@@ -33,7 +33,7 @@ export const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } ca
 const LN = () => P('LocalNotifications');
 export const canRemind = () => !!LN();
 const DAYS = { 2: [0, 3], 3: [6, 1, 3], 4: [6, 0, 2, 3], 5: [6, 0, 1, 3, 4], 6: [6, 0, 1, 2, 3, 4] }; // first suggestion from the training days in the profile
-export const rem = () => Object.assign({ wo: false, time: '18:00', days: DAYS[Number(db.profile.days)] || DAYS[3], we: false, weDay: 5, weTime: '09:00', rest: false }, db.profile.rem || {});
+export const rem = () => Object.assign({ wo: false, time: '18:00', days: DAYS[Number(db.profile.days)] || DAYS[3], we: false, weDay: 5, weTime: '09:00', rest: false, wa: false, waFrom: '10:00', waTo: '22:00', waEvery: 2 }, db.profile.rem || {});
 let granted = false;
 export const remGranted = () => granted;
 export async function askRemind() {
@@ -46,7 +46,7 @@ export async function askExact() {
   const N = LN(); if (!N || !N.checkExactNotificationSetting || window.Capacitor.getPlatform() !== 'android') return true;
   try { const r = await N.checkExactNotificationSetting(); if (r.exact_alarm === 'granted') return true; await N.changeExactNotificationSetting(); return (await N.checkExactNotificationSetting()).exact_alarm === 'granted'; } catch (e) { return true; }
 }
-const REST_ID = 300, LONG = 28; // ids: 1-99 workout days, 101-199 weigh-ins, 300 rest
+const REST_ID = 300, LONG = 28; // ids: 1-99 workout days, 101-199 weigh-ins, 201-224 water (daily, repeating), 300 rest
 const at = (d, t) => { const [h, m] = String(t).split(':').map(Number), x = new Date(d); x.setHours(h || 0, m || 0, 0, 0); return x; };
 // the next 4 weeks are planned again every time the app opens, so a day you already trained is skipped
 export function remindList(now = new Date()) {
@@ -57,6 +57,14 @@ export function remindList(now = new Date()) {
     if (r.wo && r.days.includes(wd) && !(i === 0 && trained)) { const t = at(d, r.time); if (t > now) out.push({ id: 1 + i, channelId: 'rem', title: L('ميعاد تمرينك', 'موعد تمرينك', 'Workout time'), body: L('جاهز؟ افتح روتينك وابدأ.', 'هل أنت جاهز؟ افتح روتينك وابدأ.', 'Ready? Open your routine and start.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'train' } }); }
     if (r.we && wd === r.weDay && !(i === 0 && weighed)) { const t = at(d, r.weTime); if (t > now) out.push({ id: 101 + i, channelId: 'rem', title: L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), body: L('اتوزن قبل الفطار وسجّل الرقم.', 'تَوزّن قبل الفطور وسجّل الرقم.', 'Weigh in before breakfast and log it.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'body' } }); }
   }
+  if (r.wa) waterTimes(r).forEach((t, i) => out.push({ id: 201 + i, channelId: 'rem', title: L('اشرب مية', 'اشرب ماء', 'Drink water'), body: L('كوباية مية دلوقتي.', 'كوب ماء الآن.', 'A glass of water now.'), schedule: { on: { hour: t[0], minute: t[1] }, allowWhileIdle: true }, extra: { go: 'food' } }));
+  return out;
+}
+// water: every N hours between two times, the same every day (at most 24)
+export function waterTimes(r = rem()) {
+  const p = s => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const a = p(r.waFrom), b = p(r.waTo), step = Math.max(1, Number(r.waEvery) || 2) * 60, out = [];
+  for (let t = a; t <= (b >= a ? b : b + 1440) && out.length < 24; t += step) out.push([Math.floor(t / 60) % 24, t % 60]);
   return out;
 }
 export async function planReminders() {
@@ -81,7 +89,7 @@ export async function initDevice(open) {
   try {
     N.addListener('localNotificationActionPerformed', a => { const to = a && a.notification && a.notification.extra && a.notification.extra.go; if (to) open(to); });
     if (window.Capacitor.getPlatform() === 'android') {
-      await N.createChannel({ id: 'rem', name: L('التذكير بالتمرين والوزن', 'التذكير بالتمرين والوزن', 'Workout and weigh-in reminders'), importance: 3 });
+      await N.createChannel({ id: 'rem', name: L('التذكير بالتمرين والوزن والمية', 'التذكير بالتمرين والوزن والماء', 'Workout, weigh-in and water reminders'), importance: 3 });
       await N.createChannel({ id: 'rest', name: L('نهاية الراحة', 'نهاية الراحة', 'End of rest'), importance: 4, vibration: true });
     }
   } catch (e) { }

@@ -3,7 +3,7 @@
   "appName": "HMFit",
   "webDir": "www",
   "backgroundColor": "#0F1211",
-  "android": { "allowMixedContent": false },
+  "android": { "allowMixedContent": false, "adjustMarginsForEdgeToEdge": "auto" },
   "server": { "androidScheme": "https", "hostname": "app.hm-fit.com" },
   "plugins": {
     "SplashScreen": { "launchShowDuration": 300, "launchAutoHide": true, "launchFadeOutDuration": 150, "backgroundColor": "#0F1211", "showSpinner": false, "androidScaleType": "CENTER_INSIDE", "splashFullScreen": false, "splashImmersive": false },

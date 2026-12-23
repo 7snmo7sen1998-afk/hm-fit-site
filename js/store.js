@@ -48,7 +48,7 @@ export const isAdmin = () => !!(S.user && ADMINS.includes(String(S.user.email ||
 const fs = () => window.firebase.firestore();
 const userRef = () => fs().collection('users').doc(S.user.uid);
 export function pushCloud() {
-  if (!S.fbOK || !S.user) return Promise.resolve(false);
+  if (!S.fbOK || !S.user || window.__hmDeleting) return Promise.resolve(false); // never write back while the account is being deleted
   const u = db._u || Date.now(); const p = db.profile;
   return userRef().collection('data').doc('main').set({ db: cloudSnap(), updatedAt: Date.now(), u }, { merge: true })
     .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: p.dname || S.user.displayName || '', region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',

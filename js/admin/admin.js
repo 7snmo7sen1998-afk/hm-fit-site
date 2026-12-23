@@ -2,7 +2,7 @@
 // Everything here writes to Firestore; the app reads config/* on start, so no code change or app update is needed.
 import { FB_CONFIG, ADMINS, APPCHECK_KEY } from '../config.js';
 import { icon, esc, btn, tag, fmt, toast, sheet, closeSheet, confirmSheet, toggle } from '../ui.js';
-const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'bell', 'التسويق'], ['errors', 'info', 'الأعطال'], ['settings', 'gear', 'الإعدادات']];
+const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'bell', 'التسويق'], ['notes', 'send', 'الملاحظات'], ['errors', 'info', 'الأعطال'], ['settings', 'gear', 'الإعدادات']];
 const S = { user: null, owner: false, perms: [], sec: 'home', users: null, chats: [], chat: null, unsub: null, lang: 'eg', base: {}, pack: null };
 const $ = s => document.querySelector(s); const app = () => $('#adm');
 let fs;
@@ -222,6 +222,27 @@ VIEWS.errors = async () => {
 A.bugDone = el => fs.collection('feedback').doc(el.dataset.v).update({ status: 'done' }).then(render).catch(e => toast(e.message));
 A.errCopy = el => { const g = S.errG[el.dataset.v]; navigator.clipboard.writeText(`${g.msg}\n${g.o.src}:${g.o.line}\nscreen: ${g.o.view} | ${g.o.v} | x${g.ids.length}\nsteps: ${g.trail}\n${[...g.ph].join(', ')}`).then(() => toast('اتنسخ')); };
 A.errDel = el => { const g = S.errG[el.dataset.v]; confirmSheet('العطل ده اتحل؟', 'هيتمسح من القائمة، ولو حصل تاني هيرجع يظهر.', 'امسحه', 'لأ', async () => { for (let i = 0; i < g.ids.length; i += 400) { const b = fs.batch(); g.ids.slice(i, i + 400).forEach(id => b.delete(fs.collection('errors').doc(id))); await b.commit(); } render(); }, true); };
+// notes: everything people sent from "Send a note" (with app version, phone and screen) + account deletion requests
+VIEWS.notes = async () => {
+  const q = await fs.collection('feedback').limit(300).get().catch(() => ({ docs: [] }));
+  const all = q.docs.map(d => Object.assign({ _id: d.id }, d.data())).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const open = all.filter(o => o.status !== 'done'), done = all.filter(o => o.status === 'done').slice(0, 30);
+  const dr = S.owner ? await fs.collection('delreq').limit(100).get().catch(() => ({ docs: [] })) : { docs: [] };
+  const row = o => `<div class="item"><span class="col grow" style="gap:2px"><span>${o.type === 'bug' ? '🐞 ' : '💡 '}${esc(o.text || o.msg || '')}</span><span class="small">${esc(o.name || '')} · ${esc(o.email || '')} · ${day(o.ts)} · نسخة ${esc(o.v || '؟')} · ${esc(phone(o.ua))}${o.screen ? ' · شاشة ' + esc(o.screen) : ''}</span></span>${o.status !== 'done' ? btn('اتعملت', 'bugDone', 'soft xs', 'check', `data-v="${esc(o._id)}"`) : ''}</div>`;
+  return `<h1>الملاحظات</h1><p class="small">اللي المشتركين بعتوه من "ابعت ملاحظة أو مشكلة". مع كل رسالة نسخة التطبيق ونوع الموبايل والشاشة اللي كان فيها.</p>
+<div class="card"><h2>جديدة (${open.length})</h2>${open.map(row).join('') || '<p class="p">مفيش ملاحظات جديدة.</p>'}</div>
+${done.length ? `<div class="card"><h2>اتعملت</h2>${done.map(row).join('')}</div>` : ''}
+${S.owner ? `<div class="card"><h2>طلبات حذف الحساب (${dr.docs.length})</h2><p class="small">التطبيق مسح البيانات والحساب بنفسه. هنا بتمسح الباقي (محادثة الكوتش والملاحظات)، ولو الإيميل لسه ظاهر في Firebase Console > Authentication امسحه من هناك.</p>${dr.docs.map(d => { const o = d.data(); return `<div class="item"><span class="grow small ltr">${esc(o.email || d.id)} · ${day(o.ts)}</span>${btn('امسح الباقي', 'delPurge', 'soft xs', 'trash', `data-v="${esc(d.id)}"`)}</div>`; }).join('') || '<p class="p">مفيش طلبات.</p>'}</div>` : ''}`;
+};
+A.delPurge = el => { const uid = el.dataset.v; confirmSheet('تمسح باقي بيانات الحساب ده؟', 'محادثة الكوتش وملاحظاته وطلب الحذف. مش بيترجع.', 'امسح', 'لأ', async () => {
+  try {
+    const msgs = await fs.collection('chats').doc(uid).collection('messages').get(); for (let i = 0; i < msgs.docs.length; i += 400) { const b = fs.batch(); msgs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+    await fs.collection('chats').doc(uid).delete().catch(() => { });
+    const fb = await fs.collection('feedback').where('uid', '==', uid).get().catch(() => ({ docs: [] })); for (const d of fb.docs) await d.ref.delete().catch(() => { });
+    await fs.collection('users').doc(uid).delete().catch(() => { });
+    await fs.collection('delreq').doc(uid).delete(); toast('اتمسح'); render();
+  } catch (e) { toast(e.message); }
+}, true); };
 // marketing: announcement + reviews + feedback
 VIEWS.marketing = async () => {
   const an = await getDoc('annc'); const list = await loadLangList();

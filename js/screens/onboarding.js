@@ -39,7 +39,22 @@ route('start', {
   }
 });
 const ringArt = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0"><circle cx="50" cy="50" r="46" fill="var(--s1)"/><circle cx="50" cy="50" r="46" fill="none" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="230 59" transform="rotate(-60 50 50)"/></svg>`;
-act('langDone', () => { db.profile.langPicked = true; save(); go('welcome'); });
+act('langDone', () => { db.profile.langPicked = true; save(); go(db.profile.healthOk ? 'welcome' : 'health'); });
+// health note, once, before anything else (Google Play checks fitness and nutrition apps for this). Old users see it once after the update.
+export const healthPoints = () => [
+  ['info', L('HMFit بيديك معلومات عامة عن التمرين والأكل، ومش بديل عن الدكتور أو أخصائي التغذية.', 'يقدّم HMFit معلومات عامة عن التمرين والتغذية، وليس بديلًا عن الطبيب أو أخصائي التغذية.', 'HMFit gives general training and nutrition information. It does not replace a doctor or dietitian.')],
+  ['shield', L('لو عندك مرض مزمن أو إصابة أو حامل أو بتاخد علاج، اسأل دكتورك قبل ما تبدأ أي برنامج أو نظام أكل.', 'إن كان لديك مرض مزمن أو إصابة أو حمل أو تتناول علاجًا، استشر طبيبك قبل بدء أي برنامج أو نظام غذائي.', 'If you have a chronic condition, an injury, are pregnant or take medication, ask your doctor before starting any program or diet.')],
+  ['flame', L('السعرات والأرقام تقديرية من مراجع عالمية، وجسمك ممكن يحتاج غير كده.', 'السعرات والأرقام تقديرية من مراجع عالمية، وقد يحتاج جسمك غير ذلك.', 'Calories and numbers are estimates from international references; your body may need something different.')],
+  ['x', L('وقّف التمرين فورًا لو حسيت بألم في الصدر أو دوخة أو ضيق نفس، واطلب مساعدة طبية.', 'أوقف التمرين فورًا عند ألم الصدر أو الدوخة أو ضيق النفس، واطلب مساعدة طبية.', 'Stop right away if you feel chest pain, dizziness or shortness of breath, and get medical help.')]
+];
+route('health', {
+  fill: true, full: true, render: () => `<div class="row" style="justify-content:center;padding-top:8px">${wordmark()}</div>
+<h1 class="sm">${L('قبل ما نبدأ', 'قبل أن نبدأ', 'Before we start')}</h1>
+<div class="col" style="gap:10px">${healthPoints().map(([i, t]) => `<div class="card tight"><div class="row top" style="gap:12px"><span style="color:var(--acc)">${icon(i, 20)}</span><span class="p tx" style="color:var(--text)">${t}</span></div></div>`).join('')}</div>
+<div class="spacer"></div>${btn(L('فاهم، كمّل', 'فهمت، متابعة', 'I understand, continue'), 'healthOk')}
+<p class="p xs center">${L('بالمتابعة انت موافق على ', 'بالمتابعة أنت توافق على ', 'By continuing you agree to the ')}<a href="${TERMS_URL}" target="_blank" rel="noopener" style="color:var(--acc)">${L('الشروط', 'الشروط', 'Terms')}</a> ${L('و', 'و', 'and')} <a href="${PRIVACY_URL}" target="_blank" rel="noopener" style="color:var(--acc)">${L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy')}</a></p>`
+});
+act('healthOk', () => { db.profile.healthOk = Date.now(); save(); go(db.profile.onboarded ? 'today' : 'welcome', true); });
 route('region', {
   fill: true, full: true, render: () => {
     const reg = (v, t, f) => `<button type="button" class="opt ${food() === v ? 'on' : ''}" data-a="setFood" data-v="${v}" aria-pressed="${food() === v}"><span class="radio"></span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${t}</span><span class="p sm">${f}</span></span></button>`;
