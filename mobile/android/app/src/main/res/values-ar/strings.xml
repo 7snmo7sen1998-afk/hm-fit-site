@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="sc_start">ابدأ التمرين</string>
+    <string name="sc_food">سجّل أكل</string>
+    <string name="widget_desc">تمرين النهارده والسعرات الفاضلة</string>
+</resources>

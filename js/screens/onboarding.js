@@ -16,7 +16,7 @@ route('welcome', {
     return `${wordmark()}
 ${hero('onboarding', `<span class="k">HMFit</span><h1 style="font-size:24px;line-height:1.3">${L('تمرينك وأكلك، بلهجتك.', 'تمرينك وطعامك، بلغتك.', 'Your training and food, your way.')}</h1>
 <p class="p" style="font-size:14px">${L('شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك من غير ما تدفع حاجة.', 'شرح كل تمرين بالفيديو، وسجّل أوزانك وتقدّمك مجانًا.', 'Every exercise explained on video. Log your weights and progress for free.')}</p>`, { h: 300, cls: 'tall', eager: true })}
-<div class="row wrap" style="justify-content:center;gap:8px">${chips.map(([i, t]) => `<span class="tag" style="background:var(--s1);border:1px solid var(--line);padding:7px 12px">${icon(i, 14)}<span>${t}</span></span>`).join('')}</div>
+<div class="row wrap" style="justify-content:center;gap:8px">${chips.map(([i, t]) => `<span class="tag" style="background:var(--s1);border:1px solid var(--line);padding:8px 12px">${icon(i, 14)}<span>${t}</span></span>`).join('')}</div>
 <div class="spacer"></div>${btn(L('يلا نبدأ', 'لنبدأ', "Let's start"), 'go', '', '', 'data-v="region"')}
 <button class="btn ghost" data-a="go" data-v="signin" style="border:none">${L('عندي حساب، سجّل دخول', 'لدي حساب، تسجيل الدخول', 'I have an account, sign in')}</button>`;
   }
@@ -30,12 +30,12 @@ route('start', {
     const opt = x => `<button type="button" dir="${x.dir || 'ltr'}" class="opt ${cur === x.code ? 'on' : ''}" data-a="setLang" data-v="${esc(x.code)}" aria-pressed="${cur === x.code}" lang="${x.code === 'eg' ? 'ar' : esc(x.code)}"><span class="radio"></span><span class="col grow" style="gap:2px;text-align:start"><span style="font-size:17px;font-weight:600">${esc(x.name)}</span>${SUB[x.code] ? `<span class="p sm">${SUB[x.code]}</span>` : ''}</span></button>`;
     const order = ['en', 'ar', 'eg']; const list = langs().slice().sort((a, b) => ((order.indexOf(a.code) + 1) || 99) - ((order.indexOf(b.code) + 1) || 99));
     return `<div class="row" style="justify-content:center;padding-top:8px">${wordmark()}</div>
-<div style="display:flex;justify-content:center;padding:6px 0 0"><div style="position:relative;width:200px;height:200px">${ringArt(200)}<div style="position:absolute;inset:16px;border-radius:50%;overflow:hidden;background:var(--s2)"><img src="./img/bust.webp" alt="" style="width:100%;height:115%;object-fit:cover;object-position:50% 8%;display:block"></div></div></div>
+<div style="display:flex;justify-content:center;padding:8px 0 0"><div style="position:relative;width:200px;height:200px">${ringArt(200)}<div style="position:absolute;inset:16px;border-radius:50%;overflow:hidden;background:var(--s2)"><img src="./img/bust.webp" alt="" style="width:100%;height:115%;object-fit:cover;object-position:50% 8%;display:block"></div></div></div>
 <div class="col center" style="gap:2px"><h1 class="sm" lang="en" dir="ltr">Welcome</h1><p class="p" style="font-size:18px;font-weight:600;color:var(--text)" lang="ar" dir="rtl">أهلًا بيك</p></div>
 <div class="col" style="gap:8px">${list.map(opt).join('')}</div>
 <div class="spacer"></div>${btn(L('كمّل', 'متابعة', 'Continue'), 'langDone')}
 <p class="p xs center">${L('تقدر تغيّر اللغة بعدين من المزيد.', 'يمكنك تغيير اللغة لاحقًا من المزيد.', 'You can change the language later in More.')}</p>${isNative() ? '' : `
-<a class="p sm center" href="/download/" style="color:var(--acc);font-weight:600;padding:6px">${L('حمّل تطبيق أندرويد', 'حمّل تطبيق أندرويد', 'Get the Android app')}</a>`}`;
+<a class="p sm center" href="/download/" style="color:var(--acc);font-weight:600;padding:8px">${L('حمّل تطبيق أندرويد', 'حمّل تطبيق أندرويد', 'Get the Android app')}</a>`}`;
   }
 });
 const ringArt = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0"><circle cx="50" cy="50" r="46" fill="var(--s1)"/><circle cx="50" cy="50" r="46" fill="none" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="230 59" transform="rotate(-60 50 50)"/></svg>`;
@@ -50,7 +50,7 @@ export const healthPoints = () => [
 route('health', {
   fill: true, full: true, render: () => `<div class="row" style="justify-content:center;padding-top:8px">${wordmark()}</div>
 <h1 class="sm">${L('قبل ما نبدأ', 'قبل أن نبدأ', 'Before we start')}</h1>
-<div class="col" style="gap:10px">${healthPoints().map(([i, t]) => `<div class="card tight"><div class="row top" style="gap:12px"><span style="color:var(--acc)">${icon(i, 20)}</span><span class="p tx" style="color:var(--text)">${t}</span></div></div>`).join('')}</div>
+<div class="col" style="gap:12px">${healthPoints().map(([i, t]) => `<div class="card tight"><div class="row top" style="gap:12px"><span style="color:var(--acc)">${icon(i, 20)}</span><span class="p tx" style="color:var(--text)">${t}</span></div></div>`).join('')}</div>
 <div class="spacer"></div>${btn(L('فاهم، كمّل', 'فهمت، متابعة', 'I understand, continue'), 'healthOk')}
 <p class="p xs center">${L('بالمتابعة انت موافق على ', 'بالمتابعة أنت توافق على ', 'By continuing you agree to the ')}<a href="${TERMS_URL}" target="_blank" rel="noopener" style="color:var(--acc)">${L('الشروط', 'الشروط', 'Terms')}</a> ${L('و', 'و', 'and')} <a href="${PRIVACY_URL}" target="_blank" rel="noopener" style="color:var(--acc)">${L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy')}</a></p>`
 });
@@ -95,8 +95,8 @@ route('number', {
     const p = db.profile, t = targets(p); if (!t) return `<p class="p">…</p>`;
     const name = (S.user && (S.user.displayName || '').split(' ')[0]) || '';
     const inner = `${num(fmt(t.kcal), 40)}<span class="p sm">${L('سعر في اليوم', 'سعرة في اليوم', 'kcal a day')}</span>`;
-    return `${dots(3)}<div class="col"><h1 class="sm">${name ? L('ده رقمك يا ', 'هذا رقمك يا ', 'Your number, ') + esc(name) : L('ده رقمك', 'هذا رقمك', 'Your number')}</h1><p class="p">${LF("على {0}، {1} أيام تمرين، وزن {2} كجم.", "على {0}، {1} أيام تمرين، وزن {2} كجم.", "{0}, {1} training days, {2} kg.", [goalText(p.goal), p.days, p.weight])}</p></div>
-<div style="display:flex;justify-content:center;padding:6px 0">${ring(0.78, 1, 190, inner)}</div>
+    return `${dots(3)}<div class="col"><h1 class="sm">${name ? L('ده رقمك يا ', 'هذا رقمك يا ', 'Your number, ') + esc(name) : L('ده رقمك', 'هذا رقمك', 'Your number')}</h1><p class="p">${(t => t.charAt(0).toUpperCase() + t.slice(1))(LF("على {0}، {1} أيام تمرين، وزن {2} كجم.", "على {0}، {1} أيام تمرين، وزن {2} كجم.", "{0}, {1} training days, {2} kg.", [goalText(p.goal), p.days, p.weight]))}</p></div>
+<div style="display:flex;justify-content:center;padding:8px 0">${ring(0.78, 1, 190, inner)}</div>
 <div class="card"><div class="row" style="gap:12px">${icon('flame', 22)}<div class="col" style="gap:4px">${num(t.protein + ' ' + L('جم', 'جم', 'g'), 24)}<span class="p sm">${LF("بروتين في اليوم ({0} جم لكل كيلو)", "بروتين في اليوم ({0} جم لكل كيلو)", "protein a day ({0} g per kg)", [t.perKg])}</span></div></div></div>
 ${t.low ? `<p class="p sm">${L('الرقم ده أقل حد آمن من غير متابعة دكتور.', 'هذا أدنى رقم آمن دون متابعة طبيب.', 'This is the lowest safe number without a doctor’s follow-up.')}</p>` : ''}
 <div class="card">${tag(L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'), 'lock', 'lock')}<h2>${L('عاوز نظام أكل من أكل منطقتك يوصّلك للرقم ده؟', 'هل تريد نظام طعام من منطقتك يوصلك لهذا الرقم؟', 'Want a meal plan from your region’s food that hits this number?')}</h2><p class="p">${L('مقسوم وجبات بالجرام والمعلقة، وبدائل بنفس السعرات.', 'مقسّم إلى وجبات بالجرام والملعقة، مع بدائل بنفس السعرات.', 'Split into meals by grams and spoons, with same-calorie swaps.')}</p>${btn(L('شوف يوم نموذج ببلاش', 'شاهد يومًا نموذجيًا مجانًا', 'See a free sample day'), 'go', 'ghost sm', '', 'data-v="sample"')}</div>
@@ -111,7 +111,7 @@ route('signin', {
     const sb = (lead, t, a) => `<button type="button" class="btn ghost" data-a="${a}">${lead}<span>${t}</span></button>`;
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button></div>
 <div class="col" style="gap:8px"><h1>${L('احفظ تقدّمك', 'احفظ تقدمك', 'Save your progress')}</h1><p class="p">${L('أوزانك وروتينك ورقمك بيتحفظوا على حسابك، وتلاقيهم لو غيّرت موبايلك.', 'أوزانك وروتينك ورقمك تُحفظ في حسابك، وتجدها إن غيّرت هاتفك.', 'Your weights, routine and numbers are saved to your account, even if you change phones.')}</p></div>
-<div class="col" style="gap:10px">${sb(g, L('كمّل بجوجل', 'المتابعة بحساب جوجل', 'Continue with Google'), 'gIn')}${sb(icon('user', 20), L('كمّل بحساب أبل', 'المتابعة بحساب أبل', 'Continue with Apple'), 'aIn')}</div>
+<div class="col" style="gap:12px">${sb(g, L('كمّل بجوجل', 'المتابعة بحساب جوجل', 'Continue with Google'), 'gIn')}${sb(icon('user', 20), L('كمّل بحساب أبل', 'المتابعة بحساب أبل', 'Continue with Apple'), 'aIn')}</div>
 <div class="row" style="color:var(--muted);font-size:12px"><span class="divider" style="flex:1"></span>${L('أو', 'أو', 'or')}<span class="divider" style="flex:1"></span></div>
 <label class="field">${L('الإيميل', 'البريد الإلكتروني', 'Email')}<input class="input ltr" type="email" id="em" placeholder="name@mail.com" autocomplete="email" style="text-align:${isEN() ? 'left' : 'right'}"></label>
 ${btn(L('ابعتلي لينك الدخول', 'أرسل لي رابط الدخول', 'Email me a sign-in link'), 'mailIn', '', 'mail')}

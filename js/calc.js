@@ -9,11 +9,12 @@ const uid36 = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 // db.weights[name] = newest first [{w,r,note,d,s:dateKey}], last 3 sessions kept. db.whist[name] = [{k,max,rm,vol,sets}] forever.
 export function sessionsOf(name) {
   const a = db.weights[name] || [], out = [], map = {};
-  a.forEach((x, i) => { const k = x.s || ('old' + i); if (!map[k]) { map[k] = { k, d: x.d, sets: [] }; out.push(map[k]); } map[k].sets.push({ w: x.w, r: x.r }); });
+  a.forEach((x, i) => { const k = x.s || ('old' + i); if (!map[k]) { map[k] = { k, d: x.d, sets: [] }; out.push(map[k]); } map[k].sets.push(x.note === 'drop' ? { w: x.w, r: x.r, drop: true } : { w: x.w, r: x.r }); });
   out.forEach(se => { se.sets.reverse(); se.max = Math.max(0, ...se.sets.map(t => n(t.w))); });
   return out;
 }
-export function lastSession(name) { const today = dateKey(); return sessionsOf(name).find(s => s.k !== today) || null; }
+// drop sets are left out here: "last time" and the next-weight advice compare normal sets only
+export function lastSession(name) { const today = dateKey(); const s = sessionsOf(name).find(s => s.k !== today); return s ? Object.assign(s, { sets: s.sets.filter(t => !t.drop) }) : null; }
 export function todaySets(name) { const s = sessionsOf(name)[0]; return s && s.k === dateKey() ? s.sets : []; }
 export function wAdd(name, w, r, note = '') {
   if (!name || (!w && !r)) return;
@@ -70,6 +71,14 @@ export function streak(first = 6, now = new Date()) {
   const cur = week(0), done = cur.filter(Boolean).length; let weeks = done >= need ? 1 : 0;
   for (let i = 1; i < 520 && week(-i).filter(Boolean).length >= need; i++) weeks++;
   return { weeks, days: cur, done, goal, need, any: set.size > 0 };
+}
+// sets per muscle in the last 7 days: a set counts 1 for the main muscle and 0.5 for a helper muscle. Target 10 a week (common hypertrophy guidance: about 10-20).
+export const MUSCLES = ['chest', 'lats', 'traps', 'delts', 'biceps', 'triceps', 'abs', 'lowback', 'quads', 'hams', 'glutes', 'calves'];
+export function weeklyMuscles(now = Date.now()) {
+  const from = dateKey(now - 6 * 864e5), out = {}; MUSCLES.forEach(m => out[m] = 0);
+  loggedNames().forEach(name => { const e = exFind(name); if (!e) return; sessionsOf(name).forEach(se => { const k = /^\d{4}-\d\d-\d\d$/.test(se.k) ? se.k : (se.d ? dateKey(se.d) : ''); if (!k || k < from) return; const c = se.sets.filter(t => n(t.r) > 0 || n(t.w) > 0).length;
+    (e.mp || []).forEach(m => { if (m in out) out[m] += c; }); (e.ms || []).forEach(m => { if (m in out) out[m] += c / 2; }); }); });
+  return out;
 }
 export const loggedNames = () => Object.keys(db.whist || {}).concat(Object.keys(db.weights || {})).filter((v, i, a) => a.indexOf(v) === i && exHist(v).length);
 // ---------- targets (Mifflin-St Jeor; activity from training days) ----------
@@ -257,6 +266,16 @@ export function autoAdjust(prevAvg, nowAvg, kg, goal, kcal) {
 }
 export function weightSeries() { return (db.body || []).filter(b => n(b.weight) > 0).sort((a, b) => (a.ts || 0) - (b.ts || 0)); }
 export function eatenToday() { const L = (db.flog || {})[dateKey()] || []; return { k: L.reduce((s, x) => s + n(x.kc), 0), p: L.reduce((s, x) => s + n(x.p), 0), c: L.reduce((s, x) => s + n(x.c), 0), f: L.reduce((s, x) => s + n(x.f), 0), list: L }; }
-export function logFood(entry) { const k = dateKey(); db.flog[k] = db.flog[k] || []; db.flog[k].push(Object.assign({ t: Date.now() }, entry)); const ks = Object.keys(db.flog).sort(); while (ks.length > 60) delete db.flog[ks.shift()]; save(); }
+// deload: after 6 or more training weeks in a row (from the streak), one lighter week. db.deload = {until, last, snooze}
+export const deloadOn = () => !!(db.deload && db.deload.until > Date.now());
+export function deloadDue(now = Date.now()) {
+  const d = db.deload || {}; if (deloadOn() || (d.snooze && d.snooze > now)) return false;
+  const st = streak(); const since = d.last ? Math.floor((now - d.last) / (7 * 864e5)) : 99;
+  return st.weeks >= 6 && since >= 6;
+}
+export function startDeload(now = Date.now()) { db.deload = { until: now + 7 * 864e5, last: now, snooze: 0 }; }
+export function snoozeDeload(now = Date.now()) { db.deload = Object.assign({}, db.deload, { snooze: now + 14 * 864e5 }); }
+export function logFood(entry) { const pBefore = eatenToday().p; const k = dateKey(); db.flog[k] = db.flog[k] || []; db.flog[k].push(Object.assign({ t: Date.now() }, entry)); const ks = Object.keys(db.flog).sort(); while (ks.length > 60) delete db.flog[ks.shift()]; save();
+  try { const t = targets(); if (t && pBefore < t.protein && eatenToday().p >= t.protein) window.dispatchEvent(new CustomEvent('hmfit-protein')); } catch (e) { } }
 // strength training ~5 MET (2024 Adult Compendium, general weight training), minutes from finished sessions today
 export function burnedToday() { const L = (db.wlog || {})[dateKey()] || []; const min = L.reduce((s, x) => s + n(x.min), 0); return Math.round(5 * (n(db.profile.weight) || 70) * min / 60); }

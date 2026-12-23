@@ -1,5 +1,5 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.2.0';
+export const VERSION = '2.3.0';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),

@@ -119,3 +119,10 @@ export async function shareImage(blob, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hmfit.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(L('الصورة نزلت عندك', 'تم تنزيل الصورة', 'Image saved'));
 }
+// ---------- lock-screen rest timer (Android app 2.3.0+): a notification that counts down while the phone is locked ----------
+// Native part: HMNativePlugin.java (restShow/restClear). Nothing happens on the website or older apps.
+const HN = () => (isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.HMNative) || null;
+export function restShow(end) { const H = HN(); if (!H) return; try { H.restShow({ end: Math.round(end), title: L('راحة', 'راحة', 'Rest'), text: L('المجموعة الجاية بعد', 'المجموعة التالية بعد', 'Next set in') }).catch(() => { }); } catch (e) { } }
+export function restClear() { const H = HN(); if (!H) return; try { H.restClear().catch(() => { }); } catch (e) { } }
+// ---------- home-screen widget data ----------
+export function widgetUpdate(d) { const H = HN(); if (!H) return; try { H.widget(d).catch(() => { }); } catch (e) { } }

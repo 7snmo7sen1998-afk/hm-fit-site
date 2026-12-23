@@ -9,6 +9,8 @@ import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './
 import { icon, esc, closeSheet, toast } from './ui.js';
 import { checkUpdate } from './update.js';
 import { maybeRate, firstUse } from './rate.js';
+import { proteinCelebrate } from './fx.js';
+import { initWidget } from './widget.js';
 import { awake, initDevice } from './device.js';
 import { report, flushErrors } from './report.js';
 import './screens/onboarding.js';
@@ -90,5 +92,7 @@ function backButton() {
   initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
   setTimeout(checkUpdate, 3000); // after the intro
   firstUse(); setTimeout(maybeRate, 9000);
+  addEventListener('hmfit-protein', () => setTimeout(proteinCelebrate, 400));
+  initWidget(to => { closeSheet(); if (to === 'start') { const nd = db.program && db.program.days && db.program.days.length; if (db.live) return go('log'); V.trainTab = 0; return go(nd ? 'train' : 'today'); } go(to === 'food' ? 'logfood' : 'today'); });
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();

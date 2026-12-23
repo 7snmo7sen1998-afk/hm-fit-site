@@ -97,11 +97,25 @@ export function initFirebase() {
   try { auth.getRedirectResult().catch(() => { }); } catch (e) { }
   if (auth.isSignInWithEmailLink && auth.isSignInWithEmailLink(location.href)) {
     let em = ''; try { em = localStorage.getItem('hmfit_mail') || ''; } catch (e) { }
-    if (!em) em = prompt('Email') || '';
-    if (em) auth.signInWithEmailLink(em, location.href).then(() => { history.replaceState(null, '', location.pathname + '#/today'); }).catch(() => { });
+    const go = m => auth.signInWithEmailLink(m, location.href).then(() => { history.replaceState(null, '', location.pathname + '#/today'); }).catch(() => { });
+    if (em) go(em); else askMailSheet(go);
   }
   setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 6000);
   addEventListener('online', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); addEventListener('pagehide', flush);
+}
+// opened the sign-in link on another device: ask for the email in a bottom sheet (no browser prompt)
+function askMailSheet(go) {
+  Promise.all([import('./ui.js'), import('./i18n.js')]).then(([ui, i]) => {
+    const L = i.L;
+    ui.sheet(`<h2>${L('أكّد إيميلك', 'أكّد بريدك الإلكتروني', 'Confirm your email')}</h2>
+<p class="p sm">${L('اكتب نفس الإيميل اللي بعتنالك عليه اللينك.', 'اكتب البريد الذي وصلك عليه الرابط.', 'Type the email the sign-in link was sent to.')}</p>
+<label class="field">${L('الإيميل', 'البريد الإلكتروني', 'Email')}<input class="input ltr" type="email" id="lmEm" placeholder="name@mail.com" autocomplete="email"></label>
+<button class="btn" id="lmGo">${L('كمّل', 'متابعة', 'Continue')}</button>`, el => {
+      const inp = el.querySelector('#lmEm'); setTimeout(() => inp.focus(), 50);
+      const ok = () => { const v = inp.value.trim(); if (!/.+@.+\..+/.test(v)) { inp.focus(); return; } ui.closeSheet(); go(v); };
+      el.querySelector('#lmGo').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    });
+  }).catch(() => { });
 }
 // ---- sign-in. Native apps need @capacitor-firebase/authentication (popups don't work in a WebView).
 const native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

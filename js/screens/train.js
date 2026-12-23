@@ -8,11 +8,16 @@ import { PROGRAMS, programFrom, emptyProgram, newEx, autoProgram, applyInjury, n
 import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
 import { cardSheet } from '../card.js';
 import { isAdmin } from '../store.js';
+import { prCelebrate, pop } from '../fx.js';
+import { restShow, restClear } from '../device.js';
+import { deloadOn } from '../calc.js';
 const noteT = x => Array.isArray(x && x.note) ? L(...x.note) : String((x && x.note) || '');
 import { report } from '../report.js';
 const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'بلاطات', 'Plates');
 const unitT = key => isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : kgT();
 const liftName = key => { const e = exFind(key); return (e ? exName(e) : String(key).replace(/#pl$/, '')) + (isPl(key) ? ' · ' + plT() : ''); };
+// a ready program keeps its name in the app's current language (it was saved in the language used when picked)
+const progName = p => { const P = p && p.tpl && PROGRAMS[p.tpl]; return P && Array.isArray(P.name) && P.name.includes(p.name) ? T3(P.name) : (p && p.name) || ''; };
 import { hasWorkout } from '../ent.js';
 const locktag = (t = L('باقة التمارين', 'باقة التمارين', 'Workout plan')) => tag(t, 'lock', 'lock');
 const T3 = a => L(a[0], a[1], a[2]);
@@ -32,11 +37,11 @@ function mine() {
     + btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus') + progList(true);
   const nd = nextDay(p); const sel = V.selDay || (nd && nd.id);
   const days = p.days.map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id;
-    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : L('يوم ', 'يوم ', 'Day ') + (i + 1)}</span></button>`; }).join('');
+    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : L('يوم ', 'يوم ', 'Day ') + (i + 1)}</span></button>`; }).join('');
   const sd = p.days.find(d => d.id === sel) || p.days[0];
   const list = sd ? sd.exercises.map(x => { const e = exFind(x.id || x.name); return `<button type="button" class="item" data-a="openEx" data-v="${e ? e.id : ''}">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:72px"') : ''}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(e ? exName(e) : x.name)}</span><span class="p sm">${x.sets.length} × ${esc(x.rep || '8-12')}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></span>${icon('fwd', 16)}</button>`; }).join('') : '';
-  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${esc(p.name)} · ${LF("{0} أيام", "{0} أيام", "{0} days", [p.days.length])}</h2></div>${ibtn('edit', L('عدّل الروتين', 'عدّل الروتين', 'Edit routine'), 'go', 'data-v="builder"')}</div>
-<div class="row" style="gap:6px;overflow-x:auto">${days}</div>${sd ? btn((db.live ? L('كمّل ', 'تابع ', 'Resume ') : L('ابدأ ', 'ابدأ ', 'Start ')) + esc(sd.name), 'startDay', 'sm', 'play', `data-v="${sd.id}"`) : ''}</div>
+  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${esc(progName(p))} · ${LF("{0} أيام", "{0} أيام", "{0} days", [p.days.length])}</h2></div>${ibtn('edit', L('عدّل الروتين', 'عدّل الروتين', 'Edit routine'), 'go', 'data-v="builder"')}</div>
+<div class="row" style="gap:8px;overflow-x:auto">${days}</div>${sd ? btn((db.live ? L('كمّل ', 'تابع ', 'Resume ') : L('ابدأ ', 'ابدأ ', 'Start ')) + esc(sd.name), 'startDay', 'sm', 'play', `data-v="${sd.id}"`) : ''}</div>
 ${list ? `<div class="card flat">${list}</div>` : ''}${btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus')}${progList(true)}`;
 }
 act('selDay', el => { V.selDay = el.dataset.v; rerender(); });
@@ -50,8 +55,8 @@ function specialCard(a, ic, t, s) {
   return `<button type="button" class="card tight" data-a="${a}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${t}</span><span class="p sm">${s}</span></span>${locked ? locktag() : ''}</div></button>`;
 }
 function progList(short) {
-  return `${isAdmin() ? `<div class="col" style="gap:10px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:10px">${kicker(L('برامج جاهزة للمبتدئين', 'برامج جاهزة للمبتدئين', 'Beginner programs'), '02')}${progCard('fb_beg')}${progCard('girls_fb')}</div>
-<div class="col" style="gap:10px">${kicker(L('مع باقة التمارين', 'مع باقة التمارين', 'With the workout plan'), '03')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
+  return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برامج جاهزة للمبتدئين', 'برامج جاهزة للمبتدئين', 'Beginner programs'), '02')}${progCard('fb_beg')}${progCard('girls_fb')}</div>
+<div class="col" style="gap:12px">${kicker(L('مع باقة التمارين', 'مع باقة التمارين', 'With the workout plan'), '03')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
 ${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${progCard('ul4')}${progCard('ppl6')}</div>`;
 }
 const programs = () => progList(false) + specialCard('myGym', 'dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), L('التمارين بتتختار من الأجهزة اللي عندك بس', 'تُختار التمارين من الأجهزة المتوفرة فقط', 'Exercises picked only from what your gym has'));
@@ -92,9 +97,9 @@ function library(pick = false) {
   const groups = [['', L('الكل', 'الكل', 'All')]].concat(D.groups.map(x => [x.key, groupName(x.key)]));
   const eqs = ['bar', 'db', 'machine', 'cable', 'bw', 'smith'];
   let items = D.ex.filter(e => (!g || e.g === g) && (!eq || e.eq === eq) && (!q || [e.n.eg, e.n.ar, e.n.en].some(s => s.toLowerCase().includes(q))));
-  const rows = items.slice(0, 80).map(e => `<button type="button" class="item" data-a="${pick ? 'pickEx' : 'openEx'}" data-v="${e.id}">${mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:112px"')}<span class="col grow" style="gap:3px"><span style="font-size:15px;font-weight:600">${esc(exName(e))}</span><span class="p sm">${esc(groupName(e.g))} · ${esc(eqName(e.eq))}</span></span>${pick ? icon('plus', 18) : icon('fwd', 18)}</button>`).join('');
+  const rows = items.slice(0, 80).map(e => `<button type="button" class="item" data-a="${pick ? 'pickEx' : 'openEx'}" data-v="${e.id}">${mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:112px"')}<span class="col grow" style="gap:4px"><span style="font-size:15px;font-weight:600">${esc(exName(e))}</span><span class="p sm">${esc(groupName(e.g))} · ${esc(eqName(e.eq))}</span></span>${pick ? icon('plus', 18) : icon('fwd', 18)}</button>`).join('');
   return `${pick ? '' : `<div class="row"><div class="col grow" style="gap:2px"><h2>${L('المكتبة', 'المكتبة', 'Library')}</h2><p class="p sm">${L('كل تمرين بفيديو وشرح بلهجتك', 'كل تمرين بفيديو وشرح بلغتك', 'Every exercise with video and a clear guide')}</p></div>${tag(L('ببلاش', 'مجاني', 'Free'), 'acc')}</div>`}
-<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 14px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 196 تمرين', 'ابحث في 196 تمرينًا', 'Search 196 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
+<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 16px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 196 تمرين', 'ابحث في 196 تمرينًا', 'Search 196 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
 <div class="chips">${groups.map(([k, t]) => `<button type="button" class="chip ${g === k ? 'on' : ''}" data-a="libG" data-v="${k}" aria-pressed="${g === k}">${esc(t)}</button>`).join('')}</div>
 <div class="chips">${eqs.map(k => `<button type="button" class="chip ${eq === k ? 'on' : ''}" data-a="libE" data-v="${k}" aria-pressed="${eq === k}">${esc(eqName(k))}</button>`).join('')}</div>
 ${!pick && !g && !q && !eq ? muscleGrid() : ''}${!pick && g ? hero(g, `<span class="k">${L('العضلة', 'العضلة', 'Muscle')}</span><h2>${esc(groupName(g))}</h2><span class="p sm">${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</span>`, { h: 140 }) : ''}
@@ -118,7 +123,7 @@ function lifts() {
   const H = exHist(sel); const e = exFind(sel);
   const best = Math.max(...H.map(h => histVal(sel, h))); const first = H[0] ? histVal(sel, H[0]) : 0;
   return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(liftName(sel))}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
-<div class="row base" style="gap:6px">${num(fmt(best, 1), 30)}<span class="p sm">${isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>
+<div class="row base" style="gap:8px">${num(fmt(best, 1), 30)}<span class="p sm">${isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>
 ${H.length > 1 ? linechart(H.slice(-12).map(h => histVal(sel, h)), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : `<p class="p sm">${L('الرسم بيظهر بعد جلستين.', 'يظهر الرسم بعد جلستين.', 'The chart shows after 2 sessions.')}</p>`}</div>
 <div class="card flat">${names.slice(0, 30).map(nm => { const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(liftName(nm))}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max, 1) + ' ' + unitT(nm) : ''}</span></button>`; }).join('')}</div>`;
 }
@@ -132,17 +137,17 @@ route('ex', {
     const d = (D.desc[lang()] || {})[e.id];
     if (!d) { loadDesc().then(() => rerender()); return `<div class="skel" style="height:220px"></div><div class="skel" style="height:300px"></div>`; }
     const li = (items, ok) => `<div class="col" style="gap:8px">${items.map(x => `<div class="row top" style="gap:8px"><span style="color:${ok ? 'var(--acc)' : 'var(--err)'}">${icon(ok ? 'check' : 'x', 16, 2.4)}</span><span style="font-size:14px;line-height:1.55">${esc(x)}</span></div>`).join('')}</div>`;
-    const sec = (t, b) => `<div class="col" style="gap:6px"><h2 style="font-size:16px">${t}</h2>${b}</div>`;
+    const sec = (t, b) => `<div class="col" style="gap:8px"><h2 style="font-size:16px">${t}</h2>${b}</div>`;
     const alts = e.alt.slice(0, 3).map(id => D.byId[id]).filter(Boolean);
-    const legend = `<div class="row" style="justify-content:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:var(--acc)"></span><span class="p sm">${L('أساسي', 'أساسية', 'Primary')}</span><span style="width:10px;height:10px;border-radius:3px;background:var(--acc);opacity:.42;margin-inline-start:10px"></span><span class="p sm">${L('مساعد', 'مساعدة', 'Secondary')}</span></div>`;
+    const legend = `<div class="row" style="justify-content:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:var(--acc)"></span><span class="p sm">${L('أساسي', 'أساسية', 'Primary')}</span><span style="width:10px;height:10px;border-radius:3px;background:var(--acc);opacity:.42;margin-inline-start:12px"></span><span class="p sm">${L('مساعد', 'مساعدة', 'Secondary')}</span></div>`;
     const showMap = e.mp.length || e.ms.length;
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('شرح التمرين', 'شرح التمرين', 'Exercise')}</span>${ibtn('share', L('شارك', 'مشاركة', 'Share'), 'shareEx', `data-v="${e.id}"`)}</div>
 ${mediaHTML(e.id, exName(e))}
-<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:6px">${tag(esc(groupName(e.g)))}${tag(esc(eqName(e.eq)))}${tag(e.cmp ? L('مركّب', 'مركّب', 'Compound') : L('عزل', 'عزل', 'Isolation'))}</div></div>
+<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:8px">${tag(esc(groupName(e.g)))}${tag(esc(eqName(e.eq)))}${tag(e.cmp ? L('مركّب', 'مركّب', 'Compound') : L('عزل', 'عزل', 'Isolation'))}</div></div>
 ${showMap ? `<div class="card" style="gap:8px;align-items:center">${bodymap(e.mp, e.ms, 300, [L('أمام', 'أمام', 'Front'), L('خلف', 'خلف', 'Back')], L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'))}${legend}</div>` : ''}
 ${sec(L('الأدوات', 'الأدوات', 'Equipment'), `<p class="p tx">${esc(d.equip)}</p>`)}${sec(L('وضع البداية', 'وضع البداية', 'Setup'), `<p class="p tx">${esc(d.setup)}</p>`)}${sec(L('الحركة', 'الحركة', 'Movement'), `<p class="p tx">${esc(d.move)}</p>`)}
 ${sec(L('اعمل كده', 'افعل ذلك', 'Do'), li(d.cues || [], true))}${sec(L('ابعد عن', 'تجنّب', 'Avoid'), li(d.avoid || [], false))}
-${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L('بدائل لنفس العضلة', 'بدائل لنفس العضلة', 'Alternatives, same muscle')}</h2><div class="row top" style="gap:10px">${alts.map(a => `<button type="button" class="col grow" data-a="openEx" data-v="${a.id}" style="gap:6px;background:none;border:none;color:var(--text);padding:0;text-align:start;cursor:pointer">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:100%"')}<span style="font-size:12px;font-weight:600;line-height:1.4">${esc(exName(a))}</span></button>`).join('')}</div></div>` : ''}
+${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L('بدائل لنفس العضلة', 'بدائل لنفس العضلة', 'Alternatives, same muscle')}</h2><div class="row top" style="gap:12px">${alts.map(a => `<button type="button" class="col grow" data-a="openEx" data-v="${a.id}" style="gap:8px;background:none;border:none;color:var(--text);padding:0;text-align:start;cursor:pointer">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:100%"')}<span style="font-size:12px;font-weight:600;line-height:1.4">${esc(exName(a))}</span></button>`).join('')}</div></div>` : ''}
 ${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my routine'), 'addToRoutine', '', 'plus', `data-v="${e.id}"`)}`;
   }
 });
@@ -161,11 +166,11 @@ route('builder', {
     const tabs = p.days.map((x, i) => `<button type="button" class="chip ${i === di ? 'on' : ''}" data-a="bDay" data-v="${i}">${L('يوم ', 'يوم ', 'Day ')}${i + 1} · ${esc(x.name)}</button>`).join('') + (p.days.length < 7 ? `<button type="button" class="chip" data-a="bAddDay" aria-label="${L('ضيف يوم', 'أضف يومًا', 'Add day')}">${icon('plus', 16)}</button>` : '');
     const exs = d.exercises.map((x, i) => { const e = exFind(x.id || x.name);
       return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span>
-<span class="row" style="gap:6px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:74px;padding:0 8px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}"></span></span>
+<span class="row" style="gap:8px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:74px;padding:0 8px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}"></span></span>
 <span class="col" style="gap:4px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span>
-<span class="col" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div></div>`; }).join('');
+${i < d.exercises.length - 1 ? `<button type="button" class="chip ${x.ss ? 'on' : ''}" data-a="bSS" data-i2="${i}" aria-pressed="${!!x.ss}" title="${L('سوبر سِت مع اللي بعده', 'مجموعة مركبة مع التالي', 'Superset with the next one')}" style="padding:8px 8px">SS</button>` : ''}<span class="col" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div></div>`; }).join('');
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('روتيني', 'روتيني', 'My routine')}</span><span style="width:40px"></span></div>
-<label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(p.name)}" data-c="bName"></label>
+<label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(progName(p))}" data-c="bName"></label>
 <div class="chips">${tabs}</div>
 <div class="row" style="gap:8px"><label class="field grow">${L('اسم اليوم', 'اسم اليوم', 'Day name')}<input class="input" value="${esc(d.name)}" data-c="bDayName"></label>${p.days.length > 1 ? `<button class="btn ghost xs" style="margin-top:20px" data-a="bDelDay">${L('امسح اليوم', 'احذف اليوم', 'Delete day')}</button>` : ''}</div>
 <div class="col" style="gap:8px">${exs || `<p class="p">${L('اليوم ده فاضي. ضيف تمارين من المكتبة.', 'هذا اليوم فارغ. أضف تمارين من المكتبة.', 'This day is empty. Add exercises from the library.')}</p>`}</div>
@@ -175,6 +180,7 @@ ${btn(L('ضيف تمرين من المكتبة', 'أضف تمرينًا من ا�
 });
 const curDay = () => db.program.days[Math.min(V.bDay || 0, db.program.days.length - 1)];
 act('bDay', el => { V.bDay = Number(el.dataset.v); rerender(); });
+act('bSS', el => { const x = curDay().exercises[Number(el.dataset.i2)]; x.ss = !x.ss; save(); rerender(); if (x.ss) toast(L('سوبر سِت: هتلعبه مع اللي بعده من غير راحة', 'مجموعة مركبة: تؤديه مع التالي بدون راحة', 'Superset: done with the next one, no rest between')); });
 act('bAddDay', () => { db.program.days.push({ id: Date.now().toString(36), name: 'Day ' + (db.program.days.length + 1), exercises: [] }); V.bDay = db.program.days.length - 1; save(); rerender(); });
 act('bDelDay', () => confirmSheet(L('تمسح اليوم ده؟', 'حذف هذا اليوم؟', 'Delete this day?'), '', L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => { db.program.days.splice(Math.min(V.bDay || 0, db.program.days.length - 1), 1); V.bDay = 0; save(); rerender(); }, true));
 act('bName', el => { db.program.name = el.value.slice(0, 40) || db.program.name; save(); });
@@ -201,7 +207,7 @@ act('startDay', el => {
   if (db.live && db.live.dayId === id) return go('log');
   const begin = () => {
     db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const u = unitOf(name); const last = lastSession(hKey({ name, u })); const same = (x.u || '') === u; // saved weights count only in the same unit
-      return { id: e ? e.id : '', name, u, rep: x.rep || '8-12', note: x.note || '', plan: x.sets.length, sets: x.sets.map((s, j) => ({ w: (same && s.w) || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
+      return { id: e ? e.id : '', name, u, rep: x.rep || '8-12', note: x.note || '', ss: !!x.ss, plan: x.sets.length, sets: x.sets.map((s, j) => ({ w: (same && s.w) || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
     db.live.ex.forEach(x => { const k = hKey(x); db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0; });
     save({ local: true }); go('log');
   };
@@ -227,21 +233,22 @@ route('log', {
     const lv = db.live; if (!lv) { setTimeout(() => go('train', true)); return ''; }
     const i = Math.min(lv.i, lv.ex.length - 1); const x = lv.ex[i]; const e = exFind(x.id || x.name);
     const last = lastSession(hKey(x)); const pl = x.u === 'pl';
-    const rows = x.sets.map((s, j) => { const ls = last && last.sets[j]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
-      return `<div class="setgrid setrow ${act ? 'act' : ''}"><span class="num" style="font-size:15px">${j + 1}</span><span class="num ltr p" style="font-size:13px">${ls ? esc(ls.w) + ' × ' + esc(ls.r) : '—'}</span>
+    const rows = x.sets.map((s, j) => { const ls = !s.drop && last && last.sets[j - x.sets.slice(0, j).filter(z => z.drop).length]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
+      return `<div class="setgrid setrow ${act ? 'act' : ''}"><span class="num" style="font-size:15px">${s.drop ? `<span class="tg" title="${L('دروب سِت', 'مجموعة تنازلية', 'Drop set')}">D</span>` : j + 1 - x.sets.slice(0, j).filter(z => z.drop).length}</span><span class="num ltr p" style="font-size:13px">${ls ? esc(ls.w) + ' × ' + esc(ls.r) : '—'}</span>
 ${pl ? `<input readonly value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : '؟'}" data-a="platePick" data-j="${j}" style="cursor:pointer" aria-label="${L('عدد البلاطات مجموعة ', 'عدد البلاطات، المجموعة ', 'Plates, set ')}${j + 1}">` : `<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : kgT()}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">`}
 <input inputmode="numeric" type="number" min="0" value="${esc(s.r)}" placeholder="${ls ? esc(ls.r) : ''}" data-i="setR" data-j="${j}" aria-label="${L('العدات مجموعة ', 'التكرارات، المجموعة ', 'Reps, set ')}${j + 1}">
 <button type="button" class="ok ${s.done ? 'on' : ''}" data-a="setDone" data-j="${j}" aria-pressed="${s.done}" aria-label="${L('خلصت المجموعة ', 'أنهيت المجموعة ', 'Set done ')}${j + 1}">${icon('check', 18, 2.4)}</button></div>`; }).join('');
     const sg = suggest(x, e); const fresh = !x.sets.some(s => s.done); const uName = pl ? unitT('#pl') : kgT(); const using = sg && sg.up && x.sets.some(s => n(s.w) >= sg.w);
     const ww = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0); const wu = fresh && e && !['bw', 'band'].includes(e.eq) ? warmup(ww, pl, e.eq) : [];
-    const tip = (sg && !x.sets.every(s => s.done)) || wu.length ? `<div class="tipbox">${sg && !x.sets.every(s => s.done) ? `<div class="row" style="gap:10px"><span style="color:var(--acc)">${icon(sg.up ? 'up' : 'star', 18, 2.2)}</span><span class="grow">${sg.up ? (using ? LF('شغال على {0} {1}. ركّز في الأداء.', 'تعمل على {0} {1}. ركّز على الأداء.', 'Working at {0} {1}. Keep the form clean.', [sg.w, uName]) : LF('كمّلت كل العدّات المرة اللي فاتت. جرّب {0} {1}.', 'أكملت كل التكرارات المرة السابقة. جرّب {0} {1}.', 'You hit every rep last time. Try {0} {1}.', [sg.w, uName])) : LF('كمّل على {0} {1} لحد ما توصل {2} عدّة في كل المجموعات.', 'ابقَ على {0} {1} حتى تصل إلى {2} تكرارًا في كل المجموعات.', 'Stay at {0} {1} until you reach {2} reps in every set.', [sg.w, uName, sg.top])}</span>${sg.up && !using ? `<button type="button" class="chip on" data-a="useSug">${L('استخدمه', 'استخدمه', 'Use it')}</button>` : ''}</div>` : ''}${wu.length ? `<button type="button" class="chip" data-a="warmup" style="align-self:flex-start">${icon('flame', 15)}${L('تسخين (اختياري)', 'إحماء (اختياري)', 'Warm-up (optional)')}</button>` : ''}</div>` : '';
+    const tip = (sg && !x.sets.every(s => s.done)) || wu.length ? `<div class="tipbox">${sg && !x.sets.every(s => s.done) ? `<div class="row" style="gap:12px"><span style="color:var(--acc)">${icon(sg.up ? 'up' : 'star', 18, 2.2)}</span><span class="grow">${sg.up ? (using ? LF('شغال على {0} {1}. ركّز في الأداء.', 'تعمل على {0} {1}. ركّز على الأداء.', 'Working at {0} {1}. Keep the form clean.', [sg.w, uName]) : LF('كمّلت كل العدّات المرة اللي فاتت. جرّب {0} {1}.', 'أكملت كل التكرارات المرة السابقة. جرّب {0} {1}.', 'You hit every rep last time. Try {0} {1}.', [sg.w, uName])) : LF('كمّل على {0} {1} لحد ما توصل {2} عدّة في كل المجموعات.', 'ابقَ على {0} {1} حتى تصل إلى {2} تكرارًا في كل المجموعات.', 'Stay at {0} {1} until you reach {2} reps in every set.', [sg.w, uName, sg.top])}</span>${sg.up && !using ? `<button type="button" class="chip on" data-a="useSug">${L('استخدمه', 'استخدمه', 'Use it')}</button>` : ''}</div>` : ''}${wu.length ? `<button type="button" class="chip" data-a="warmup" style="align-self:flex-start">${icon('flame', 15)}${L('تسخين (اختياري)', 'إحماء (اختياري)', 'Warm-up (optional)')}</button>` : ''}</div>` : '';
     const nx = lv.ex[i + 1]; const nxe = nx && exFind(nx.id || nx.name);
     const dots = lv.ex.map((z, k) => `<button type="button" data-a="logGo" data-v="${k}" aria-label="${esc(exName(exFind(z.id || z.name)) || z.name)}" style="flex:1;height:6px;border-radius:6px;border:none;padding:0;cursor:pointer;background:${k === i ? 'var(--acc)' : z.sets.every(s => s.done) ? 'var(--acc)' : 'var(--s2)'};opacity:${k === i || z.sets.every(s => s.done) ? 1 : .9};${k !== i && z.sets.every(s => s.done) ? 'opacity:.5' : ''}"></button>`).join('');
     return `<div class="row"><button class="ibtn" data-a="logClose" aria-label="${L('اقفل', 'إغلاق', 'Close')}">${icon('x', 18)}</button><div class="col grow" style="align-items:center;gap:0"><h2 class="num ltr">${esc(lv.name)}</h2><span class="num ltr p" style="font-size:13px" id="clockT">0:00</span></div><button class="btn ghost xs" data-a="logFinish">${L('إنهاء', 'إنهاء', 'Finish')}</button></div>
 <div class="row" style="gap:4px">${dots}</div>
-<div class="card" style="gap:10px"><div class="row" style="gap:10px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>${tip}
+<div class="card" style="gap:12px"><div class="row" style="gap:12px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>${tip}
 <div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><button type="button" class="unitbtn" data-a="unitTog" aria-label="${pl ? L('حوّل لكيلوجرام', 'التحويل إلى كيلوجرام', 'Switch to kg') : L('حوّل لعدد البلاطات', 'التحويل إلى عدد البلاطات', 'Switch to plates')}">${pl ? plT() : kgT()}${icon('swap', 12, 2.2)}</button><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
-<div class="row" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1;width:auto"')}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1;width:auto"')}</div></div>
+${x.ss && nx ? `<div class="sslink">${icon('swap', 14, 2.2)}${LF('سوبر سِت مع {0}: من غير راحة بينهم', 'مجموعة مركبة مع {0}: بدون راحة بينهما', 'Superset with {0}: no rest between', [esc(nxe ? exName(nxe) : nx.name)])}</div>` : i > 0 && lv.ex[i - 1].ss ? `<div class="sslink">${icon('swap', 14, 2.2)}${L('سوبر سِت مع اللي قبله', 'مجموعة مركبة مع السابق', 'Superset with the previous one')}</div>` : ''}${deloadOn() ? `<div class="sslink">${icon('down', 14, 2.2)}${L('أسبوع تخفيف: خلي الأوزان حوالي 60% ومجموعات أقل', 'أسبوع تخفيف: أوزان نحو 60% ومجموعات أقل', 'Deload week: about 60% weight and fewer sets')}</div>` : ''}
+<div class="row wrap" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1 1 130px;width:auto"')}${x.sets.some(z => z.done) ? btn(L('دروب سِت', 'مجموعة تنازلية', 'Drop set'), 'logDrop', 'soft sm', 'down', 'style="flex:1 1 130px;width:auto"') : ''}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1 1 130px;width:auto"')}</div>${e && ['bar', 'smith'].includes(e.eq) && !pl ? btn(L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator'), 'plateCalc', 'ghost sm', 'dumbbell') : ''}</div>
 <div class="row" style="gap:8px">${i > 0 ? btn(L('اللي قبله', 'السابق', 'Previous'), 'logGo', 'ghost sm', '', `data-v="${i - 1}" style="flex:1;width:auto"`) : ''}${nx ? `<button type="button" class="card tight" data-a="logGo" data-v="${i + 1}" style="flex:2;cursor:pointer;color:var(--text);text-align:start"><div class="row"><span class="p sm">${L('اللي بعده', 'التالي', 'Next')}</span><span class="grow" style="font-size:14px;font-weight:600">${esc(nxe ? exName(nxe) : nx.name)} · ${nx.sets.length} × ${esc(nx.rep)}</span>${icon('fwd', 18)}</div></button>` : btn(L('خلّص التمرين', 'أنهِ التمرين', 'Finish workout'), 'logFinish', '', 'check', 'style="flex:2;width:auto"')}</div>
 <div class="spacer"></div>
 <div class="restbar" id="restBox" style="display:none"><button type="button" class="restadj" data-a="restAdd" data-v="-15" aria-label="${L('قلّل 15 ثانية', 'إنقاص 15 ثانية', '15 seconds less')}"><b class="ltr">−15</b><span>${L('ثانية', 'ثانية', 'sec')}</span></button>
@@ -278,22 +285,48 @@ act('setDone', el => {
   const row = el.closest('.setrow'); const wv = row.querySelectorAll('input')[0].value, rv = row.querySelectorAll('input')[1].value;
   const w = wv || (row.querySelectorAll('input')[0].placeholder.match(/^[\d.]+$/) ? row.querySelectorAll('input')[0].placeholder : ''), r = rv || (row.querySelectorAll('input')[1].placeholder.match(/^\d+$/) ? row.querySelectorAll('input')[1].placeholder : '');
   if (!w && !r) { toast(L('اكتب الوزن أو العدات', 'اكتب الوزن أو التكرارات', 'Enter weight or reps')); return; }
-  s.w = w; s.r = r; s.done = true; wAdd(hKey(x), w, r); soundReady(); buzz(20); lastLeft = 0;
-  const rest = n(db.profile.rest) || 90; db.live.restLen = rest; db.live.restEnd = Date.now() + rest * 1000; db.live.restBuzz = false; restAlert(db.live.restEnd);
-  if (x.sets.every(z => z.done) && db.live.i < db.live.ex.length - 1) { db.live.i++; }
-  save(); rerender();
+  s.w = w; s.r = r; s.done = true; wAdd(hKey(x), w, r, s.drop ? 'drop' : ''); soundReady(); buzz(20); lastLeft = 0;
+  // new personal record during the workout: mascot + vibration, once per exercise
+  const k = hKey(x), was = db.live.prs[k] || 0; db.live.cel = db.live.cel || {};
+  if (x.u !== 'pl' && was > 0 && n(w) > was && !db.live.cel[k]) { db.live.cel[k] = 1; const e0 = exFind(x.id || x.name); setTimeout(() => prCelebrate(e0 ? exName(e0) : x.name, w, kgT()), 250); }
+  const lv = db.live, i = lv.i, nxt = lv.ex[i + 1], prv = i > 0 ? lv.ex[i - 1] : null;
+  const open = z => z && z.sets.some(q => !q.done);
+  const nextIsDrop = x.sets[j + 1] && x.sets[j + 1].drop && !x.sets[j + 1].done;
+  // superset: A -> B without rest, then rest and back to A
+  if (nextIsDrop || (x.ss && open(nxt))) { lv.restEnd = 0; restAlert(0); restClear(); if (!nextIsDrop) lv.i = i + 1; }
+  else {
+    const rest = n(db.profile.rest) || 90; lv.restLen = rest; lv.restEnd = Date.now() + rest * 1000; lv.restBuzz = false; restAlert(lv.restEnd); restShow(lv.restEnd);
+    if (prv && prv.ss && open(prv)) lv.i = i - 1;
+    else if (x.sets.every(z => z.done) && lv.i < lv.ex.length - 1) lv.i++;
+  }
+  const same = lv.i === i; save(); rerender(); if (same) pop(document.querySelector(`[data-a="setDone"][data-j="${j}"]`));
 });
-act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); lv.restBuzz = false; soundReady(); restAlert(lv.restEnd); save({ local: true }); restTick(); });
-act('restSkip', () => { db.live.restEnd = 0; restAlert(0); save({ local: true }); restTick(); });
+act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); lv.restBuzz = false; soundReady(); restAlert(lv.restEnd); restShow(lv.restEnd); save({ local: true }); restTick(); });
+act('restSkip', () => { db.live.restEnd = 0; restAlert(0); restClear(); save({ local: true }); restTick(); });
 act('logGo', el => { db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
-act('logAddSet', () => { const x = curEx(); const l = x.sets[x.sets.length - 1] || { w: '' }; x.sets.push({ w: l.w, r: '', done: false }); save({ local: true }); rerender(); });
+// drop set: right after the last ticked set, about 25% lighter, no rest before it
+act('logDrop', () => { const x = curEx(); let j = -1; x.sets.forEach((z, k) => { if (z.done) j = k; }); if (j < 0) return; const w0 = n(x.sets[j].w); const step = x.u === 'pl' ? 1 : 2.5;
+  const w = w0 ? String(x.u === 'pl' ? Math.max(1, Math.round(w0 * 0.75)) : Math.max(step, Math.round(w0 * 0.75 / step) * step)) : '';
+  x.sets.splice(j + 1, 0, { w, r: '', done: false, drop: true }); db.live.restEnd = 0; restAlert(0); restClear(); save({ local: true }); rerender(); toast(L('دروب سِت: نزّل الوزن وكمّل على طول', 'مجموعة تنازلية: خفّف الوزن وأكمل فورًا', 'Drop set: lower the weight and go straight away')); });
+// plate calculator: plates on each side of the bar
+export function platesFor(total, bar = 20, have = [25, 20, 15, 10, 5, 2.5, 1.25]) { let side = (n(total) - bar) / 2; const out = []; if (side < 0) return null; for (const p of have) while (side >= p - 1e-9) { out.push(p); side = Math.round((side - p) * 100) / 100; } return { out, left: side }; }
+act('plateCalc', () => { const x = curEx(); const w0 = n((x.sets.find(z => !z.done) || x.sets[x.sets.length - 1] || {}).w) || 60; V.pcW = V.pcW || w0; V.pcBar = V.pcBar || 20; plateSheet(); });
+function plateSheet() {
+  const r = platesFor(V.pcW, V.pcBar);
+  sheet(`<h2>${L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator')}</h2><div class="row" style="gap:8px"><label class="field grow">${L('الوزن الكلي (كجم)', 'الوزن الكلي (كجم)', 'Total weight (kg)')}<input class="input ltr" type="number" inputmode="decimal" step="2.5" id="pcW" value="${esc(V.pcW)}"></label></div>
+<div class="row wrap" style="gap:8px">${[20, 15, 10].map(b => `<button type="button" class="chip ${V.pcBar === b ? 'on' : ''}" data-a="pcBar" data-v="${b}">${LF('بار {0}', 'بار {0}', 'Bar {0}', [b])}</button>`).join('')}<button type="button" class="chip ${V.pcBar === 0 ? 'on' : ''}" data-a="pcBar" data-v="0">${L('من غير بار', 'بدون بار', 'No bar')}</button></div>
+${!r ? `<p class="p">${L('الوزن أقل من البار.', 'الوزن أقل من البار.', 'Lighter than the bar.')}</p>` : `<span class="p sm">${L('في كل ناحية:', 'في كل جانب:', 'On each side:')}</span><div class="plates2">${r.out.map(p => `<span class="num ltr">${p}</span>`).join('') || `<span>—</span>`}</div>${r.left > 0 ? `<p class="p xs">${LF('فاضل {0} كجم في كل ناحية مش متاحة بالطارات دي.', 'يتبقى {0} كجم بكل جانب غير متاحة بهذه الأقراص.', '{0} kg per side cannot be made with these plates.', [r.left])}</p>` : ''}`}`);
+  const inp = document.getElementById('pcW'); if (inp) inp.addEventListener('change', () => { V.pcW = n(inp.value); plateSheet(); });
+}
+act('pcBar', el => { V.pcBar = Number(el.dataset.v); plateSheet(); });
+act('logAddSet', () => { const x = curEx(); const l = x.sets.filter(z => !z.drop).pop() || { w: '' }; x.sets.push({ w: l.w, r: '', done: false }); save({ local: true }); rerender(); });
 act('logSwap', () => { const x = curEx(); const e = exFind(x.id || x.name); if (!e) return;
   altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); x.id = ne.id; x.name = name; x.u = unitOf(name); x.plan = x.plan || x.sets.length; const last = lastSession(hKey(x)); x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
     db.live.prs[hKey(x)] = db.prs[hKey(x)] ? n(db.prs[hKey(x)].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
 act('logClose', () => go('train'));
 act('logFinish', () => {
   const lv = db.live; const doneSets = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
-  const finish = () => {
+  const finish = () => { restClear();
     const min = Math.max(1, Math.round((Date.now() - lv.start) / 60000));
     const pls = lv.ex.filter(x => x.u === 'pl' && x.sets.some(z => z.done)).length; // plates are not kg: left out of the volume
     const vol = lv.ex.reduce((s, x) => x.u === 'pl' ? s : s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
@@ -304,11 +337,11 @@ act('logFinish', () => {
     const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name)).slice(-1).filter(z => (z.pls || 0) === pls).map(z => z.vol)[0] || 0; // compare only like with like
     if (db.program) { db.program.lastDid = lv.dayId; db.program.lastDate = k; db.program.doneDays = db.program.doneDays || {}; db.program.doneDays[k] = lv.dayId;
       // remember the weights for next time
-      const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) { if ((x.u || '') !== (L0.u || '')) { x.sets.forEach(s => { s.w = ''; }); if (L0.u) x.u = L0.u; else delete x.u; } x.sets.forEach((s, m) => { if (L0.sets[m] && L0.sets[m].done) s.w = L0.sets[m].w; }); } }); }
+      const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) { if ((x.u || '') !== (L0.u || '')) { x.sets.forEach(s => { s.w = ''; }); if (L0.u) x.u = L0.u; else delete x.u; } const norm = L0.sets.filter(z => !z.drop); x.sets.forEach((s, m) => { if (norm[m] && norm[m].done) s.w = norm[m].w; }); } }); }
     V.done = { name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev };
     db.live = null; save(); restAlert(0); planReminders(); go('done', true);
   };
-  if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); restAlert(0); go('train', true); });
+  if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); restAlert(0); restClear(); go('train', true); });
   else finish();
 });
 route('done', {
@@ -319,10 +352,10 @@ route('done', {
     const up = d.prev ? Math.round((d.vol - d.prev) / d.prev * 100) : null;
     const party = pr && !d.seen ? `<div class="confetti" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.12}s;--r:${(i * 71) % 360}deg;--c:var(--${['acc', 'acc2', 'c', 'f'][i % 4]})"></i>`).join('')}</div>` : ''; d.seen = true;
     return `${party}<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
-<div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:10px"><span class="pop" style="width:84px;height:84px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('trophy', 40, 1.8)}</span><h1>${L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
+<div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:12px"><span class="pop" style="width:84px;height:84px;border-radius:999px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center">${icon('trophy', 40, 1.8)}</span><h1>${L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
 <div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
 ${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : liftName(pr.name))}</span><span class="p">${esc(pr.w)} ${unitT(pr.name)} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
-${up != null ? `<div class="card tight"><div class="row" style="gap:10px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
+${up != null ? `<div class="card tight"><div class="row" style="gap:12px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
 <div class="spacer"></div>${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
   }
 });

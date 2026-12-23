@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: Start workout / Log food. They open hmfit://start and hmfit://food, handled in js/widget.js -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="start" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_start" android:shortcutLongLabel="@string/sc_start">
+        <intent android:action="android.intent.action.VIEW" android:data="hmfit://start" android:targetPackage="com.hmfit.app" android:targetClass="com.hmfit.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="food" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_food" android:shortcutLongLabel="@string/sc_food">
+        <intent android:action="android.intent.action.VIEW" android:data="hmfit://food" android:targetPackage="com.hmfit.app" android:targetClass="com.hmfit.app.MainActivity" />
+    </shortcut>
+</shortcuts>

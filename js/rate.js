@@ -22,7 +22,7 @@ export function maybeRate() {
   const workouts = (db.wdays || []).length || Object.keys(db.wlog || {}).length;
   if (Date.now() - firstUse() < 7 * DAY || workouts < 3) return;
   put({ n: r.n + 1, t: Date.now(), done: false });
-  const s = sheet(`<div class="col center" style="gap:10px;align-items:center;text-align:center"><img src="./img/coach-avatar.webp" alt="" width="72" height="72" style="border-radius:999px"><h2>${L('عاجبك HMFit؟', 'هل أعجبك HMFit؟', 'Enjoying HMFit?')}</h2><p class="p">${L('رأيك بيفرق معانا وبيساعد ناس تانية تلاقي التطبيق.', 'رأيك يهمنا ويساعد آخرين على إيجاد التطبيق.', 'Your opinion helps us and helps others find the app.')}</p></div>
+  const s = sheet(`<div class="col center" style="gap:12px;align-items:center;text-align:center"><img src="./img/coach-avatar.webp" alt="" width="72" height="72" style="border-radius:999px"><h2>${L('عاجبك HMFit؟', 'هل أعجبك HMFit؟', 'Enjoying HMFit?')}</h2><p class="p">${L('رأيك بيفرق معانا وبيساعد ناس تانية تلاقي التطبيق.', 'رأيك يهمنا ويساعد آخرين على إيجاد التطبيق.', 'Your opinion helps us and helps others find the app.')}</p></div>
 <button type="button" class="btn" data-yes>${L('أيوه، عاجبني', 'نعم، أعجبني', 'Yes, I like it')}</button><button type="button" class="btn ghost" data-no>${L('فيه حاجات محتاجة تتحسن', 'هناك أشياء تحتاج تحسينًا', 'Some things need work')}</button><button type="button" class="btn ghost sm" data-later>${L('بعدين', 'لاحقًا', 'Later')}</button>`);
   s.querySelector('[data-yes]').onclick = () => { put(Object.assign(get(), { done: true })); closeSheet(); storeReview(); };
   s.querySelector('[data-no]').onclick = () => { put(Object.assign(get(), { done: true })); closeSheet(); go('feedback'); };

@@ -60,11 +60,12 @@ export function linechart(pts, { col = 'var(--acc)', labels = null, w = 330, h =
   const poly = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
   const grid = [0, 1, 2].map(k => `<line x1="0" x2="${w}" y1="${(12 + k * (h - 34) / 2).toFixed(1)}" y2="${(12 + k * (h - 34) / 2).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`).join('');
   const lx = xs[n - 1].toFixed(1), ly = ys[n - 1].toFixed(1);
-  const lab = labels ? labels.map((t, i) => t ? `<text x="${xs[i].toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(t)}</text>` : '').join('') : '';
+  const lab = labels ? labels.map((t, i) => t && (n <= 5 || i === n - 1 || (i % Math.ceil(n / 4) === 0 && n - 1 - i >= n * 0.22)) ? `<text x="${Math.min(w - 26, Math.max(26, xs[i])).toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(t)}</text>` : '').join('') : '';
   return `<svg width="100%" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" style="display:block">${grid}<polyline points="${poly}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="5" fill="${col}"/><circle cx="${lx}" cy="${ly}" r="9" fill="${col}" fill-opacity=".2"/>${lab}</svg>`;
 }
-export function bodymap(primary = [], secondary = [], w = 300, labels = ['', ''], aria = '') {
-  const f = k => primary.includes(k) ? 'fill="var(--acc)"' : secondary.includes(k) ? 'fill="var(--acc)" fill-opacity=".42"' : 'fill="var(--s2)"';
+export function bodymap(primary = [], secondary = [], w = 300, labels = ['', ''], aria = '', levels = null) {
+  // levels {muscle: 0..1}: heat map (weekly sets vs target); otherwise primary / secondary muscles of one exercise
+  const f = k => levels ? (levels[k] > 0 ? `fill="var(--acc)" fill-opacity="${(0.18 + 0.82 * Math.min(1, levels[k])).toFixed(2)}"` : 'fill="var(--s2)"') : primary.includes(k) ? 'fill="var(--acc)"' : secondary.includes(k) ? 'fill="var(--acc)" fill-opacity=".42"' : 'fill="var(--s2)"';
   const n = 'var(--s2)';
   const fig = (ox, back) => {
     const g = [`<circle cx="${ox + 60}" cy="18" r="12" fill="${n}"/>`, `<rect x="${ox + 54}" y="29" width="12" height="9" fill="${n}"/>`,

@@ -4,4 +4,7 @@
     <string name="title_activity_main">HMFit</string>
     <string name="package_name">com.hmfit.app</string>
     <string name="custom_url_scheme">com.hmfit.app</string>
+    <string name="sc_start">Start workout</string>
+    <string name="sc_food">Log food</string>
+    <string name="widget_desc">Today\'s workout and calories left</string>
 </resources>
