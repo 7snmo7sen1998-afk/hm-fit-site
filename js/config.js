@@ -1,5 +1,5 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.3.0';
+export const VERSION = '2.4.0';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),
@@ -34,10 +34,15 @@ export const BILLING = {
   }
 };
 
+// Plan list prices (shown on the website and until the store price loads; the store charges its own Play Console price).
+// Admin > Settings > Prices overrides them. USD approved Dec 23: workout 4.99 / 39.99, full 9.99 / 22.99 / 64.99.
+export const PRICE_DEFAULT = { EGP: { full: { m: 350, q: 899, y: 2499 }, workout: { m: 199, y: 1499 } }, USD: { full: { m: 9.99, q: 22.99, y: 64.99 }, workout: { m: 4.99, y: 39.99 } } };
+
 // Paid AI features run on a server you control. Leave '' and the screens show "coming soon".
 export const AI = {
   photoEndpoint: '',   // POST image -> {name, kcal, p, c, f, unit}
-  coachEndpoint: ''    // POST {messages, context} -> {reply}
+  coachEndpoint: '',   // POST {messages, context} -> {reply}
+  bodyEndpoint: ''     // POST body photo -> {focus:[muscle keys], text} (smart coach body check, both paid plans)
 };
 export const PHOTO_PER_DAY = 3;
 export const WA_SUPPORT = '';           // optional WhatsApp number for website support (never shown in store apps)
@@ -45,8 +50,9 @@ export const PRIVACY_URL = 'https://hm-fit.com/privacy.html';
 export const TERMS_URL = 'https://hm-fit.com/terms.html';
 export const DELETE_URL = 'https://hm-fit.com/delete-account.html'; // the "delete your account" page Google Play asks for
 export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.hmfit.app';
-// Food search logging is free (no running cost). Photo and barcode need the full plan.
-export const FREE_FOOD_LOG = true;
+// 2.4.0: everything about food (logging, the daily calorie and protein number, the meal plan) is in the full plan only.
+// Free users see one sample meal day. Keep this false.
+export const FREE_FOOD_LOG = false;
 // Android app from hm-fit.com/download: on start it reads this file and offers a newer version.
 // Set UPDATE_URL to '' in the build that goes to Google Play (Play updates the app itself and does not allow other update links).
 export const UPDATE_URL = 'https://hm-fit.com/version.json';

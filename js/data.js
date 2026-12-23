@@ -29,7 +29,8 @@ export async function loadDesc(l = lang()) {
 }
 // an exercise stored in an old program by its Egyptian name still resolves
 export const exFind = key => { const k = String(key || '').replace(/#pl$/, ''); return D.byId[k] || D.byName[k] || null; };
-export const exName = e => e ? (tx('ex:' + e.id) || e.n[lang()] || (isArabic() ? e.n.ar : e.n.en)) : '';
+// 2.4.0: exercise names show in English in Egyptian and Arabic too (descriptions and muscle names stay in the app language)
+export const exName = e => e ? (isArabic() ? e.n.en : (tx('ex:' + e.id) || e.n[lang()] || e.n.en)) : '';
 export const exKey = e => e.n.eg; // weights/history are keyed by the Egyptian name (same as the old app)
 export const groupName = k => { const g = D.groups.find(x => x.key === k); return g ? (tx('group:' + k) || g.n[lang()] || (isArabic() ? g.n.ar : g.n.en)) : k; };
 export const EQ_NAMES = { bar: ['بار', 'بار', 'Barbell'], db: ['دمبل', 'دمبل', 'Dumbbell'], machine: ['جهاز', 'جهاز', 'Machine'], cable: ['كابل', 'كابل', 'Cable'], bw: ['وزن جسم', 'وزن الجسم', 'Bodyweight'], smith: ['سميث', 'سميث', 'Smith'], band: ['أستيك', 'شريط مقاومة', 'Band'], kb: ['كيتل بل', 'كيتل بل', 'Kettlebell'] };

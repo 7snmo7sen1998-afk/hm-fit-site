@@ -120,10 +120,10 @@ export const PROGRAMS = {
       ['Pull 2', [['e12', 3, '6-10'], ['e16', 3, '8-10'], ['e17', 3, '10'], ['e74', 3, '12-15'], ['e33', 3, '10-12'], ['e70', 2, '12']]],
       ['Legs 2', [['n16', 3, '6-8'], ['e48', 3, '10'], ['e71', 3, '10'], ['e52', 3, '12'], ['e55', 3, '10'], ['e57', 4, '12-15']]]] },
   // Hassan's own program (owner accounts only, see ADMINS). Machines, 3 days. 4th item = note shown under the exercise.
-  hassan: { free: true, admin: true, days: 3, ic: 'star', name: ['تمريني: أبر · لور · فل بادي', 'تمريني: علوي · سفلي · كامل', 'My program: Upper · Lower · Full'], sub: ['3 أيام · أجهزة', '3 أيام · أجهزة', '3 days · machines'],
-    plan: [['السبت · أبر', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
-      ['الاتنين · لور وبطن', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
-      ['الأربع/الخميس · فل بادي', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
+  hassan: { free: true, admin: true, days: 3, ic: 'star', name: ['تمريني: أبر · لور · فل بادي', 'تمريني: علوي · سفلي · كامل', 'My Program: Upper · Lower · Full Body', 'My program: Upper · Lower · Full'], sub: ['3 أيام · أجهزة', '3 أيام · أجهزة', '3 days · machines'],
+    plan: [['Sat · Upper', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
+      ['Mon · Lower & Abs', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
+      ['Wed/Thu · Full Body', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
 };
 const mkEx = (id, sets, rep, note) => { const e = D.byId[id]; const x = { id, name: e ? exKey(e) : id, muscle: e ? e.g : '', sets: Array.from({ length: sets }, () => ({ w: '', r: '' })), rep }; if (note) x.note = note; return x; };
 export function programFrom(key, name) {
@@ -132,6 +132,40 @@ export function programFrom(key, name) {
 }
 export const emptyProgram = (name, days = 3) => ({ id: uid36(), name, tpl: 'custom', startedAt: Date.now(), days: Array.from({ length: days }, (_, i) => ({ id: uid36(), name: 'Day ' + (i + 1), exercises: [] })) });
 export const newEx = id => mkEx(id, 3, '8-12');
+// ---------- split helper (free): pick days + split, get named empty days with their muscles; the user adds the exercises ----------
+const M = { push: ['chest', 'shoulders', 'triceps'], pull: ['back', 'biceps', 'traps'], legs: ['quads', 'hamstrings', 'glutes', 'calves'],
+  upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], lower: ['quads', 'hamstrings', 'glutes', 'calves', 'abs'], full: ['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'abs'] };
+const DN = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower', full: 'Full Body' }; // day and program names are English in every language (2.4.0)
+// days: which day counts the split fits. plan(n) -> [[name, muscles]]
+export const SPLITS = {
+  ppl: { days: [3, 6], name: 'Push / Pull / Legs', sub: ['دفع، سحب، رجل', 'دفع، سحب، أرجل', 'Push, pull, legs'], plan: n => (n === 6 ? ['push', 'pull', 'legs', 'push', 'pull', 'legs'] : ['push', 'pull', 'legs']) },
+  ul: { days: [2, 4], name: 'Upper / Lower', sub: ['نص فوق ونص تحت', 'جزء علوي وجزء سفلي', 'Upper body and lower body'], plan: n => (n === 4 ? ['upper', 'lower', 'upper', 'lower'] : ['upper', 'lower']) },
+  ulf: { days: [3], name: 'Upper / Lower / Full Body', sub: ['يوم فوق، يوم تحت، يوم جسم كامل', 'يوم علوي، يوم سفلي، يوم جسم كامل', 'Upper day, lower day, full-body day'], plan: () => ['upper', 'lower', 'full'] },
+  pplul: { days: [5], name: 'PPL + Upper / Lower', sub: ['5 أيام', '5 أيام', '5 days'], plan: () => ['push', 'pull', 'legs', 'upper', 'lower'] },
+  full: { days: [2, 3, 4], name: 'Full Body', sub: ['كل العضلات كل مرة', 'كل العضلات في كل مرة', 'Every muscle each session'], plan: n => Array(n).fill('full') },
+  bro: { days: [5], name: 'Bro Split', sub: ['صدر، ضهر، رجل، كتف، دراعات', 'صدر، ظهر، أرجل، أكتاف، ذراعان', 'Chest, back, legs, shoulders, arms'], plan: () => ['b_chest', 'b_back', 'legs', 'b_shoulders', 'b_arms'] },
+  custom: { days: [1, 2, 3, 4, 5, 6, 7], name: ['أيام فاضية', 'أيام فارغة', 'Empty days'], sub: ['تسمّيها وتملاها بنفسك', 'تسمّيها وتملؤها بنفسك', 'Name and fill them yourself'], plan: n => Array(n).fill('') }
+};
+const BRO = { b_chest: ['Chest', ['chest', 'triceps']], b_back: ['Back', ['back', 'biceps', 'traps']], b_shoulders: ['Shoulders', ['shoulders', 'traps', 'abs']], b_arms: ['Arms', ['biceps', 'triceps', 'abs']] };
+// day and program names saved before 2.4.0 in Arabic -> English (the app shows them in English in every language)
+const OLD_DAY = { 'السبت · أبر': 'Sat · Upper', 'الاتنين · لور وبطن': 'Mon · Lower & Abs', 'الأربع/الخميس · فل بادي': 'Wed/Thu · Full Body' };
+export function englishNames(p) {
+  if (!p || !Array.isArray(p.days)) return false; let ch = false;
+  p.days.forEach(d => { if (d && OLD_DAY[d.name]) { d.name = OLD_DAY[d.name]; ch = true; } });
+  return ch;
+}
+export const splitsFor = n => Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n));
+export function splitProgram(key, n, name) {
+  const S = SPLITS[key] || SPLITS.custom; const kinds = S.plan(n); const seen = {};
+  const days = kinds.map((k, i) => {
+    let dn, mus;
+    if (BRO[k]) { dn = BRO[k][0]; mus = BRO[k][1]; } else if (k) { dn = DN[k]; mus = M[k]; } else { dn = 'Day ' + (i + 1); mus = []; }
+    if (k && kinds.filter(x => x === k).length > 1) { seen[k] = (seen[k] || 0) + 1; dn += ' ' + 'ABCDEF'[seen[k] - 1]; }
+    return { id: uid36(), name: dn, muscles: mus.slice(), exercises: [] };
+  });
+  return { id: uid36(), name, tpl: 'custom', split: key, startedAt: Date.now(), days };
+}
+
 // injury mode: exercises that load the joint get swapped for the closest safe alternative
 const INJ = {
   shoulder: e => ['shoulders'].includes(e.g) && e.pat === 'press' || /dip|upright|behind|pike|overhead/i.test(e.n.en) || (e.g === 'chest' && e.eq === 'bar'),

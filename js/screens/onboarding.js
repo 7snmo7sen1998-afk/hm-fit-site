@@ -3,11 +3,13 @@ import { db, save, S, signInGoogle, signInApple, sendEmailLink } from '../store.
 import { L, LF, lang, food, detectLang, detectFood, isEN, langs, loadPack, refreshRemoteLangs } from '../i18n.js';
 import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt, hero } from '../ui.js';
 import { targets } from '../calc.js';
+import { hasFull } from '../ent.js';
 import { isNative } from '../billing.js';
 import { PRIVACY_URL, TERMS_URL } from '../config.js';
 // HMFit logo (final "hm-ring"): ring = accent, letters = text color, so it follows the theme.
-export const logoSVG = (size = 32) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="200 51.3" transform="rotate(-60 50 50)"/><g fill="var(--text)"><rect x="24" y="35" width="6.5" height="30" rx="1.5"/><rect x="36.5" y="35" width="6.5" height="30" rx="1.5"/><rect x="24" y="46.5" width="19" height="7"/><polygon points="47,65 47,35 54,35 61,49 68,35 75,35 75,65 69,65 69,46 63.5,57 58.5,57 53,46 53,65"/></g></svg>`;
-export const wordmark = () => `<div class="row" style="gap:8px" role="img" aria-label="HMFit">${logoSVG(34)}<span class="num ltr" style="font-size:20px;letter-spacing:.02em">HMFit</span></div>`;
+// 2.4.0 brand: HM + dumbbell logo (img/hmfit-mark.svg). size = height in px
+export const logoSVG = (size = 32) => `<img src="./img/hmfit-mark.svg" alt="" aria-hidden="true" style="height:${size}px;width:auto;display:block">`;
+export const wordmark = () => `<div class="row" role="img" aria-label="HMFit">${logoSVG(52)}</div>`;
 const dots = k => `<div class="stepdots" aria-hidden="true">${[0, 1, 2].map(i => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div>`;
 route('welcome', {
   fill: true, full: true, render: () => {
@@ -30,7 +32,7 @@ route('start', {
     const opt = x => `<button type="button" dir="${x.dir || 'ltr'}" class="opt ${cur === x.code ? 'on' : ''}" data-a="setLang" data-v="${esc(x.code)}" aria-pressed="${cur === x.code}" lang="${x.code === 'eg' ? 'ar' : esc(x.code)}"><span class="radio"></span><span class="col grow" style="gap:2px;text-align:start"><span style="font-size:17px;font-weight:600">${esc(x.name)}</span>${SUB[x.code] ? `<span class="p sm">${SUB[x.code]}</span>` : ''}</span></button>`;
     const order = ['en', 'ar', 'eg']; const list = langs().slice().sort((a, b) => ((order.indexOf(a.code) + 1) || 99) - ((order.indexOf(b.code) + 1) || 99));
     return `<div class="row" style="justify-content:center;padding-top:8px">${wordmark()}</div>
-<div style="display:flex;justify-content:center;padding:8px 0 0"><div style="position:relative;width:200px;height:200px">${ringArt(200)}<div style="position:absolute;inset:16px;border-radius:50%;overflow:hidden;background:var(--s2)"><img src="./img/bust.webp" alt="" style="width:100%;height:115%;object-fit:cover;object-position:50% 8%;display:block"></div></div></div>
+<div style="display:flex;justify-content:center;padding:8px 0 0"><img src="./img/intro-mascot.webp" alt="" width="660" height="574" style="width:230px;height:auto;display:block"></div>
 <div class="col center" style="gap:2px"><h1 class="sm" lang="en" dir="ltr">Welcome</h1><p class="p" style="font-size:18px;font-weight:600;color:var(--text)" lang="ar" dir="rtl">أهلًا بيك</p></div>
 <div class="col" style="gap:8px">${list.map(opt).join('')}</div>
 <div class="spacer"></div>${btn(L('كمّل', 'متابعة', 'Continue'), 'langDone')}
@@ -38,7 +40,6 @@ route('start', {
 <a class="p sm center" href="/download/" style="color:var(--acc);font-weight:600;padding:8px">${L('حمّل تطبيق أندرويد', 'حمّل تطبيق أندرويد', 'Get the Android app')}</a>`}`;
   }
 });
-const ringArt = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0"><circle cx="50" cy="50" r="46" fill="var(--s1)"/><circle cx="50" cy="50" r="46" fill="none" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="230 59" transform="rotate(-60 50 50)"/></svg>`;
 act('langDone', () => { db.profile.langPicked = true; save(); go(db.profile.healthOk ? 'welcome' : 'health'); });
 // health note, once, before anything else (Google Play checks fitness and nutrition apps for this). Old users see it once after the update.
 export const healthPoints = () => [
@@ -93,6 +94,13 @@ const goalText = g => ({ lose: L('تنشيف', 'تنشيف', 'cut'), gain: L('ت
 route('number', {
   fill: true, full: true, render: () => {
     const p = db.profile, t = targets(p); if (!t) return `<p class="p">…</p>`;
+    if (!hasFull()) { // 2.4.0: the number is in the full plan; free users see it is ready, locked
+      const lockIn = `<span style="color:var(--muted)">${icon('lock', 34)}</span><span class="p sm">${L('رقمك جاهز', 'رقمك جاهز', 'Your number is ready')}</span>`;
+      return `${dots(3)}<div class="col"><h1 class="sm">${L('رقمك اتحسب', 'تم حساب رقمك', 'Your number is worked out')}</h1><p class="p">${(t => t.charAt(0).toUpperCase() + t.slice(1))(LF("على {0}، {1} أيام تمرين، وزن {2} كجم.", "على {0}، {1} أيام تمرين، وزن {2} كجم.", "{0}, {1} training days, {2} kg.", [goalText(p.goal), p.days, p.weight]))}</p></div>
+<div style="display:flex;justify-content:center;padding:8px 0;opacity:.6">${ring(0.78, 1, 190, lockIn, 'var(--muted)')}</div>
+<div class="card">${tag(L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'), 'lock', 'lock')}<h2>${L('سعراتك وبروتينك ونظام أكل من أكل منطقتك', 'سعراتك وبروتينك ونظام طعام من منطقتك', 'Your calories, protein and a meal plan from your region’s food')}</h2><p class="p">${L('مقسوم وجبات بالجرام والمعلقة على رقمك، وبدائل بنفس السعرات. التمرين والمكتبة وتسجيل أوزانك ببلاش.', 'مقسّم إلى وجبات بالجرام والملعقة على رقمك، مع بدائل بنفس السعرات. التمرين والمكتبة وتسجيل أوزانك مجانًا.', 'Meals in grams and spoons at your number, with same-calorie swaps. Training, the library and logging your lifts are free.')}</p><div class="row" style="gap:8px">${btn(L('شوف يوم نموذج', 'شاهد يومًا نموذجيًا', 'See a sample day'), 'go', 'ghost sm', '', 'data-v="sample" style="flex:1;width:auto"')}${btn(L('الباقات', 'الباقات', 'Plans'), 'go', 'ghost sm', '', 'data-v="plans" style="flex:1;width:auto"')}</div></div>
+<div class="spacer"></div>${btn(S.user ? L('احفظ وكمّل', 'احفظ وتابع', 'Save and continue') : L('اعمل حسابك واحفظ تقدّمك', 'أنشئ حسابك واحفظ تقدمك', 'Create your account and save your progress'), 'finishOnb')}`;
+    }
     const name = (S.user && (S.user.displayName || '').split(' ')[0]) || '';
     const inner = `${num(fmt(t.kcal), 40)}<span class="p sm">${L('سعر في اليوم', 'سعرة في اليوم', 'kcal a day')}</span>`;
     return `${dots(3)}<div class="col"><h1 class="sm">${name ? L('ده رقمك يا ', 'هذا رقمك يا ', 'Your number, ') + esc(name) : L('ده رقمك', 'هذا رقمك', 'Your number')}</h1><p class="p">${(t => t.charAt(0).toUpperCase() + t.slice(1))(LF("على {0}، {1} أيام تمرين، وزن {2} كجم.", "على {0}، {1} أيام تمرين، وزن {2} كجم.", "{0}, {1} training days, {2} kg.", [goalText(p.goal), p.days, p.weight]))}</p></div>

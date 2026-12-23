@@ -11,16 +11,14 @@ export async function drawCard(d) {
   await Promise.all([600, 700].map(w => document.fonts.load(`${w} 60px ${fam}`, all).catch(() => { })));
   const rtl = isArabic(), lime = '#C8F542', white = '#EEF3EF', mute = '#9DA8A2';
   x.fillStyle = '#0F1211'; x.fillRect(0, 0, W, H);
-  const g = x.createRadialGradient(W / 2, 620, 60, W / 2, 620, 760); g.addColorStop(0, 'rgba(200,245,66,.16)'); g.addColorStop(1, 'rgba(200,245,66,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 1400);
-  try { // his picture inside the ring, same as the opening
-    const im = await load('./img/intro-avatar.webp'); const cx = W / 2, cy = 600, r = 300;
-    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip(); x.drawImage(im, cx - r, cy - r, r * 2, r * 2); x.restore();
-    x.lineWidth = 26; x.lineCap = 'round'; x.strokeStyle = '#232A27'; x.beginPath(); x.arc(cx, cy, r + 40, 0, 7); x.stroke();
-    x.strokeStyle = lime; x.beginPath(); x.arc(cx, cy, r + 40, -Math.PI / 3, -Math.PI / 3 + Math.PI * 1.6); x.stroke();
+  const g = x.createRadialGradient(W / 2, 700, 60, W / 2, 700, 760); g.addColorStop(0, 'rgba(200,245,66,.16)'); g.addColorStop(1, 'rgba(200,245,66,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 1400);
+  try { // 2.4.0 brand: the HM + dumbbell logo on top and the mascot, same as the opening screen
+    const [mk, ms] = await Promise.all([load('./img/hmfit-mark.svg'), load('./img/intro-mascot.webp')]);
+    x.drawImage(mk, W / 2 - 130, 70, 260, Math.round(260 * 747 / 774.6));
+    x.drawImage(ms, W / 2 - 380, 370, 760, Math.round(760 * 574 / 660));
   } catch (e) { }
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.direction = rtl ? 'rtl' : 'ltr';
   const put = (t, y, size, col, w = 600, max = W - 140, cx = W / 2, dir) => { x.direction = dir || (rtl ? 'rtl' : 'ltr'); let s = size; do { x.font = `${w} ${s}px ${fam}`; s -= 2; } while (x.measureText(t).width > max && s > 22); x.fillStyle = col; x.fillText(t, cx, y); };
-  put('HMFit', 150, 58, white, 700, 600, W / 2, 'ltr');
   put(d.kicker, 1080, 46, lime); put(d.title, 1180, 84, white, 700);
   const n = d.stats.length, gap = 28, bw = (W - 140 - gap * (n - 1)) / n;
   d.stats.forEach(([v, l], i) => { const k = rtl ? n - 1 - i : i, bx = 70 + k * (bw + gap), by = 1260; x.fillStyle = '#181D1B'; x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, 230, 40); else x.rect(bx, by, bw, 230); x.fill();

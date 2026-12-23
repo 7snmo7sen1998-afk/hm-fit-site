@@ -1,6 +1,6 @@
 // HMFit v2 service worker (website only; the store apps load files from the app bundle).
-const CACHE = 'hmfit-2.3.0';
-const CORE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './img/logo.svg', './js/intro.js', './img/intro-avatar.webp', './img/coach-avatar.webp',
+const CACHE = 'hmfit-2.4.0';
+const CORE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './img/logo.svg', './js/intro.js', './img/intro-mascot.webp', './img/hmfit-mark.svg', './img/intro-tagline.svg', './img/coach-avatar.webp',
   './js/boot.js', './js/app.js', './js/core.js', './js/config.js', './js/store.js', './js/i18n.js', './js/ent.js', './js/billing.js', './js/data.js', './js/media.js', './js/calc.js', './js/ui.js',
   './js/screens/onboarding.js', './img/bust.webp', './js/screens/today.js', './js/screens/train.js', './js/screens/food.js', './js/screens/body.js', './js/screens/more.js',
   './data/exercises.json', './data/foods.json', './data/ex-desc-eg.json', './data/ex-desc-ar.json', './data/ex-desc-en.json',

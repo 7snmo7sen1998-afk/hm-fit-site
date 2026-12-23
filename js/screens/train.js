@@ -4,7 +4,7 @@ import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel, artImg, hero } from '../ui.js';
 import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
 import { mediaHTML } from '../media.js';
-import { PROGRAMS, programFrom, emptyProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
+import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
 import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
 import { cardSheet } from '../card.js';
 import { isAdmin } from '../store.js';
@@ -17,7 +17,9 @@ const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'ب
 const unitT = key => isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : kgT();
 const liftName = key => { const e = exFind(key); return (e ? exName(e) : String(key).replace(/#pl$/, '')) + (isPl(key) ? ' · ' + plT() : ''); };
 // a ready program keeps its name in the app's current language (it was saved in the language used when picked)
-const progName = p => { const P = p && p.tpl && PROGRAMS[p.tpl]; return P && Array.isArray(P.name) && P.name.includes(p.name) ? T3(P.name) : (p && p.name) || ''; };
+// 2.4.0: program and day names are English in every language; names saved before keep working
+const DEF_NAMES = { 'روتيني': 'My Routine', 'My routine': 'My Routine', 'برنامجي الأوتوماتيك': 'My Auto Program', 'برنامجي التلقائي': 'My Auto Program', 'My auto program': 'My Auto Program' };
+const progName = p => { const P = p && p.tpl && PROGRAMS[p.tpl]; return P && Array.isArray(P.name) && P.name.includes(p.name) ? P.name[2] : (p && (DEF_NAMES[p.name] || p.name)) || ''; };
 import { hasWorkout } from '../ent.js';
 const locktag = (t = L('باقة التمارين', 'باقة التمارين', 'Workout plan')) => tag(t, 'lock', 'lock');
 const T3 = a => L(a[0], a[1], a[2]);
@@ -33,8 +35,8 @@ route('train', {
 act('trainTab', el => { V.trainTab = Number(el.dataset.v); if (location.hash !== '#/train') go('train'); else rerender(); });
 function mine() {
   const p = db.program;
-  if (!p) return `<div class="card">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${L('لسه مفيش روتين', 'لا يوجد روتين بعد', 'No routine yet')}</h2><p class="p">${L('اختار برنامج جاهز تحت، أو ابني روتينك بنفسك من المكتبة.', 'اختر برنامجًا جاهزًا بالأسفل، أو ابنِ روتينك بنفسك من المكتبة.', 'Pick a ready program below, or build your own from the library.')}</p></div>`
-    + btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus') + progList(true);
+  if (!p) return `<div class="card">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${L('لسه مفيش روتين', 'لا يوجد روتين بعد', 'No routine yet')}</h2><p class="p">${hasWorkout() ? L('ابني روتينك بنفسك، أو اختار برنامج جاهز تحت.', 'ابنِ روتينك بنفسك، أو اختر برنامجًا جاهزًا بالأسفل.', 'Build your own routine, or pick a ready program below.') : L('ابني روتينك بنفسك ببلاش: اختار كام يوم في الأسبوع والتقسيمة (بوش بول ليج، أبر ولور...)، وبعدين ضيف تمارين كل عضلة من المكتبة.', 'ابنِ روتينك بنفسك مجانًا: اختر عدد الأيام والتقسيم (دفع سحب أرجل، علوي وسفلي...)، ثم أضف تمارين كل عضلة من المكتبة.', 'Build your own routine for free: pick your days and a split (push/pull/legs, upper/lower...), then add exercises for each muscle from the library.')}</p>${btn(L('ابني روتينك', 'ابنِ روتينك', 'Build your routine'), 'newRoutine', '', 'plus')}</div>`
+    + progList(true);
   const nd = nextDay(p); const sel = V.selDay || (nd && nd.id);
   const days = p.days.map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id;
     return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : L('يوم ', 'يوم ', 'Day ') + (i + 1)}</span></button>`; }).join('');
@@ -48,29 +50,28 @@ act('selDay', el => { V.selDay = el.dataset.v; rerender(); });
 function progCard(key) {
   const P = PROGRAMS[key]; const free = P.free; const locked = !free && !hasWorkout();
   const right = free ? tag(L('ببلاش', 'مجاني', 'Free'), 'acc') : (locked ? locktag() : '');
-  return `<button type="button" class="card tight" data-a="pickProg" data-v="${key}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(P.ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${T3(P.name)}</span><span class="p sm">${T3(P.sub)}</span></span>${right}</div></button>`;
+  return `<button type="button" class="card tight" data-a="pickProg" data-v="${key}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(P.ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${esc(P.name[2])}</span><span class="p sm">${T3(P.sub)}</span></span>${right}</div></button>`;
 }
 function specialCard(a, ic, t, s) {
   const locked = !hasWorkout();
   return `<button type="button" class="card tight" data-a="${a}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${t}</span><span class="p sm">${s}</span></span>${locked ? locktag() : ''}</div></button>`;
 }
 function progList(short) {
-  return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برامج جاهزة للمبتدئين', 'برامج جاهزة للمبتدئين', 'Beginner programs'), '02')}${progCard('fb_beg')}${progCard('girls_fb')}</div>
-<div class="col" style="gap:12px">${kicker(L('مع باقة التمارين', 'مع باقة التمارين', 'With the workout plan'), '03')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
+  return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برامج جاهزة مع باقة التمارين', 'برامج جاهزة مع باقة التمارين', 'Ready programs with the workout plan'), '02')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
 ${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${progCard('ul4')}${progCard('ppl6')}</div>`;
 }
 const programs = () => progList(false) + specialCard('myGym', 'dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), L('التمارين بتتختار من الأجهزة اللي عندك بس', 'تُختار التمارين من الأجهزة المتوفرة فقط', 'Exercises picked only from what your gym has'));
 const plansGate = () => { go('plans'); };
 act('pickProg', el => {
   const key = el.dataset.v, P = PROGRAMS[key]; if (!P.free && !hasWorkout()) return plansGate();
-  const apply = () => { db.program = programFrom(key, T3(P.name)); if (db.profile.injury) applyInjury(db.program, db.profile.injury, db.profile.gear); save(); V.trainTab = 0; V.selDay = null; toast(L('الروتين اتغيّر', 'تم تغيير الروتين', 'Routine changed')); go('train'); };
+  const apply = () => { db.program = programFrom(key, P.name[2]); if (db.profile.injury) applyInjury(db.program, db.profile.injury, db.profile.gear); save(); V.trainTab = 0; V.selDay = null; toast(L('الروتين اتغيّر', 'تم تغيير الروتين', 'Routine changed')); go('train'); };
   if (db.program) confirmSheet(L('تغيّر روتينك؟', 'تغيير روتينك؟', 'Change your routine?'), L('أوزانك المسجلة مش هتتمسح.', 'لن تُحذف أوزانك المسجلة.', 'Your logged weights stay.'), L('غيّر', 'غيّر', 'Change'), L('لأ', 'لا', 'No'), apply); else apply();
 });
 act('autoProg', () => {
   if (!hasWorkout()) return plansGate();
   const p = db.profile;
   confirmSheet(L('برنامج أوتوماتيك', 'برنامج تلقائي', 'Auto program'), LF("هنبني برنامج {0} أيام لمستواك{2}. روتينك الحالي هيتبدّل.", "سنبني برنامج {0} أيام لمستواك{3}. سيُستبدل روتينك الحالي.", "We'll build a {0}-day program for your level{1}. It replaces your current routine.", [p.days, p.gear && p.gear.length ? ' from your gym equipment' : '', p.gear && p.gear.length ? ' من أجهزة جيمك' : '', p.gear && p.gear.length ? ' من أجهزة ناديك' : '']),
-    L('ابنيه', 'ابنِه', 'Build it'), L('لأ', 'لا', 'No'), () => { db.program = autoProgram(p, L('برنامجي الأوتوماتيك', 'برنامجي التلقائي', 'My auto program')); save(); V.trainTab = 0; V.selDay = null; go('train'); });
+    L('ابنيه', 'ابنِه', 'Build it'), L('لأ', 'لا', 'No'), () => { db.program = autoProgram(p, 'My Auto Program'); save(); V.trainTab = 0; V.selDay = null; go('train'); });
 });
 act('injuryMode', () => {
   if (!hasWorkout()) return plansGate();
@@ -87,8 +88,24 @@ act('myGym', () => {
 });
 act('gearTog', el => { const g = db.profile.gear = db.profile.gear || []; const k = el.dataset.v; const i = g.indexOf(k); if (i < 0) g.push(k); else g.splice(i, 1); save(); el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); });
 act('gearDone', () => { closeSheet(); if (db.program && db.profile.gear && db.profile.gear.length) applyInjury(db.program, db.profile.injury, db.profile.gear), save(); rerender(); });
-act('newRoutine', () => {
-  const mk = () => { db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), Math.min(6, Math.max(1, n(db.profile.days) || 3))); save(); V.bDay = 0; go('builder'); };
+// split helper: pick days a week + a split -> named days with their muscles, then add exercises per muscle in the builder
+function splitSheet() {
+  const n = Math.min(7, Math.max(1, Number(V.spDays || n2(db.profile.days) || 3))); const keys = splitsFor(n); const sel = keys.includes(V.spKey) ? V.spKey : keys[0];
+  const dayChips = [2, 3, 4, 5, 6].map(d => `<button type="button" class="chip ${d === n ? 'on' : ''}" data-a="spDays" data-v="${d}" aria-pressed="${d === n}">${d}</button>`).join('');
+  const opt = k => { const X = SPLITS[k]; const prev = splitProgram(k, n, '').days.map(d => d.name).join(' · ');
+    return `<button type="button" class="opt ${k === sel ? 'on' : ''}" data-a="spKey" data-v="${k}" aria-pressed="${k === sel}"><span class="radio"></span><span class="col grow" style="gap:2px"><span style="font-weight:600">${Array.isArray(X.name) ? T3(X.name) : X.name}</span><span class="p sm">${k === 'custom' ? T3(X.sub) : esc(prev)}</span></span></button>`; };
+  return `<h2>${L('ابني روتينك', 'ابنِ روتينك', 'Build your routine')}</h2><p class="p sm">${L('اختار كام يوم والتقسيمة، وإحنا نعملك الأيام بأساميها وعضلاتها. بعدها تضيف التمارين اللي تحبها.', 'اختر عدد الأيام والتقسيم، ونجهّز لك الأيام بأسمائها وعضلاتها. ثم تضيف التمارين التي تحبها.', 'Pick your days and a split. We set up the days and their muscles, then you add the exercises you like.')}</p>
+<span class="p sm" style="font-weight:600">${L('كام يوم في الأسبوع؟', 'كم يومًا في الأسبوع؟', 'Days a week')}</span><div class="row wrap" style="gap:8px">${dayChips}</div>
+<span class="p sm" style="font-weight:600">${L('التقسيمة', 'التقسيم', 'Split')}</span><div class="col" style="gap:8px">${keys.map(opt).join('')}</div>
+${btn(L('اعمل الأيام', 'أنشئ الأيام', 'Create the days'), 'spMake', '', 'check', `data-v="${sel}"`)}`;
+}
+const n2 = x => Number(x) || 0;
+const openSplit = () => { V.spDays = V.spDays || Math.min(6, Math.max(2, n2(db.profile.days) || 3)); const s = document.querySelector('.sheet'); if (s && s.querySelector('[data-a="spMake"]')) { s.innerHTML = '<span class="grab"></span>' + splitSheet(); return; } sheet(splitSheet()); };
+act('newRoutine', () => { V.spKey = null; V.spDays = null; openSplit(); });
+act('spDays', el => { V.spDays = Number(el.dataset.v); openSplit(); });
+act('spKey', el => { V.spKey = el.dataset.v; openSplit(); });
+act('spMake', el => {
+  const mk = () => { const n = V.spDays || 3; db.program = splitProgram(el.dataset.v, n, 'My Routine'); save(); V.bDay = 0; closeSheet(); go('builder'); };
   if (db.program) confirmSheet(L('روتين جديد؟', 'روتين جديد؟', 'New routine?'), L('الروتين الحالي هيتبدّل. أوزانك المسجلة مش هتتمسح.', 'سيُستبدل الروتين الحالي. لن تُحذف أوزانك.', 'This replaces your current routine. Your logged weights stay.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), mk); else mk();
 });
 // ---------------- Library ----------------
@@ -111,9 +128,11 @@ function muscleGrid() {
   return `<p class="p sm tx" style="font-weight:600">${L('اختار العضلة', 'اختر العضلة', 'Pick a muscle')}</p><div class="mgrid">${D.groups.map(x => `<button type="button" class="hero" data-a="libG" data-v="${x.key}" style="--hh:112px">${artImg(x.key, false, 112)}<span class="hero-txt"><b>${esc(groupName(x.key))}</b><span>${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [cnt[x.key] || 0])}</span></span></button>`).join('')}</div>`;
 }
 let qT = null;
-act('libQ', el => { V.libQ = el.value; clearTimeout(qT); qT = setTimeout(() => { V.libFocus = true; rerender(); }, 250); });
-act('libG', el => { V.libG = el.dataset.v; rerender(); if (el.classList.contains('hero')) window.scrollTo(0, 0); });
-act('libE', el => { V.libE = V.libE === el.dataset.v ? '' : el.dataset.v; rerender(); });
+const pickBox = () => document.getElementById('pickLib');
+const pickRefresh = (focus) => { const b = pickBox(); if (!b) return false; b.innerHTML = library(true); if (focus) { const q = b.querySelector('#exq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } } return true; };
+act('libQ', el => { V.libQ = el.value; clearTimeout(qT); qT = setTimeout(() => { if (pickRefresh(true)) return; V.libFocus = true; rerender(); }, 250); });
+act('libG', el => { V.libG = el.dataset.v; if (pickRefresh()) return; rerender(); if (el.classList.contains('hero')) window.scrollTo(0, 0); });
+act('libE', el => { V.libE = V.libE === el.dataset.v ? '' : el.dataset.v; if (pickRefresh()) return; rerender(); });
 act('openEx', el => { if (el.dataset.v) go('ex/' + el.dataset.v); });
 // ---------------- My lifts ----------------
 function lifts() {
@@ -154,25 +173,26 @@ ${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my ro
 act('shareEx', el => { const e = D.byId[el.dataset.v]; const t = exName(e) + ' · HMFit'; shareText({ title: t, text: t, url: 'https://hm-fit.com/' }); });
 act('addToRoutine', el => {
   const id = el.dataset.v;
-  if (!db.program) { db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), Math.min(6, Math.max(1, n(db.profile.days) || 3))); }
+  if (!db.program) { db.program = emptyProgram('My Routine', Math.min(6, Math.max(1, n(db.profile.days) || 3))); }
   sheet(`<h2>${L('ضيفه لأنهي يوم؟', 'أضفه إلى أي يوم؟', 'Add to which day?')}</h2><div class="card flat">${db.program.days.map((d, i) => `<button class="item" data-a="addToDay" data-v="${i}" data-x="${id}"><span class="grow" style="font-weight:600">${esc(d.name)}</span><span class="p sm">${d.exercises.length}</span></button>`).join('')}</div>`);
 });
 act('addToDay', el => { const d = db.program.days[Number(el.dataset.v)]; d.exercises.push(newEx(el.dataset.x)); save(); closeSheet(); toast(L('اتضاف', 'تمت الإضافة', 'Added')); });
 // ---------------- Builder ----------------
 route('builder', {
   full: true, render: () => {
-    if (!db.program) db.program = emptyProgram(L('روتيني', 'روتيني', 'My routine'), 3);
+    if (!db.program) db.program = emptyProgram('My Routine', 3);
     const p = db.program; const di = Math.min(V.bDay || 0, p.days.length - 1); const d = p.days[di];
     const tabs = p.days.map((x, i) => `<button type="button" class="chip ${i === di ? 'on' : ''}" data-a="bDay" data-v="${i}">${L('يوم ', 'يوم ', 'Day ')}${i + 1} · ${esc(x.name)}</button>`).join('') + (p.days.length < 7 ? `<button type="button" class="chip" data-a="bAddDay" aria-label="${L('ضيف يوم', 'أضف يومًا', 'Add day')}">${icon('plus', 16)}</button>` : '');
     const exs = d.exercises.map((x, i) => { const e = exFind(x.id || x.name);
-      return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span>
-<span class="row" style="gap:8px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:74px;padding:0 8px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}"></span></span>
-<span class="col" style="gap:4px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span>
-${i < d.exercises.length - 1 ? `<button type="button" class="chip ${x.ss ? 'on' : ''}" data-a="bSS" data-i2="${i}" aria-pressed="${!!x.ss}" title="${L('سوبر سِت مع اللي بعده', 'مجموعة مركبة مع التالي', 'Superset with the next one')}" style="padding:8px 8px">SS</button>` : ''}<span class="col" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div></div>`; }).join('');
+      return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span></span><span class="row" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div>
+<div class="row" style="gap:6px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:66px;padding:0 4px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}">
+<span class="spacer"></span>${i < d.exercises.length - 1 ? `<button type="button" class="chip ${x.ss ? 'on' : ''}" data-a="bSS" data-i2="${i}" aria-pressed="${!!x.ss}" title="${L('سوبر سِت مع اللي بعده', 'مجموعة مركبة مع التالي', 'Superset with the next one')}" style="padding:8px 8px">SS</button>` : ''}<span class="row" style="gap:4px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span></div></div>`; }).join('');
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('روتيني', 'روتيني', 'My routine')}</span><span style="width:40px"></span></div>
 <label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(progName(p))}" data-c="bName"></label>
 <div class="chips">${tabs}</div>
 <div class="row" style="gap:8px"><label class="field grow">${L('اسم اليوم', 'اسم اليوم', 'Day name')}<input class="input" value="${esc(d.name)}" data-c="bDayName"></label>${p.days.length > 1 ? `<button class="btn ghost xs" style="margin-top:20px" data-a="bDelDay">${L('امسح اليوم', 'احذف اليوم', 'Delete day')}</button>` : ''}</div>
+${(d.muscles || []).length ? `<div class="col" style="gap:8px"><span class="p sm" style="font-weight:600">${L('عضلات اليوم ده: دوس على العضلة وضيف تمارينها', 'عضلات هذا اليوم: اضغط العضلة وأضف تمارينها', 'Muscles for this day: tap one to add its exercises')}</span><div class="chips">${d.muscles.map(g => { const c = d.exercises.filter(x => { const e = exFind(x.id || x.name); return e && e.g === g; }).length;
+  return `<button type="button" class="chip ${c ? 'on' : ''}" data-a="bAddG" data-v="${g}">${icon(c ? 'check' : 'plus', 14)} ${esc(groupName(g))}${c ? ` <span class="num ltr">${c}</span>` : ''}</button>`; }).join('')}</div></div>` : ''}
 <div class="col" style="gap:8px">${exs || `<p class="p">${L('اليوم ده فاضي. ضيف تمارين من المكتبة.', 'هذا اليوم فارغ. أضف تمارين من المكتبة.', 'This day is empty. Add exercises from the library.')}</p>`}</div>
 ${btn(L('ضيف تمرين من المكتبة', 'أضف تمرينًا من المكتبة', 'Add from the library'), 'bAdd', 'ghost sm', 'plus')}
 <div class="spacer"></div>${btn(L('احفظ الروتين', 'احفظ الروتين', 'Save routine'), 'bSave')}`;
@@ -191,8 +211,9 @@ act('bMove', el => { const a = curDay().exercises, i = Number(el.dataset.i2), j 
 act('bDel', el => { curDay().exercises.splice(Number(el.dataset.i2), 1); save(); rerender(); });
 act('bSwap', el => { const i = Number(el.dataset.i2); const x = curDay().exercises[i]; const e = exFind(x.id || x.name); if (!e) return;
   altSheet(e, id => { const ne = D.byId[id]; x.id = ne.id; x.name = exKey(ne); x.muscle = ne.g; save(); closeSheet(); rerender(); }); });
+act('bAddG', el => { V.libG = el.dataset.v; V.libQ = ''; V.libE = ''; V.picking = true; sheet(`<h2>${L('ضيف تمرين ', 'أضف تمرين ', 'Add ')}${esc(groupName(el.dataset.v))}</h2><div id="pickLib">${library(true)}</div>`); });
 act('bAdd', () => { V.picking = true; sheet(`<h2>${L('ضيف تمرين', 'أضف تمرينًا', 'Add exercise')}</h2><div id="pickLib">${library(true)}</div>`); });
-act('pickEx', el => { curDay().exercises.push(newEx(el.dataset.v)); save(); toast(L('اتضاف', 'تمت الإضافة', 'Added'), 1200); });
+act('pickEx', el => { curDay().exercises.push(newEx(el.dataset.v)); save(); rerender(); toast(L('اتضاف', 'تمت الإضافة', 'Added'), 1200); }); // the builder behind the sheet updates too
 act('bSave', () => { save(); V.trainTab = 0; toast(L('الروتين اتحفظ', 'تم حفظ الروتين', 'Routine saved')); go('train'); });
 // re-render the library inside the add sheet when filters change
 const _libQ = null;

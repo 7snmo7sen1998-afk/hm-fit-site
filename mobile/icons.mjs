@@ -1,16 +1,10 @@
-// Rebuilds the Android icon and splash from mobile/assets. New icon: replace the PNGs there, then run: npm run icons
+// Rebuilds the Android icon and splash from the PNGs in mobile/assets. New icon: replace the PNGs there, then run: npm run icons
 import fs from 'fs'; import path from 'path'; import { execSync } from 'child_process'; import { fileURLToPath } from 'url';
 const here = path.dirname(fileURLToPath(import.meta.url)), assets = path.join(here, 'assets'), res = path.join(here, 'android/app/src/main/res');
 const sharp = (await import('sharp')).default;
-// opening picture = the first frame of the app's own intro (js/intro.js): his picture + the ring, no letters. size = px of the ring box (188dp in the intro)
-async function opening(canvas, size, file, bg = { r: 0, g: 0, b: 0, alpha: 0 }) {
-  const ring = Buffer.from(`<svg width="${size}" height="${size}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="#C8F542" stroke-width="5" stroke-linecap="round" stroke-dasharray="236.25 295.31" transform="rotate(-60 50 50)"/></svg>`);
-  const av = await sharp(path.join(here, '../img/intro-avatar.webp')).resize(Math.round(size * .82)).png().toBuffer();
-  await sharp({ create: { width: canvas, height: canvas, channels: 4, background: bg } }).composite([{ input: av, gravity: 'center' }, { input: ring, gravity: 'center' }]).png().toFile(file);
-}
-for (const f of ['splash.png', 'splash-dark.png']) await opening(2732, 900, path.join(assets, f), '#0F1211');
-for (const [d, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) await opening(288 * k, 188 * k, path.join(assets, `android/splash_icon-${d}.png`));
-execSync('npx capacitor-assets generate --android --assetPath assets --iconBackgroundColor #0F1211 --iconBackgroundColorDark #0F1211 --splashBackgroundColor #0F1211 --splashBackgroundColorDark #0F1211', { cwd: here, stdio: 'inherit' });
+// 2.4.0: the opening pictures (assets/splash*.png, assets/android/splash_icon-*.png) and icons come ready-made from the logo set
+// (HM + dumbbell). Do not redraw them here; just turn them into Android resources.
+execSync('npx capacitor-assets generate --android --assetPath assets --iconBackgroundColor "#0F1211" --iconBackgroundColorDark "#0F1211" --splashBackgroundColor "#0F1211" --splashBackgroundColorDark "#0F1211"', { cwd: here, stdio: 'inherit' });
 
 for (const [d, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) {
   const dir = path.join(res, `drawable-${d}`); fs.mkdirSync(dir, { recursive: true });

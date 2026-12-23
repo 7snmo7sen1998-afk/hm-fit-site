@@ -4,15 +4,16 @@ import { L, LF } from './i18n.js';
 import { targets, eatenToday, burnedToday, nextDay } from './calc.js';
 import { widgetUpdate } from './device.js';
 import { isNative } from './billing.js';
+import { hasFull } from './ent.js';
 let t = null, last = '';
 function push() {
-  t = null; const tg = targets(); const e = eatenToday(); const d = nextDay();
+  t = null; const tg = hasFull() ? targets() : null; /* the daily number is in the full plan */ const e = eatenToday(); const d = nextDay();
   const done = d && db.program && db.program.lastDid === d.id && db.program.lastDate === dateKey();
   const data = {
     head: L('تمرين النهارده', 'تمرين اليوم', "Today's workout"),
     workout: d ? (done ? L('خلّصته ✓', 'أنهيته ✓', 'Done ✓') : d.name) : L('اختار روتين', 'اختر روتينًا', 'Pick a routine'),
     kcal: tg ? String(Math.max(0, Math.round(tg.kcal - e.k + burnedToday()))) : '—',
-    kcalLabel: L('سعرات فاضلة', 'سعرات متبقية', 'kcal left'),
+    kcalLabel: tg ? L('سعرات فاضلة', 'سعرات متبقية', 'kcal left') : L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'),
     start: L('ابدأ', 'ابدأ', 'Start'), meal: L('سجّل أكل', 'سجّل طعامًا', 'Log food')
   };
   const s = JSON.stringify(data); if (s === last) return; last = s; widgetUpdate(data);
