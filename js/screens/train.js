@@ -58,7 +58,7 @@ function specialCard(a, ic, t, s) {
 }
 function progList(short) {
   return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برامج جاهزة مع باقة التمارين', 'برامج جاهزة مع باقة التمارين', 'Ready programs with the workout plan'), '02')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
-${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${progCard('ul4')}${progCard('ppl6')}</div>`;
+${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${db.profile.gender === 'f' ? progCard('girls_fb') + progCard('ul4') + progCard('ppl6') : progCard('ul4') + progCard('ppl6') + progCard('girls_fb')}</div>`;
 }
 const programs = () => progList(false) + specialCard('myGym', 'dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), L('التمارين بتتختار من الأجهزة اللي عندك بس', 'تُختار التمارين من الأجهزة المتوفرة فقط', 'Exercises picked only from what your gym has'));
 const plansGate = () => { go('plans'); };
@@ -90,9 +90,9 @@ act('gearTog', el => { const g = db.profile.gear = db.profile.gear || []; const 
 act('gearDone', () => { closeSheet(); if (db.program && db.profile.gear && db.profile.gear.length) applyInjury(db.program, db.profile.injury, db.profile.gear), save(); rerender(); });
 // split helper: pick days a week + a split -> named days with their muscles, then add exercises per muscle in the builder
 function splitSheet() {
-  const n = Math.min(7, Math.max(1, Number(V.spDays || n2(db.profile.days) || 3))); const keys = splitsFor(n); const sel = keys.includes(V.spKey) ? V.spKey : keys[0];
+  const n = Math.min(7, Math.max(1, Number(V.spDays || n2(db.profile.days) || 3))); const gd = db.profile.gender; const keys = splitsFor(n, gd); const sel = keys.includes(V.spKey) ? V.spKey : keys[0];
   const dayChips = [2, 3, 4, 5, 6].map(d => `<button type="button" class="chip ${d === n ? 'on' : ''}" data-a="spDays" data-v="${d}" aria-pressed="${d === n}">${d}</button>`).join('');
-  const opt = k => { const X = SPLITS[k]; const prev = splitProgram(k, n, '').days.map(d => d.name).join(' · ');
+  const opt = k => { const X = SPLITS[k]; const prev = splitProgram(k, n, '', gd).days.map(d => d.name).join(' · ');
     return `<button type="button" class="opt ${k === sel ? 'on' : ''}" data-a="spKey" data-v="${k}" aria-pressed="${k === sel}"><span class="radio"></span><span class="col grow" style="gap:2px"><span style="font-weight:600">${Array.isArray(X.name) ? T3(X.name) : X.name}</span><span class="p sm">${k === 'custom' ? T3(X.sub) : esc(prev)}</span></span></button>`; };
   return `<h2>${L('ابني روتينك', 'ابنِ روتينك', 'Build your routine')}</h2><p class="p sm">${L('اختار كام يوم والتقسيمة، وإحنا نعملك الأيام بأساميها وعضلاتها. بعدها تضيف التمارين اللي تحبها.', 'اختر عدد الأيام والتقسيم، ونجهّز لك الأيام بأسمائها وعضلاتها. ثم تضيف التمارين التي تحبها.', 'Pick your days and a split. We set up the days and their muscles, then you add the exercises you like.')}</p>
 <span class="p sm" style="font-weight:600">${L('كام يوم في الأسبوع؟', 'كم يومًا في الأسبوع؟', 'Days a week')}</span><div class="row wrap" style="gap:8px">${dayChips}</div>
@@ -105,7 +105,7 @@ act('newRoutine', () => { V.spKey = null; V.spDays = null; openSplit(); });
 act('spDays', el => { V.spDays = Number(el.dataset.v); openSplit(); });
 act('spKey', el => { V.spKey = el.dataset.v; openSplit(); });
 act('spMake', el => {
-  const mk = () => { const n = V.spDays || 3; db.program = splitProgram(el.dataset.v, n, 'My Routine'); save(); V.bDay = 0; closeSheet(); go('builder'); };
+  const mk = () => { const n = V.spDays || 3; db.program = splitProgram(el.dataset.v, n, 'My Routine', db.profile.gender); save(); V.bDay = 0; closeSheet(); go('builder'); };
   if (db.program) confirmSheet(L('روتين جديد؟', 'روتين جديد؟', 'New routine?'), L('الروتين الحالي هيتبدّل. أوزانك المسجلة مش هتتمسح.', 'سيُستبدل الروتين الحالي. لن تُحذف أوزانك.', 'This replaces your current routine. Your logged weights stay.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), mk); else mk();
 });
 // ---------------- Library ----------------

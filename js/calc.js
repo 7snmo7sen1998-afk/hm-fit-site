@@ -103,7 +103,7 @@ export const PROGRAMS = {
     plan: [['Full A', [['e46', 3, '8-10'], ['e04', 3, '10-12'], ['e13', 3, '10-12'], ['e24', 2, '10-12'], ['e51', 2, '10-12'], ['e60', 2, '30s']]],
       ['Full B', [['e49', 3, '10-12'], ['e02', 3, '8-10'], ['e15', 3, '10-12'], ['e25', 2, '12-15'], ['e70', 2, '10-12'], ['e38', 2, '10-12']]],
       ['Full C', [['n44', 3, '10-12'], ['e67', 3, '8-10'], ['e72', 3, '10-12'], ['n50', 3, '10-12'], ['e56', 2, '12-15'], ['e58', 2, '12-15']]]] },
-  girls_fb: { free: true, days: 3, ic: 'dumbbell', name: ['بنات: جسم كامل وأرداف', 'للبنات: جسم كامل وأرداف', 'Women: full body & glutes'], sub: ['3 أيام · 8 أسابيع', '3 أيام · 8 أسابيع', '3 days · 8 weeks'],
+  girls_fb: { free: false, days: 3, ic: 'dumbbell', name: ['بنات: جسم كامل وأرداف', 'للبنات: جسم كامل وأرداف', 'Women: Full Body & Glutes', 'Women: full body & glutes'], sub: ['3 أيام · 8 أسابيع', '3 أيام · 8 أسابيع', '3 days · 8 weeks'],
     plan: [['Glutes A', [['e55', 3, '8-12'], ['n44', 3, '10-12'], ['e13', 3, '10-12'], ['e04', 2, '10-12'], ['e104', 3, '12-15'], ['e60', 2, '30s']]],
       ['Glutes B', [['e53', 3, '8-10'], ['e71', 3, '10'], ['e15', 3, '10-12'], ['e22', 2, '10-12'], ['e105', 3, '12-15'], ['e120', 2, '10']]],
       ['Glutes C', [['e49', 3, '10-12'], ['e106', 3, '12'], ['e72', 3, '10-12'], ['e25', 2, '12-15'], ['e51', 2, '10-12'], ['n62', 2, '12']]]] },
@@ -135,9 +135,13 @@ export const newEx = id => mkEx(id, 3, '8-12');
 // ---------- split helper (free): pick days + split, get named empty days with their muscles; the user adds the exercises ----------
 const M = { push: ['chest', 'shoulders', 'triceps'], pull: ['back', 'biceps', 'traps'], legs: ['quads', 'hamstrings', 'glutes', 'calves'],
   upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], lower: ['quads', 'hamstrings', 'glutes', 'calves', 'abs'], full: ['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'abs'] };
-const DN = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower', full: 'Full Body' }; // day and program names are English in every language (2.4.0)
+// women (profile gender 'f'): lower-body days lead with glutes (2.4.0)
+const MF = { legs: ['glutes', 'hamstrings', 'quads', 'adductors', 'calves'], lower: ['glutes', 'hamstrings', 'quads', 'adductors', 'abs'], full: ['glutes', 'quads', 'back', 'hamstrings', 'shoulders', 'abs'],
+  gh: ['glutes', 'hamstrings', 'adductors', 'abs'], gq: ['glutes', 'quads', 'calves', 'abs'], ub: ['back', 'shoulders', 'chest', 'triceps', 'biceps'] };
+const DN = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower', full: 'Full Body', gh: 'Glutes & Hamstrings', gq: 'Glutes & Quads', ub: 'Upper' }; // day and program names are English in every language (2.4.0)
 // days: which day counts the split fits. plan(n) -> [[name, muscles]]
 export const SPLITS = {
+  glute: { days: [3, 4, 5], women: true, name: 'Glute Focus', sub: ['تركيز على الجلوتس والرجل، ويوم أو اتنين للجزء العلوي', 'تركيز على الأرداف والأرجل، ويوم أو يومان للجزء العلوي', 'Glutes and legs first, with one or two upper days'], plan: n => (n === 3 ? ['gh', 'ub', 'gq'] : n === 4 ? ['gh', 'ub', 'gq', 'ub'] : ['gh', 'ub', 'gq', 'ub', 'full']) },
   ppl: { days: [3, 6], name: 'Push / Pull / Legs', sub: ['دفع، سحب، رجل', 'دفع، سحب، أرجل', 'Push, pull, legs'], plan: n => (n === 6 ? ['push', 'pull', 'legs', 'push', 'pull', 'legs'] : ['push', 'pull', 'legs']) },
   ul: { days: [2, 4], name: 'Upper / Lower', sub: ['نص فوق ونص تحت', 'جزء علوي وجزء سفلي', 'Upper body and lower body'], plan: n => (n === 4 ? ['upper', 'lower', 'upper', 'lower'] : ['upper', 'lower']) },
   ulf: { days: [3], name: 'Upper / Lower / Full Body', sub: ['يوم فوق، يوم تحت، يوم جسم كامل', 'يوم علوي، يوم سفلي، يوم جسم كامل', 'Upper day, lower day, full-body day'], plan: () => ['upper', 'lower', 'full'] },
@@ -154,12 +158,12 @@ export function englishNames(p) {
   p.days.forEach(d => { if (d && OLD_DAY[d.name]) { d.name = OLD_DAY[d.name]; ch = true; } });
   return ch;
 }
-export const splitsFor = n => Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n));
-export function splitProgram(key, n, name) {
+export const splitsFor = (n, gender) => Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n) && (!SPLITS[k].women || gender === 'f'));
+export function splitProgram(key, n, name, gender) {
   const S = SPLITS[key] || SPLITS.custom; const kinds = S.plan(n); const seen = {};
   const days = kinds.map((k, i) => {
     let dn, mus;
-    if (BRO[k]) { dn = BRO[k][0]; mus = BRO[k][1]; } else if (k) { dn = DN[k]; mus = M[k]; } else { dn = 'Day ' + (i + 1); mus = []; }
+    if (BRO[k]) { dn = BRO[k][0]; mus = BRO[k][1]; } else if (k) { dn = DN[k]; mus = (gender === 'f' && MF[k]) || M[k] || MF[k]; } else { dn = 'Day ' + (i + 1); mus = []; }
     if (k && kinds.filter(x => x === k).length > 1) { seen[k] = (seen[k] || 0) + 1; dn += ' ' + 'ABCDEF'[seen[k] - 1]; }
     return { id: uid36(), name: dn, muscles: mus.slice(), exercises: [] };
   });
