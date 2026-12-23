@@ -1,7 +1,7 @@
 // Feeds the Android home-screen widget (today's workout + calories left) and handles the long-press icon shortcuts.
 import { db, onChange, dateKey } from './store.js';
 import { L, LF } from './i18n.js';
-import { targets, eatenToday, burnedToday, nextDay } from './calc.js';
+import { targets, eatenToday, nextDay } from './calc.js';
 import { widgetUpdate } from './device.js';
 import { isNative } from './billing.js';
 import { hasFull } from './ent.js';
@@ -12,7 +12,7 @@ function push() {
   const data = {
     head: L('تمرين النهارده', 'تمرين اليوم', "Today's workout"),
     workout: d ? (done ? L('خلّصته ✓', 'أنهيته ✓', 'Done ✓') : d.name) : L('اختار روتين', 'اختر روتينًا', 'Pick a routine'),
-    kcal: tg ? String(Math.max(0, Math.round(tg.kcal - e.k + burnedToday()))) : '—',
+    kcal: tg ? String(Math.max(0, Math.round(tg.kcal - e.k))) : '—',
     kcalLabel: tg ? L('سعرات فاضلة', 'سعرات متبقية', 'kcal left') : L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'),
     start: L('ابدأ', 'ابدأ', 'Start'), meal: L('سجّل أكل', 'سجّل طعامًا', 'Log food')
   };

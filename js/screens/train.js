@@ -4,13 +4,13 @@ import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel, artImg, hero } from '../ui.js';
 import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
 import { mediaHTML } from '../media.js';
-import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
+import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, wEdit, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
 import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
 import { cardSheet } from '../card.js';
 import { isAdmin } from '../store.js';
 import { prCelebrate, pop } from '../fx.js';
 import { restShow, restClear } from '../device.js';
-import { deloadOn } from '../calc.js';
+import { deloadOn, liveMs, liveIdle, liveTouch, liveMin } from '../calc.js';
 const noteT = x => Array.isArray(x && x.note) ? L(...x.note) : String((x && x.note) || '');
 import { report } from '../report.js';
 const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'بلاطات', 'Plates');
@@ -225,7 +225,8 @@ function altSheet(e, onPick) {
 // ---------------- Live workout ----------------
 act('startDay', el => {
   const id = el.dataset.v; const p = db.program; const d = p && p.days.find(x => x.id === id); if (!d) return;
-  if (db.live && db.live.dayId === id) return go('log');
+  if (db.live && db.live.dayId === id && db.live.ex.length) return go('log');
+  if (!d.exercises.length) { V.bDay = p.days.indexOf(d); toast(L('اليوم ده فاضي، ضيف تمارينه الأول', 'هذا اليوم فارغ، أضف تمارينه أولًا', 'This day is empty. Add its exercises first.'), 3000); return go('builder'); }
   const begin = () => {
     db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const u = unitOf(name); const last = lastSession(hKey({ name, u })); const same = (x.u || '') === u; // saved weights count only in the same unit
       return { id: e ? e.id : '', name, u, rep: x.rep || '8-12', note: x.note || '', ss: !!x.ss, plan: x.sets.length, sets: x.sets.map((s, j) => ({ w: (same && s.w) || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
@@ -239,7 +240,7 @@ function restTick() {
   const L0 = db.live; const box = document.getElementById('restBox'); if (!L0 || !box) { clearInterval(restIv); restIv = null; return; }
   const left = Math.max(0, Math.ceil(((L0.restEnd || 0) - Date.now()) / 1000));
   const t = document.getElementById('restT'), b = document.getElementById('restB'), c = document.getElementById('clockT');
-  if (c) { const s = Math.floor((Date.now() - L0.start) / 1000); c.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  if (c) { const s = Math.floor(liveMs(L0) / 1000); const idle = liveIdle(L0); c.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + (idle ? ' ❚❚' : ''); c.title = idle ? L('العداد واقف لحد ما تكمّل', 'العداد متوقف حتى تتابع', 'Paused until you continue') : ''; }
   if (t) t.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   // the ring fills as the rest goes by; at the end it stays full for a moment
   const over = L0.restEnd && left === 0 && Date.now() - L0.restEnd < 2000, show = left > 0 || over;
@@ -251,7 +252,7 @@ function restTick() {
 }
 route('log', {
   full: true, render: () => {
-    const lv = db.live; if (!lv) { setTimeout(() => go('train', true)); return ''; }
+    const lv = db.live; if (!lv || !lv.ex.length) { db.live = null; setTimeout(() => go('train', true)); return ''; }
     const i = Math.min(lv.i, lv.ex.length - 1); const x = lv.ex[i]; const e = exFind(x.id || x.name);
     const last = lastSession(hKey(x)); const pl = x.u === 'pl';
     const rows = x.sets.map((s, j) => { const ls = !s.drop && last && last.sets[j - x.sets.slice(0, j).filter(z => z.drop).length]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
@@ -284,7 +285,7 @@ act('warmup', () => {
   const x = curEx(), e = exFind(x.id || x.name), pl = x.u === 'pl', sg = suggest(x, e); const w = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0);
   sheet(`<h2>${L('مجموعات تسخين', 'مجموعات إحماء', 'Warm-up sets')}</h2><p class="p sm">${LF('قبل {0} {1}. راحة قصيرة بينهم، ومش بيتسجلوا في أوزانك.', 'قبل {0} {1}. راحة قصيرة بينها، ولا تُسجَّل في أوزانك.', 'Before {0} {1}. Short rests, and they are not logged.', [w, pl ? unitT('#pl') : kgT()])}</p><div class="card flat">${warmup(w, pl, e && e.eq).map((s, i) => `<div class="item" style="cursor:default"><span class="ic num">${i + 1}</span><span class="grow num" style="font-size:18px">${s.w} <span class="p sm">${pl ? unitT('#pl') : kgT()}</span></span><span class="num ltr" style="font-size:16px">× ${s.r}</span></div>`).join('')}</div>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`);
 });
-const curEx = () => db.live.ex[Math.min(db.live.i, db.live.ex.length - 1)];
+const curEx = () => { liveTouch(db.live); return db.live.ex[Math.min(db.live.i, db.live.ex.length - 1)]; };
 // kg <-> number of plates, remembered per exercise. Sets already ticked move to the new unit too.
 act('unitTog', () => {
   const x = curEx(); const done = x.sets.filter(s => s.done); done.forEach(s => wUndo(hKey(x), s.w, s.r)); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)];
@@ -298,8 +299,10 @@ act('platePick', el => {
   sheet(`<h2>${L('كام بلاطة؟', 'كم بلاطة؟', 'How many plates?')}</h2><p class="p sm">${['bar', 'db', 'smith', 'bw'].includes((exFind(curEx().id || curEx().name) || {}).eq) ? L('عدد البلاطات اللي مركّبها.', 'عدد البلاطات التي تستخدمها.', 'How many plates you loaded.') : L('عدّ البلاطات من فوق لحد مكان المسمار.', 'عُدّ البلاطات من الأعلى حتى موضع المسمار.', 'Count from the top down to the pin.')}</p><div class="plates">${Array.from({ length: 30 }, (_, i) => `<button type="button" class="${i + 1 === now ? 'on' : ''}" data-a="plateSet" data-j="${j}" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>`);
 });
 act('plateSet', el => { const x = curEx(), j = Number(el.dataset.j), old = x.sets[j].w; x.sets.forEach((s, i) => { if (i === j || (i > j && !s.done && (!s.w || s.w === old))) s.w = el.dataset.v; }); save({ local: true }); closeSheet(); rerender(); });
-act('setW', el => { curEx().sets[Number(el.dataset.j)].w = el.value; save({ local: true }); });
-act('setR', el => { curEx().sets[Number(el.dataset.j)].r = el.value; save({ local: true }); });
+// a set that is already ticked is corrected in the history too
+const setVal = (el, f) => { const x = curEx(), s = x.sets[Number(el.dataset.j)], was = [s.w, s.r]; s[f] = el.value; if (s.done) wEdit(hKey(x), was[0], was[1], s.w, s.r, s.drop ? 'drop' : ''); save({ local: !s.done }); };
+act('setW', el => setVal(el, 'w'));
+act('setR', el => setVal(el, 'r'));
 act('setDone', el => {
   const x = curEx(), j = Number(el.dataset.j), s = x.sets[j];
   if (s.done) { s.done = false; wUndo(hKey(x), s.w, s.r); save(); rerender(); return; }
@@ -324,7 +327,7 @@ act('setDone', el => {
 });
 act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv.restEnd || Date.now()) + Number(el.dataset.v) * 1000); lv.restLen = Math.max(lv.restLen || 0, Math.ceil((lv.restEnd - Date.now()) / 1000)); lv.restBuzz = false; soundReady(); restAlert(lv.restEnd); restShow(lv.restEnd); save({ local: true }); restTick(); });
 act('restSkip', () => { db.live.restEnd = 0; restAlert(0); restClear(); save({ local: true }); restTick(); });
-act('logGo', el => { db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
+act('logGo', el => { liveTouch(db.live); db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
 // drop set: right after the last ticked set, about 25% lighter, no rest before it
 act('logDrop', () => { const x = curEx(); let j = -1; x.sets.forEach((z, k) => { if (z.done) j = k; }); if (j < 0) return; const w0 = n(x.sets[j].w); const step = x.u === 'pl' ? 1 : 2.5;
   const w = w0 ? String(x.u === 'pl' ? Math.max(1, Math.round(w0 * 0.75)) : Math.max(step, Math.round(w0 * 0.75 / step) * step)) : '';
@@ -345,14 +348,14 @@ act('logSwap', () => { const x = curEx(); const e = exFind(x.id || x.name); if (
   altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); x.id = ne.id; x.name = name; x.u = unitOf(name); x.plan = x.plan || x.sets.length; const last = lastSession(hKey(x)); x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
     db.live.prs[hKey(x)] = db.prs[hKey(x)] ? n(db.prs[hKey(x)].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
 act('logClose', () => go('train'));
-act('logFinish', () => {
-  const lv = db.live; const doneSets = lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
-  const finish = () => { restClear();
-    const min = Math.max(1, Math.round((Date.now() - lv.start) / 60000));
+const doneCount = lv => lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
+function saveLive(lv, at = Date.now()) {
+    const doneSets = doneCount(lv); restClear();
+    const min = liveMin(lv, doneSets, at);
     const pls = lv.ex.filter(x => x.u === 'pl' && x.sets.some(z => z.done)).length; // plates are not kg: left out of the volume
     const vol = lv.ex.reduce((s, x) => x.u === 'pl' ? s : s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
     const prs = lv.ex.map(hKey).filter(k => db.prs[k] && n(db.prs[k].w) > (lv.prs[k] || 0) && (lv.prs[k] || 0) > 0).map(k => ({ name: k, w: db.prs[k].w, r: db.prs[k].r, was: lv.prs[k] }));
-    const k = dateKey(); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets, pls });
+    const k = dateKey(at); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets, pls });
     const kk = Object.keys(db.wlog).sort(); while (kk.length > 400) delete db.wlog[kk.shift()];
     // previous session of the same day for the volume comparison
     const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name)).slice(-1).filter(z => (z.pls || 0) === pls).map(z => z.vol)[0] || 0; // compare only like with like
@@ -360,8 +363,17 @@ act('logFinish', () => {
       // remember the weights for next time
       const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) { if ((x.u || '') !== (L0.u || '')) { x.sets.forEach(s => { s.w = ''; }); if (L0.u) x.u = L0.u; else delete x.u; } const norm = L0.sets.filter(z => !z.drop); x.sets.forEach((s, m) => { if (norm[m] && norm[m].done) s.w = norm[m].w; }); } }); }
     V.done = { name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev };
-    db.live = null; save(); restAlert(0); planReminders(); go('done', true);
-  };
+    db.live = null; save(); restAlert(0); planReminders();
+}
+// a workout forgotten open (nothing done for 3 hours) ends by itself, on its own day and with its real time
+export function closeStale() {
+  const lv = db.live; if (!lv) return; const last = lv.last || lv.start; if (Date.now() - last < 3 * 36e5) return;
+  if (!doneCount(lv)) { db.live = null; save({ local: true }); return; }
+  saveLive(lv, last); V.done = null; toast(LF('تمرين {0} كان لسه مفتوح، قفلناه وحفظناه.', 'تمرين {0} كان مفتوحًا، أغلقناه وحفظناه.', 'Your {0} workout was still open. We closed and saved it.', [lv.name]), 4500); rerender();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D.ex) closeStale(); });
+act('logFinish', () => {
+  const lv = db.live; const doneSets = doneCount(lv); const finish = () => { saveLive(lv); go('done', true); };
   if (!doneSets) confirmSheet(L('تقفل التمرين؟', 'إغلاق التمرين؟', 'End workout?'), L('ما علّمتش على أي مجموعة.', 'لم تعلّم أي مجموعة.', 'You did not tick any set.'), L('اقفله', 'أغلقه', 'End it'), L('كمّل', 'تابع', 'Keep going'), () => { db.live = null; save(); restAlert(0); restClear(); go('train', true); });
   else finish();
 });

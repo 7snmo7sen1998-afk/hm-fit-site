@@ -80,12 +80,12 @@ route('today', {
     let ringCard = '';
     if (!hasFull()) ringCard = lockedNumber();
     else if (t) {
-      const left = Math.max(0, t.kcal - e.k + burned);
+      const left = Math.max(0, t.kcal - e.k); // the goal already counts the training days (targets), so the burned calories are not added again
       const inner = `${num(fmt(left), 34)}<span class="p sm">${L('فاضلك', 'المتبقي', 'left')}</span>`;
-      ringCard = `<div class="card" style="gap:16px"><div class="row" style="gap:16px">${ring(e.k, t.kcal + burned, 128, inner)}<div class="col grow" style="gap:12px">
+      ringCard = `<div class="card" style="gap:16px"><div class="row" style="gap:16px">${ring(e.k, t.kcal, 128, inner)}<div class="col grow" style="gap:12px">
 <div class="col" style="gap:2px"><span class="p sm">${L('أكلت', 'أكلت', 'Eaten')}</span>${num(fmt(e.k), 22)}</div>
 <div class="col" style="gap:2px"><span class="p sm">${L('هدفك', 'هدفك', 'Goal')}</span>${num(fmt(t.kcal), 22)}</div>
-<div class="col" style="gap:2px"><span class="p sm">${L('حرقت في التمرين', 'حرقت في التمرين', 'Burned')}</span>${num(fmt(burned), 22, 'var(--acc2)')}</div></div></div>
+<div class="col" style="gap:2px"><span class="p sm">${L('حرقت في التمرين', 'حرقت في التمرين', 'Burned')}</span>${num(fmt(burned), 22, 'var(--acc2)')}${burned ? `<span class="p xs">${L('محسوبة أصلًا في هدفك', 'محسوبة ضمن هدفك', 'Already counted in your goal')}</span>` : ''}</div></div></div>
 <div class="row" style="gap:12px">${macro(L('بروتين', 'بروتين', 'Protein'), e.p, t.protein, 'var(--p)')}${macro(L('كارب', 'كربوهيدرات', 'Carbs'), e.c, t.carbs, 'var(--c)')}${macro(L('دهون', 'دهون', 'Fat'), e.f, t.fat, 'var(--f)')}</div>
 ${btn(L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'soft sm', 'plus', 'data-v="logfood"')}</div>`;
     } else ringCard = `<div class="card"><h2>${L('احسب رقمك اليومي', 'احسب رقمك اليومي', 'Get your daily number')}</h2><p class="p">${L('اكتب وزنك وطولك ونحسبلك السعرات والبروتين.', 'أدخل وزنك وطولك لنحسب السعرات والبروتين.', 'Add your weight and height to get calories and protein.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', '', '', 'data-v="settings/profile"')}</div>`;

@@ -112,12 +112,14 @@ ${btn(L('ضيف أكل من عندك', 'أضف طعامًا من عندك', 'Add
 });
 act('logMode', el => { V.logMode = Number(el.dataset.v); rerender(); });
 let fqT = null; act('fq', el => { V.fq = el.value; clearTimeout(fqT); fqT = setTimeout(() => { V.fqFocus = true; rerender(); }, 250); });
-act('flogDel', el => { const k = dateKey(); db.flog[k] = (db.flog[k] || []).filter(x => String(x.t) !== el.dataset.v); save(); rerender(); });
+act('flogDel', el => { const k = dateKey(); const x = (db.flog[k] || []).find(z => String(z.t) === el.dataset.v); db.flog[k] = (db.flog[k] || []).filter(z => z !== x);
+  if (x && x.meal != null && !db.flog[k].some(z => z.meal === x.meal) && db.mealDone && db.mealDone[k]) db.mealDone[k] = db.mealDone[k].filter(m => m !== x.meal); // the whole meal was deleted: it is not ticked any more
+  save(); rerender(); });
 function qtySheet(title, per100, defG, unitLabel, onAdd) {
   const s = sheet(`<h2>${esc(title)}</h2><label class="field">${L('الكمية بالجرام', 'الكمية بالجرام', 'Amount in grams')}<input class="input" type="number" inputmode="decimal" id="qG" value="${defG}"></label><p class="p sm">${esc(unitLabel)}</p><div class="card tight"><div class="row" id="qOut"></div></div>${btn(L('سجّل', 'سجّل', 'Log'), '', '', 'check', 'id="qOk"')}`);
   const upd = () => { const g = n(s.querySelector('#qG').value); s.querySelector('#qOut').innerHTML = `<span class="grow">${num(Math.round(per100.k * g / 100), 22)} <span class="p sm">${L('سعر', 'سعرة', 'kcal')}</span></span><span class="p">${L('بروتين ', 'بروتين ', 'Protein ')}${Math.round(per100.p * g / 10) / 10} ${L('جم', 'جم', 'g')}</span>`; };
   s.querySelector('#qG').oninput = upd; upd();
-  s.querySelector('#qOk').onclick = () => { const g = n(s.querySelector('#qG').value); if (!(g > 0)) return; onAdd(g); closeSheet(); toast(L('اتسجل', 'تم التسجيل', 'Logged')); rerender(); };
+  s.querySelector('#qOk').onclick = () => { const g = n(s.querySelector('#qG').value); if (!(g > 0 && g <= 5000)) return toast(L('اكتب كمية صح', 'أدخل كمية صحيحة', 'Enter a valid amount')); onAdd(g); closeSheet(); toast(L('اتسجل', 'تم التسجيل', 'Logged')); rerender(); };
 }
 act('foodAdd', el => { const f = D.foodById[el.dataset.v]; qtySheet(foodName(f), f, f.m.g || 100, foodMeasure(f) + (f.m.g ? ` = ${f.m.g} ${L('جم', 'جم', 'g')}` : ''), g => logFood({ n: foodName(f), g, kc: Math.round(f.k * g / 100), p: Math.round(f.p * g / 10) / 10, c: Math.round(f.c * g / 100), f: Math.round(f.f * g / 100) })); });
 act('myFoodAdd', el => { const f = (db.myFoods || []).find(x => x.id === el.dataset.v); if (!f) return; const per = { k: f.k / f.ug * 100, p: f.p / f.ug * 100 }; qtySheet(f.n, per, f.ug, `${f.u} = ${f.ug} ${L('جم', 'جم', 'g')}`, g => logFood({ n: f.n, g, kc: Math.round(per.k * g / 100), p: Math.round(per.p * g / 10) / 10, c: Math.round((f.c || 0) / f.ug * g), f: Math.round((f.f || 0) / f.ug * g) })); });
@@ -125,7 +127,7 @@ act('myFoodNew', () => {
   const s = sheet(`<h2>${L('أكل من عندك', 'طعام من عندك', 'My own food')}</h2><p class="p sm">${L('بيتحفظ عندك بس، ومحدش بيشوفه.', 'يُحفظ لديك فقط ولا يراه أحد.', 'Saved privately, only for you.')}</p>
 <label class="field">${L('الاسم', 'الاسم', 'Name')}<input class="input" id="mfN"></label><div class="row" style="gap:8px"><label class="field grow">${L('الكمية (جم)', 'الكمية (جم)', 'Serving (g)')}<input class="input" type="number" id="mfG" value="100"></label><label class="field grow">${L('سعرات', 'سعرات', 'kcal')}<input class="input" type="number" id="mfK"></label></div>
 <div class="row" style="gap:8px"><label class="field grow">${L('بروتين', 'بروتين', 'Protein')}<input class="input" type="number" id="mfP"></label><label class="field grow">${L('كارب', 'كربوهيدرات', 'Carbs')}<input class="input" type="number" id="mfC"></label><label class="field grow">${L('دهون', 'دهون', 'Fat')}<input class="input" type="number" id="mfF"></label></div>${btn(L('احفظ', 'احفظ', 'Save'), '', '', '', 'id="mfOk"')}`);
-  s.querySelector('#mfOk').onclick = () => { const g = id => s.querySelector(id).value; const nm = g('#mfN').trim(); if (!nm || !(n(g('#mfK')) >= 0) || !(n(g('#mfG')) > 0)) return toast(L('اكتب الاسم والسعرات', 'اكتب الاسم والسعرات', 'Enter the name and calories'));
+  s.querySelector('#mfOk').onclick = () => { const g = id => s.querySelector(id).value; const nm = g('#mfN').trim(); if (!nm || g('#mfK') === '' || !(n(g('#mfK')) >= 0) || !(n(g('#mfG')) > 0)) return toast(L('اكتب الاسم والسعرات', 'اكتب الاسم والسعرات', 'Enter the name and calories'));
     db.myFoods = db.myFoods || []; db.myFoods.push({ id: 'my' + Date.now().toString(36), n: nm.slice(0, 40), ug: n(g('#mfG')), u: n(g('#mfG')) + ' ' + L('جم', 'جم', 'g'), k: n(g('#mfK')), p: n(g('#mfP')), c: n(g('#mfC')), f: n(g('#mfF')) }); save(); closeSheet(); rerender(); };
 });
 act('photoPick', async el => {

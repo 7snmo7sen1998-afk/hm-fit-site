@@ -30,12 +30,28 @@ export function wAdd(name, w, r, note = '') {
   else if (pr && epley(w, r) > (pr.rm || 0)) pr.rm = epley(w, r);
   if (!db.wdays.includes(k)) { db.wdays.push(k); if (db.wdays.length > 400) db.wdays = db.wdays.slice(-400); }
 }
+// today's numbers and the record of an exercise again from its sets, after a set was corrected or un-ticked
+function recount(name, k) {
+  const day = (db.weights[name] || []).filter(x => x.s === k), H = db.whist[name] || [], row = H.find(h => h.k === k); if (!row) return;
+  if (!day.length) H.splice(H.indexOf(row), 1);
+  else { row.sets = day.length; row.vol = day.reduce((s, x) => s + Math.round(n(x.w) * n(x.r)), 0); row.max = Math.max(0, ...day.map(x => n(x.w))); row.rm = Math.max(0, ...day.map(x => epley(x.w, x.r))); }
+  const pr = db.prs[name]; if (!pr || pr.d !== k) return;
+  const best = H.slice().sort((a, b) => b.max - a.max || String(a.k).localeCompare(String(b.k)))[0]; if (!best || !(best.max > 0)) { delete db.prs[name]; return; }
+  const s = (db.weights[name] || []).find(x => x.s === best.k && n(x.w) === best.max); db.prs[name] = { w: String(best.max), r: s ? String(s.r) : '', d: best.k, rm: Math.max(0, ...H.map(h => n(h.rm))) };
+}
+// a ticked set whose weight or reps were corrected afterwards
+export function wEdit(name, w0, r0, w, r, note = '') {
+  const k = dateKey(), a = db.weights[name] || []; const x = a.find(z => z.s === k && String(z.w) === String(w0) && String(z.r) === String(r0));
+  if (!x) { if (w || r) wAdd(name, w, r, note); return; }
+  if (!w && !r) return wUndo(name, w0, r0);
+  x.w = String(w); x.r = String(r); recount(name, k);
+  const pr = db.prs[name]; if (n(w) > 0 && (!pr || n(w) > n(pr.w))) db.prs[name] = { w: String(w), r: String(r), d: k, rm: Math.max(epley(w, r), (pr && pr.rm) || 0) };
+}
 // remove the latest set logged today for an exercise (un-tick)
 export function wUndo(name, w, r) {
   const a = db.weights[name] || []; const k = dateKey();
   const i = a.findIndex(x => x.s === k && String(x.w) === String(w) && String(x.r) === String(r)); if (i < 0) return;
-  a.splice(i, 1); const H = db.whist[name] || []; const row = H.find(h => h.k === k);
-  if (row) { row.sets--; row.vol -= Math.round(n(w) * n(r)); if (row.sets <= 0) H.splice(H.indexOf(row), 1); }
+  a.splice(i, 1); recount(name, k);
 }
 // weight unit per exercise: kg, or number of plates on the machine's stack. Plates keep their own history, so kg charts and bests stay right.
 export const isPl = key => /#pl$/.test(key || '');
@@ -83,14 +99,14 @@ export function weeklyMuscles(now = Date.now()) {
 export const loggedNames = () => Object.keys(db.whist || {}).concat(Object.keys(db.weights || {})).filter((v, i, a) => a.indexOf(v) === i && exHist(v).length);
 // ---------- targets (Mifflin-St Jeor; activity from training days) ----------
 export function targets(p = db.profile) {
-  const w = n(p.weight), h = n(p.height), a = n(p.age) || 27;
-  if (!(w > 0) || !(h > 0)) return null;
+  const w = n(p.weight), h = n(p.height), a = Math.max(12, Math.min(95, n(p.age) || 27));
+  if (!(w >= 25 && w <= 300) || !(h >= 100 && h <= 250)) return null; // a typing slip never becomes a calorie target
   const bmr = 10 * w + 6.25 * h - 5 * a + (p.gender === 'f' ? -161 : 5);
   const act = ({ 2: 1.375, 3: 1.45, 4: 1.55, 5: 1.6, 6: 1.7 })[Math.max(2, Math.min(6, n(p.days) || 3))];
   let k = bmr * act; const g = p.goal;
   if (g === 'lose') k *= 0.8; else if (g === 'gain') k *= 1.1;
   const floor = p.gender === 'f' ? 1200 : 1500; const low = k < floor; k = Math.max(k, floor);
-  if (n(p.kcalOverride) > 0) k = n(p.kcalOverride);
+  if (n(p.kcalOverride) > 0) k = Math.max(floor, n(p.kcalOverride)); // never under the safe minimum
   const kcal = Math.round(k / 50) * 50;
   const protein = Math.round(w * (g === 'lose' ? 2.0 : g === 'gain' ? 1.8 : 1.6));
   const fat = Math.round(kcal * 0.27 / 9), carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
@@ -313,7 +329,20 @@ export function deloadDue(now = Date.now()) {
 }
 export function startDeload(now = Date.now()) { db.deload = { until: now + 7 * 864e5, last: now, snooze: 0 }; }
 export function snoozeDeload(now = Date.now()) { db.deload = Object.assign({}, db.deload, { snooze: now + 14 * 864e5 }); }
-export function logFood(entry) { const pBefore = eatenToday().p; const k = dateKey(); db.flog[k] = db.flog[k] || []; db.flog[k].push(Object.assign({ t: Date.now() }, entry)); const ks = Object.keys(db.flog).sort(); while (ks.length > 60) delete db.flog[ks.shift()]; save();
+export function logFood(entry) { const pBefore = eatenToday().p; const k = dateKey(); db.flog[k] = db.flog[k] || []; let t = Date.now(); while (db.flog[k].some(x => x.t === t)) t++; /* its own id, so deleting one never deletes the rest of the meal */ db.flog[k].push(Object.assign({ t }, entry)); const ks = Object.keys(db.flog).sort(); while (ks.length > 60) delete db.flog[ks.shift()]; save();
   try { const t = targets(); if (t && pBefore < t.protein && eatenToday().p >= t.protein) window.dispatchEvent(new CustomEvent('hmfit-protein')); } catch (e) { } }
+// ---------- workout time ----------
+// Only training time counts: a pause longer than 10 minutes adds 10 minutes, so a workout left open does not keep counting.
+const IDLE = 10 * 60e3;
+export const liveMs = (lv, now = Date.now()) => (lv.act || 0) + Math.min(Math.max(0, now - (lv.last || lv.start)), IDLE);
+export const liveIdle = (lv, now = Date.now()) => now - (lv.last || lv.start) >= IDLE;
+export function liveTouch(lv, now = Date.now()) { lv.act = liveMs(lv, now); lv.last = now; }
+// most a workout can take for its number of sets (6 minutes a set with rest, plus 15 to warm up)
+const maxMin = sets => n(sets) * 6 + 15;
+// a saved time above that is a workout that was left open: use the usual time for its sets
+export const realMin = (min, sets) => n(min) > maxMin(sets) ? Math.round(n(sets) * 3 + 6) : Math.max(1, Math.round(n(min)));
+// sets ticked all together at the end: the usual time for that many sets, never more than the clock
+export const liveMin = (lv, sets, now = Date.now()) => Math.max(1, Math.round(Math.min(maxMin(sets), (now - lv.start) / 60e3, Math.max(liveMs(lv, now) / 60e3, sets * 2.6 + 6))));
+export function fixTimes() { let ch = false; Object.values(db.wlog || {}).forEach(a => (a || []).forEach(x => { const m = realMin(x.min, x.sets); if (m < n(x.min)) { x.min = m; ch = true; } })); return ch; } // times saved before 2.4.1
 // strength training ~5 MET (2024 Adult Compendium, general weight training), minutes from finished sessions today
-export function burnedToday() { const L = (db.wlog || {})[dateKey()] || []; const min = L.reduce((s, x) => s + n(x.min), 0); return Math.round(5 * (n(db.profile.weight) || 70) * min / 60); }
+export function burnedToday() { const L = (db.wlog || {})[dateKey()] || []; const min = L.reduce((s, x) => s + realMin(x.min, x.sets), 0); return L.length ? Math.round(5 * Math.max(30, Math.min(200, n(db.profile.weight) || 70)) * min / 60) : 0; }

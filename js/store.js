@@ -29,61 +29,114 @@ export function load() {
   if (!db || typeof db !== 'object') db = blankDB();
   migrate();
 }
-let cloudT = null;
+let cloudT = null, fullAt = 0;
+const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(db)); return true; } catch (e) { return false; } };
 export function save(opts = {}) {
-  db._u = Date.now();
-  try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch (e) { return false; }
+  db._u = Date.now(); const ok = store();
+  if (!ok && !opts.quiet && Date.now() - fullAt > 60000) { fullAt = Date.now(); dispatchEvent(new Event('hmfit-full')); } // app.js tells the user; the cloud copy still goes out
   if (!opts.local) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 4000); }
-  return true;
+  return ok;
 }
 // device-only data (progress photos never leave the phone)
 function cloudSnap() {
   const c = JSON.parse(JSON.stringify(db));
   (c.body || []).forEach(b => { if (b && b.photo && String(b.photo).startsWith('data:')) b.photo = ''; });
   if (c.profile && c.profile.photo && String(c.profile.photo).startsWith('data:')) c.profile.photo = '';
-  delete c.live;
+  delete c.live; delete c._uid; delete c._su; delete c._guest; // sync marks belong to this device
   return JSON.stringify(c);
 }
 export const isAdmin = () => !!(S.user && ADMINS.includes(String(S.user.email || '').toLowerCase()));
 const fs = () => window.firebase.firestore();
 const userRef = () => fs().collection('users').doc(S.user.uid);
+// Sync marks kept on the device: db._uid = the account this data belongs to, db._su = the version last seen in the cloud,
+// db._guest = made before signing in. Nothing is written to the cloud until its copy was read once (S.synced), so a new phone can never blank an account.
+let pushU = 0;
 export function pushCloud() {
-  if (!S.fbOK || !S.user || window.__hmDeleting) return Promise.resolve(false); // never write back while the account is being deleted
-  const u = db._u || Date.now(); const p = db.profile;
+  cloudT = null;
+  if (!S.fbOK || !S.user || !S.synced || window.__hmDeleting) return Promise.resolve(false); // never write back while the account is being deleted
+  const u = db._u || Date.now(), uid = S.user.uid; const p = db.profile; pushU = Math.max(pushU, u);
   return userRef().collection('data').doc('main').set({ db: cloudSnap(), updatedAt: Date.now(), u }, { merge: true })
-    .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: p.dname || S.user.displayName || '', region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',
+    .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: String(p.dname || S.user.displayName || '').slice(0, 80), region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',
       theme: p.theme || 'night_lime', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now() }, { merge: true }))
-    .then(() => true).catch(() => false);
+    .then(() => { if (S.user && S.user.uid === uid && db._uid === uid) { db._su = Math.max(db._su || 0, u); store(); } return true; }).catch(() => false);
 }
 export function flush() { if (cloudT) { clearTimeout(cloudT); cloudT = null; pushCloud(); } }
-function onUser(u) {
-  S.user = u; S.sub = null;
-  if (!u) { S.ready = true; emit(); return; }
-  userRef().onSnapshot(snap => {
-    const s = snap.exists ? snap.data() : {};
-    const first = S.sub === null; S.sub = s;
-    if (first) {
-      const lu = db._u || 0;
-      if ((s.dataU || 0) > lu) {
-        userRef().collection('data').doc('main').get().then(dd => {
-          try {
-            const c = dd.exists ? JSON.parse(dd.data().db || 'null') : null;
-            if (c && (c._u || 0) > lu) {
-              const photos = {}; (db.body || []).forEach(b => { if (b && b.photo) photos[b.ts] = b.photo; });
-              (c.body || []).forEach(b => { if (b && !b.photo && photos[b.ts]) b.photo = photos[b.ts]; });
-              const live = db.live; db = c; if (live) db.live = live; migrate();
-              localStorage.setItem(LS_KEY, JSON.stringify(db));
-            }
-          } catch (e) { }
-          S.ready = true; emit();
-        }).catch(() => { S.ready = true; emit(); });
-        return;
+const some = o => !!o && Object.keys(o).length > 0;
+export const hasData = d => !!d && !!((d.profile && (d.profile.onboarded || d.profile.weight)) || d.program || some(d.whist) || some(d.weights) || some(d.flog) || some(d.wlog) || (d.body || []).length || (d.meas || []).length);
+// both copies changed: a wins, and days, sets, weigh-ins or photos that only b has are added, so nothing logged is lost
+export function mergeDB(a, b) {
+  const byKey = (x, y, k) => { const seen = new Set((x || []).map(z => z[k])); return (x || []).concat((y || []).filter(z => z && !seen.has(z[k]))); };
+  const out = a; const days = new Set(Object.keys(a.flog || {}));
+  out.mealDone = Object.assign({}, Object.fromEntries(Object.entries(b.mealDone || {}).filter(([k]) => !days.has(k))), a.mealDone);
+  for (const k of ['flog', 'wlog', 'unit']) out[k] = Object.assign({}, b[k], a[k]);
+  out.whist = Object.assign({}, a.whist); Object.entries(b.whist || {}).forEach(([nm, H]) => { out.whist[nm] = byKey(out.whist[nm], H, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); });
+  out.weights = Object.assign({}, a.weights); Object.entries(b.weights || {}).forEach(([nm, H]) => { const own = out.weights[nm] || [], have = new Set(own.map(x => x.s)); const all = own.concat(H.filter(x => x.s && !have.has(x.s))).sort((x, y) => String(y.s || '').localeCompare(String(x.s || '')));
+    const keep = [...new Set(all.map(x => x.s || ''))].slice(0, 3); out.weights[nm] = own.length ? all.filter(x => keep.includes(x.s || '')) : H; });
+  out.prs = Object.assign({}, a.prs); Object.entries(b.prs || {}).forEach(([nm, r]) => { if (!out.prs[nm] || parseFloat(r.w) > parseFloat(out.prs[nm].w)) out.prs[nm] = r; });
+  out.wdays = [...new Set((a.wdays || []).concat(b.wdays || []))].sort().slice(-400);
+  out.body = byKey(a.body, b.body, 'ts').sort((x, y) => (x.ts || 0) - (y.ts || 0)); addPhotos(out, b.body);
+  out.meas = byKey(a.meas, b.meas, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); out.myFoods = byKey(a.myFoods, b.myFoods, 'id');
+  out.program = a.program || b.program || null;
+  return out;
+}
+function addPhotos(d, list) {
+  (list || []).forEach(o => { if (!o || !String(o.photo || '').startsWith('data:')) return; const t = (d.body = d.body || []).find(x => x.ts === o.ts); if (t) t.photo = t.photo || o.photo; else d.body.push(o); });
+  d.body && d.body.sort((x, y) => (x.ts || 0) - (y.ts || 0));
+}
+// progress photos stay on the phone only, so signing out keeps them here for the same account (and the whole data when the last save could not reach the cloud)
+const keepKey = uid => 'hmfit_v5_' + uid;
+function keepLocal(uid, all) {
+  try {
+    const photos = (db.body || []).filter(b => b && String(b.photo || '').startsWith('data:')).map(b => ({ ts: b.ts, date: b.date, weight: b.weight || '', photo: b.photo }));
+    localStorage.removeItem(LS_KEY); if (photos.length || all) localStorage.setItem(keepKey(uid), JSON.stringify(all ? { db } : { photos })); else localStorage.removeItem(keepKey(uid));
+  } catch (e) { }
+}
+function takeKept(uid) { try { const k = JSON.parse(localStorage.getItem(keepKey(uid)) || 'null'); return k && k.profile ? { photos: k.body } : k; } catch (e) { return null; } } // before 2.4.1 the whole data was kept
+let syncing = false;
+async function sync(s, uid) {
+  if (syncing) return; syncing = true;
+  try {
+    const kept = takeKept(uid);
+    if (db._uid && db._uid !== uid) { db = blankDB(); migrate(); } // another account's data never goes into this one
+    if (kept && kept.db && !hasData(db)) { db = kept.db; db._uid = uid; migrate(); }
+    const mine = db._uid === uid, su = db._su || 0, cu = s.dataU || 0; let lu = db._u || 0, push = false;
+    if (mine && cu <= su) push = lu > su;
+    else {
+      const dd = cu ? await userRef().collection('data').doc('main').get() : null; if (!S.user || S.user.uid !== uid) return;
+      const c = dd && dd.exists ? JSON.parse(dd.data().db || 'null') : null; const old = db; lu = db._u || 0; // read again: something may have been logged while waiting
+      if (!hasData(c)) push = hasData(old);
+      else {
+        if (!hasData(old) || (mine && lu <= su)) { db = c; addPhotos(db, old.body); }
+        else { db = lu > cu && !old._guest ? mergeDB(old, c) : mergeDB(c, old); db._u = Date.now(); push = true; }
+        if (old.live) db.live = old.live; else delete db.live;
+        migrate(); const p = db.profile, q = old.profile || {}; p.healthOk = p.healthOk || q.healthOk; p.langPicked = p.langPicked || q.langPicked;
       }
-      if (lu > (s.dataU || 0)) pushCloud();
-      S.ready = true;
+      db._su = Math.max(cu, su);
     }
-    emit();
-  }, () => { S.ready = true; emit(); });
+    if (kept) addPhotos(db, kept.photos);
+    db._uid = uid; delete db._guest; S.synced = true; if (store() && kept) localStorage.removeItem(keepKey(uid));
+    if (push) pushCloud();
+  } finally { syncing = false; }
+}
+const SUBKEY = 'hmfit_sub';
+const subPart = s => ({ subUntil: s.subUntil || 0, plan: s.plan || '', blocked: !!s.blocked });
+let unsub = null, retryT = null;
+function onUser(u) {
+  if (unsub) { unsub(); unsub = null; } clearTimeout(retryT);
+  S.user = u; S.sub = null; S.synced = false; pushU = 0;
+  if (!u) { if (!db._uid && hasData(db) && !db._guest) { db._guest = 1; store(); } S.ready = true; emit(); return; }
+  try { const c = JSON.parse(localStorage.getItem(SUBKEY) || 'null'); if (c && c.uid === u.uid) S.sub = c; } catch (e) { } // the plan keeps working without internet until it ends
+  let seen = false;
+  const listen = () => { unsub = userRef().onSnapshot(async snap => {
+    if (!snap.exists && snap.metadata && snap.metadata.fromCache) { S.ready = true; emit(); return; } // offline: this is not an answer from the server
+    const s = snap.exists ? snap.data() : {}; const before = JSON.stringify(subPart(S.sub || {})); S.sub = s;
+    try { localStorage.setItem(SUBKEY, JSON.stringify(Object.assign({ uid: u.uid }, subPart(s)))); } catch (e) { }
+    let fresh = !seen; const other = (s.dataU || 0) > Math.max(db._su || 0, pushU) && !(snap.metadata && snap.metadata.hasPendingWrites);
+    if (!S.synced || other) { fresh = true; try { await sync(s, u.uid); } catch (e) { if (S.user === u) { clearTimeout(retryT); retryT = setTimeout(() => { if (S.user === u) { if (unsub) unsub(); listen(); } }, 20000); } } }
+    seen = true; S.ready = true;
+    if (fresh || JSON.stringify(subPart(s)) !== before) emit(); // our own saves come back here too: redrawing then would close the keyboard
+  }, () => { S.ready = true; emit(); }); };
+  listen();
 }
 export function initFirebase() {
   try {
@@ -137,9 +190,12 @@ export function sendEmailLink(email) {
   const url = native() ? 'https://hm-fit.com/' : location.origin + location.pathname;
   return window.firebase.auth().sendSignInLinkToEmail(email, { url, handleCodeInApp: true });
 }
-export function signOut() {
-  flush();
-  try { if (S.user) localStorage.setItem('hmfit_v5_' + S.user.uid, localStorage.getItem(LS_KEY) || ''); } catch (e) { }
-  return window.firebase.auth().signOut().then(() => { db = blankDB(); db.profile.onboarded = false; localStorage.removeItem(LS_KEY); emit(); });
+export async function signOut() {
+  const uid = S.user && S.user.uid; clearTimeout(cloudT); cloudT = null;
+  const ok = (db._uid === uid && (db._u || 0) <= (db._su || 0)) || await Promise.race([pushCloud(), new Promise(r => setTimeout(() => r(false), 6000))]);
+  await window.firebase.auth().signOut();
+  if (uid) keepLocal(uid, !ok && hasData(db)); try { localStorage.removeItem(LS_KEY); localStorage.removeItem(SUBKEY); } catch (e) { }
+  const fa = nativeAuth(); if (fa) fa.signOut().catch(() => { });
+  clearTimeout(cloudT); cloudT = null; db = blankDB(); migrate(); emit();
 }
 export function setDB(x) { db = x; migrate(); save(); }

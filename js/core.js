@@ -1,6 +1,6 @@
 // Router + action registry shared by all screens.
 export const A = {};           // actions: data-a="name" -> A.name(el, event)
-export const R = {};           // routes: 'path' -> {tab, render(params) -> html, mount(root, params), full}
+export const R = Object.create(null);           // routes: 'path' -> {tab, render(params) -> html, mount(root, params), full}
 export const act = (name, fn) => { A[name] = fn; };
 export const route = (path, def) => { R[path] = def; };
 export const V = {};           // view state that does not need saving
@@ -45,7 +45,7 @@ export const back = (fallback = 'today') => { if (canBack()) history.back(); els
 export function parse() {
   const raw = (V._hash || location.hash || '').replace(/^#\/?/, '');
   const [path, q] = raw.split('?'); const parts = path.split('/').filter(Boolean);
-  const params = {}; if (q) q.split('&').forEach(kv => { const [k, v] = kv.split('='); params[k] = decodeURIComponent(v || ''); });
+  const params = {}; if (q) q.split('&').forEach(kv => { const [k, v] = kv.split('='); try { params[k] = decodeURIComponent(v || ''); } catch (e) { params[k] = ''; } });
   for (let i = parts.length; i > 0; i--) { const key = parts.slice(0, i).join('/'); if (R[key]) return { key, rest: parts.slice(i), params }; }
   return { key: '', rest: [], params };
 }

@@ -40,7 +40,7 @@ ${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رس
     const cal = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('تقويم ', 'تقويم ', '') + fmtDate(now, { month: 'long' }), '03')}<div class="row base" style="gap:8px">${num(calLocked ? '—' : pct + '%', 26)}<span class="p sm">${L('من تمارينك اتعملت', 'من تمارينك أُنجزت', 'of your workouts done')}</span></div></div>${calLocked ? tag(L('باقة التمارين', 'باقة التمارين', 'Workout plan'), 'lock', 'lock') : ''}</div>
 <div class="cal" style="${calLocked ? 'opacity:.45' : ''}">${hdr}${cells}</div>${calLocked ? btn(L('افتحها بباقة التمارين', 'افتحه بباقة التمارين', 'Unlock with the workout plan'), 'go', 'ghost sm', '', 'data-v="plans"') : ''}</div>`;
     const photos = (db.body || []).filter(b => b.photo).slice(-3);
-    const ph = b => `<div class="col grow" style="gap:8px"><div style="aspect-ratio:3/4;border-radius:var(--r-sm);background:var(--s2);overflow:hidden"><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;height:100%;object-fit:cover"></div><span class="p sm center">${fmtDate(b.ts)}</span></div>`;
+    const ph = b => `<button type="button" class="col grow" data-a="photoOpen" data-v="${b.ts}" aria-label="${L('افتح الصورة', 'افتح الصورة', 'Open photo')}" style="gap:8px;background:none;border:none;padding:0;color:var(--text);cursor:pointer"><div style="aspect-ratio:3/4;border-radius:var(--r-sm);background:var(--s2);overflow:hidden"><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;height:100%;object-fit:cover"></div><span class="p sm center">${fmtDate(b.ts)}</span></button>`;
     const phCard = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('صور التقدّم', 'صور التقدم', 'Progress photos'), '05')}<div class="row" style="gap:8px">${icon('eyeoff', 14)}<span class="p sm">${L('على موبايلك بس، محدش بيشوفها', 'على هاتفك فقط، لا يراها أحد', 'Only on your phone, nobody else sees them')}</span></div></div><label class="chip" style="cursor:pointer">${icon('camera', 16)}${L('صوّر', 'صوّر', 'Add')}<input type="file" accept="image/*" capture="user" class="sr" data-c="photoAdd"></label></div>
 ${photos.length ? `<div class="row top" style="gap:8px">${photos.map(ph).join('')}</div>` : `<p class="p sm">${L('صورة كل أسبوعين بنفس الإضاءة والمكان بتوضّح الفرق أحسن من الميزان.', 'صورة كل أسبوعين بنفس الإضاءة والمكان توضح الفرق أفضل من الميزان.', 'A photo every 2 weeks in the same light shows change better than the scale.')}</p>`}</div>`;
     const more = `<div class="row" style="gap:8px">${btn(L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), 'go', 'soft sm', 'chart', 'data-v="weekly" style="flex:1;width:auto"')}${btn(L('الكوتش', 'المدرب', 'Coach'), 'go', 'soft sm', 'spark', 'data-v="coach" style="flex:1;width:auto"')}</div>`;
@@ -88,8 +88,15 @@ act('photoAdd', el => {
   const f = el.files && el.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
   img.onload = () => { const max = 720, sc = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     db.body.push({ ts: Date.now(), date: new Date().toLocaleString(), weight: '', photo: c.toDataURL('image/jpeg', 0.72) }); URL.revokeObjectURL(url);
-    if (!save()) { db.body.pop(); toast(L('المساحة على الموبايل مليانة', 'مساحة الهاتف ممتلئة', 'Phone storage is full')); } rerender(); };
-  img.src = url;
+    if (!save({ quiet: true })) { db.body.pop(); save(); toast(L('المساحة على الموبايل مليانة', 'مساحة الهاتف ممتلئة', 'Phone storage is full')); } rerender(); };
+  img.onerror = () => { URL.revokeObjectURL(url); toast(L('ما قدرناش نفتح الصورة', 'تعذر فتح الصورة', 'Could not open the photo')); };
+  img.src = url; el.value = '';
+});
+act('photoOpen', el => {
+  const b = (db.body || []).find(x => String(x.ts) === el.dataset.v); if (!b) return;
+  const s = sheet(`<h2>${fmtDate(b.ts)}</h2><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;max-height:62vh;object-fit:contain;border-radius:var(--r-sm)">${btn(L('امسح الصورة', 'احذف الصورة', 'Delete photo'), '', 'ghost sm', 'trash', 'data-del')}`);
+  s.querySelector('[data-del]').onclick = () => confirmSheet(L('تمسح الصورة دي؟', 'حذف هذه الصورة؟', 'Delete this photo?'), L('الصورة على موبايلك بس، ومش هترجع بعد المسح.', 'الصورة على هاتفك فقط، ولا يمكن استعادتها بعد الحذف.', 'It is only on your phone and cannot be recovered.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => {
+    if (n(b.weight) > 0) b.photo = ''; else db.body = db.body.filter(x => x !== b); save(); rerender(); }, true);
 });
 // ---------------- weekly summary (full plan) ----------------
 route('weekly', {
@@ -108,7 +115,7 @@ route('weekly', {
     const names = dayNames(true); const maxV = Math.max(1, ...keys.map(k => vol([k])));
     const bars = keys.map((k, i) => { const h = Math.round(vol([k]) / maxV * 100); return `<div class="col grow" style="align-items:center;gap:8px"><div style="height:110px;width:100%;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(h, 3)}%;border-radius:8px 8px 3px 3px;background:${h ? 'var(--acc)' : 'var(--s2)'}"></div></div><span class="p xs">${names[days[i].getDay()]}</span></div>`; }).join('');
     let adj = '';
-    if (t && wNow && wPrev) { const nk = autoAdjust(wPrev, wNow, n(db.profile.weight) || wNow, db.profile.goal, t.kcal);
+    if (t && wNow && wPrev && !(n(db.profile.kcalAt) > now - 13 * 864e5)) { /* one change every two weeks */ const nk = autoAdjust(wPrev, wNow, n(db.profile.weight) || wNow, db.profile.goal, t.kcal);
       adj = nk === t.kcal ? `<div class="card"><div class="row" style="gap:8px">${icon('flame', 20)}<h2 style="font-size:16px">${LF("سعراتك هتفضل {0}", "ستبقى سعراتك {0}", "Your calories stay at {0}", [fmt(t.kcal)])}</h2></div><p class="p">${L('وزنك ماشي بمعدل كويس، فمش محتاجين نغيّر حاجة.', 'وزنك يسير بمعدل جيد، فلا حاجة للتغيير.', 'Your weight is moving at a good pace, so no change needed.')}</p></div>`
         : `<div class="card"><div class="row" style="gap:8px">${icon('flame', 20)}<h2 style="font-size:16px">${LF("نقترح {0} سعر بدل {1}", "نقترح {0} سعرة بدل {1}", "We suggest {0} kcal instead of {1}", [fmt(nk), fmt(t.kcal)])}</h2></div><p class="p">${L('على حسب متوسط وزنك في آخر أسبوعين.', 'بناءً على متوسط وزنك في آخر أسبوعين.', 'Based on your average weight over the last 2 weeks.')}</p>${btn(L('غيّرها', 'غيّرها', 'Apply'), 'kcalSet', 'sm', '', `data-v="${nk}"`)}</div>`; }
     return top + `<div class="col" style="gap:4px"><h1 class="sm">${sessions >= (n(db.profile.days) || 3) ? L('أسبوع قوي', 'أسبوع قوي', 'A strong week') : L('أسبوعك', 'أسبوعك', 'Your week')}</h1><p class="p">${fmtDate(days[0])} – ${fmtDate(days[6])}</p></div>
@@ -118,12 +125,13 @@ route('weekly', {
 <div class="spacer"></div>${btn(L('شارك الملخص', 'شارك الملخص', 'Share summary'), 'weekShare', '', 'share', `data-v="${sessions}|${Math.round(v1)}"`)}`;
   }
 });
-act('kcalSet', el => { db.profile.kcalOverride = Number(el.dataset.v); save(); toast(L('اتغيّرت', 'تم التغيير', 'Updated')); rerender(); });
+act('kcalSet', el => { db.profile.kcalOverride = Number(el.dataset.v); db.profile.kcalAt = Date.now(); save(); toast(L('اتغيّرت', 'تم التغيير', 'Updated')); rerender(); });
 act('weekShare', el => { const [s, v] = el.dataset.v.split('|'); const t = `HMFit · ${L('أسبوعي', 'أسبوعي', 'My week')}: ${s} ${L('تمارين', 'تمارين', 'workouts')} · ${fmt(v)} kg`; 
   const stats = [[s, L('تمارين', 'تمارين', 'workouts')], ...(Number(v) ? [[fmt(v), L('كجم حجم', 'كجم حجم', 'kg volume')]] : [])]; const st = streak(weekStart());
   cardSheet({ kicker: L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), title: L('أسبوعي', 'أسبوعي', 'My week'), stats, note: st.weeks > 1 ? weeksText(st.weeks) : '' }, t + '\nhttps://hm-fit.com/').catch(e => { report(e); shareText({ text: t, url: 'https://hm-fit.com/' }); }); });
 // ---------------- coach (any paid plan) ----------------
 let chatUnsub = null;
+export function chatReset() { if (chatUnsub) chatUnsub(); chatUnsub = null; V.chat = undefined; } // signed out: the next account never sees this chat
 route('coach', {
   full: true, fill: true, render: () => {
     const hdr = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><img class="coach-av" src="./img/coach-avatar.webp" alt="" width="40" height="40"><div class="col grow" style="gap:0"><h2>${L('الكوتش', 'المدرب', 'Coach')}</h2><span class="p xs">${AI.coachEndpoint ? L('بيعرف روتينك وأكلك وهدفك', 'يعرف روتينك وطعامك وهدفك', 'Knows your routine, food and goal') : L('رسالتك بتوصل للكوتش ويرد عليك هنا', 'تصل رسالتك للمدرب ويرد عليك هنا', 'Your message reaches the coach, who replies here')}</span></div>${isPaid() ? '' : tag(L('للمشتركين', 'للمشتركين', 'Members'), 'lock', 'lock')}</div><div class="divider"></div>`;
@@ -156,5 +164,5 @@ async function sendChat(text) {
   await c.set({ name: db.profile.dname || S.user.displayName || '', email: S.user.email || '', lastAt: now, lastText: text.slice(0, 120), unreadAdmin: window.firebase.firestore.FieldValue.increment(1), unreadUser: 0 }, { merge: true });
   await c.collection('messages').add({ from: 'user', text, at: now });
 }
-act('chatSend', () => { const i = document.getElementById('chatIn'); const v = i.value; i.value = ''; sendChat(v).catch(() => toast(L('ما اتبعتتش', 'لم تُرسل', 'Not sent'))); });
-act('chatQuick', el => sendChat(el.dataset.v).catch(() => { }));
+act('chatSend', () => { const i = document.getElementById('chatIn'); const v = i.value; i.value = ''; sendChat(v).catch(() => { const j = document.getElementById('chatIn'); if (j && !j.value) j.value = v; toast(L('ما اتبعتتش', 'لم تُرسل', 'Not sent')); }); });
+act('chatQuick', el => sendChat(el.dataset.v).catch(() => toast(L('ما اتبعتتش', 'لم تُرسل', 'Not sent'))));

@@ -8,7 +8,7 @@ import { aboutForm, logoSVG, setLanguage } from './onboarding.js';
 import { applyInjury, n } from '../calc.js';
 import { soundOn, soundReady, beep, canRemind, rem, setRem, remGranted, askRemind, askExact, planReminders, restAlert } from '../device.js';
 import { dayNames, weekStart } from '../i18n.js';
-import { PRIVACY_URL, TERMS_URL, VERSION, WA_SUPPORT, DELETE_URL } from '../config.js';
+import { GIFT_CODES, PRIVACY_URL, TERMS_URL, VERSION, WA_SUPPORT, DELETE_URL } from '../config.js';
 import { videoStats, downloadAll, downloading, stopDownload, removeDownloads, netType } from '../media.js';
 import { deleteAccount, deleteNote } from '../delete.js';
 import { healthPoints } from './onboarding.js';
@@ -113,8 +113,8 @@ ${canRemind() ? `<label class="row" style="gap:8px"><input type="checkbox" id="r
 }
 act('logout', () => confirmSheet(L('تسجيل خروج؟', 'تسجيل الخروج؟', 'Sign out?'), L('بياناتك محفوظة على حسابك وهترجع لما تدخل تاني.', 'بياناتك محفوظة في حسابك وتعود عند الدخول مجددًا.', 'Your data is saved to your account.'), L('خروج', 'خروج', 'Sign out'), L('لأ', 'لا', 'No'), () => signOut().then(() => planReminders()).then(() => go('welcome', true))));
 act('wipe', () => confirmSheet(L('تمسح كل بياناتك؟', 'حذف جميع بياناتك؟', 'Delete all your data?'), L('هنمسح أوزانك وروتينك وأكلك من الحساب ومن الموبايل. الاشتراك مش هيتلغي، لإلغاء التجديد ادخل على جوجل بلاي أو آب ستور.', 'سنحذف أوزانك وروتينك وطعامك من الحساب والهاتف. لن يُلغى الاشتراك؛ لإلغاء التجديد ادخل إلى متجر جوجل أو آبل.', 'We delete your lifts, routine and food log from your account and phone. Your subscription is not cancelled; cancel renewal in Google Play or the App Store.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => {
-  const fs = window.firebase.firestore(); const ref = fs.collection('users').doc(S.user.uid);
-  Promise.all([ref.collection('data').doc('main').delete(), ref.set({ name: '', height: '', weight: '', goal: '', photo: '' }, { merge: true })]).then(() => { localStorage.removeItem('hmfit_v4'); location.reload(); }).catch(() => toast(L('ما اتمسحتش، جرّب تاني', 'لم يتم الحذف، حاول مجددًا', 'Could not delete. Try again.')));
+  const fs = window.firebase.firestore(); const uid = S.user.uid, ref = fs.collection('users').doc(uid); window.__hmDeleting = true; // nothing is written back while deleting
+  Promise.all([ref.collection('data').doc('main').delete(), ref.collection('photos').get().then(q => Promise.all(q.docs.map(d => d.ref.delete()))).catch(() => { }), ref.set({ name: '', height: '', weight: '', goal: '', photo: '' }, { merge: true })]).then(() => { localStorage.removeItem('hmfit_v4'); localStorage.removeItem('hmfit_v5_' + uid); location.reload(); }).catch(() => { window.__hmDeleting = false; toast(L('ما اتمسحتش، جرّب تاني', 'لم يتم الحذف، حاول مجددًا', 'Could not delete. Try again.')); });
 }, true));
 act('healthInfo', () => sheet(`<h2>${L('تنبيه صحي', 'تنبيه صحي', 'Health note')}</h2>${healthPoints().map(([i, t]) => `<div class="row top" style="gap:12px">${icon(i, 18)}<span class="p tx">${t}</span></div>`).join('')}`));
 // delete account (Google Play rule): account + all its data
@@ -167,7 +167,7 @@ route('settings/profile', {
 <div class="spacer"></div>${btn(L('احفظ', 'احفظ', 'Save'), 'profSave')}`
 });
 act('dname', el => { db.profile.dname = el.value.trim(); save(); });
-act('profSave', () => { if (db.profile.weight && db.profile.height) db.profile.onboarded = true; delete db.profile.kcalOverride; save(); toast(L('اتحفظ', 'تم الحفظ', 'Saved')); history.back(); });
+act('profSave', () => { if (db.profile.weight && db.profile.height) db.profile.onboarded = true; delete db.profile.kcalOverride; save(); toast(L('اتحفظ', 'تم الحفظ', 'Saved')); A.back(); });
 // themes
 route('themes', {
   full: true, render: () => {
@@ -203,7 +203,7 @@ ${until > Date.now() ? `<div class="card tight"><span class="p">${L('اشترا�
 ${seg([L('شهري', 'شهري', 'Monthly'), L('3 شهور', '3 أشهر', '3 months'), L('سنوي', 'سنوي', 'Yearly')], per, 'perSel')}
 ${card('full', L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'), L('تمرين + أكل + كوتش', 'تمرين + طعام + مدرب', 'Training + food + coach'), [L('الكوتش الذكي: صوّر أكلك يحسب السعرات، وصوّر جسمك يقولك تركّز على إيه (قريبًا)', 'المدرب الذكي: صوّر طعامك ليحسب السعرات، وصوّر جسمك ليخبرك بما تركّز عليه (قريبًا)', 'Smart coach: snap your meal for calories, snap your body for what to focus on (coming soon)'), L('رقمك اليومي من السعرات والبروتين', 'رقمك اليومي من السعرات والبروتين', 'Your daily calorie and protein number'), L('نظام أكل من أكل منطقتك، وبدائل وقائمة مشتريات', 'نظام طعام من منطقتك، وبدائل وقائمة مشتريات', 'Meal plan from your region’s food, swaps and shopping list'), L('تسجيل الأكل بالبحث والباركود', 'تسجيل الطعام بالبحث والباركود', 'Food logging by search and barcode'), L('تعديل السعرات أوتوماتيك كل أسبوعين وملخص أسبوعي', 'تعديل السعرات تلقائيًا كل أسبوعين وملخص أسبوعي', 'Automatic calorie updates and a weekly summary'), L('وضع رمضان', 'وضع رمضان', 'Ramadan mode'), L('الكوتش', 'المدرب', 'The coach'), L('4 ثيمات لشكل التطبيق', '4 ثيمات لشكل التطبيق', '4 app themes'), L('وكل اللي في باقة التمارين', 'وكل ما في باقة التمارين', 'Everything in the workout plan')], true)}
 ${card('workout', L('باقة التمارين', 'باقة التمارين', 'Workout plan'), L('تمرين بس', 'تمرين فقط', 'Training only'), [L('الكوتش الذكي: صوّر جسمك يقولك تركّز على إيه (قريبًا)', 'المدرب الذكي: صوّر جسمك ليخبرك بما تركّز عليه (قريبًا)', 'Smart coach body check: snap your body for what to focus on (coming soon)'), L('كل البرامج، وبرنامج أوتوماتيك حسب أيامك', 'كل البرامج، وبرنامج تلقائي حسب أيامك', 'All programs, plus an auto program for your days'), L('وضع الإصابة وأجهزة جيمك', 'وضع الإصابة وأجهزة ناديك', 'Injury mode and your gym equipment'), L('التقويم بنسبة الإنجاز', 'التقويم بنسبة الإنجاز', 'Calendar with completion %'), L('الكوتش للتمرين', 'المدرب للتمرين', 'The coach for training'), L('4 ثيمات لشكل التطبيق', '4 ثيمات لشكل التطبيق', '4 app themes')], false)}
-${S.user && !isNative() ? btn(L('عندك كود هدية؟', 'لديك رمز هدية؟', 'Have a gift code?'), 'giftOpen', 'ghost sm', 'star') : ''}${free}${isNative() ? `<p class="p sm center">${L('التجديد تلقائي من المتجر.', 'التجديد تلقائي من المتجر.', 'Renews through the store.')} <a href="#" data-a="restoreBuy" style="font-weight:700">${L('استرجاع مشترياتي', 'استعادة مشترياتي', 'Restore purchases')}</a></p>` : ''}`;
+${GIFT_CODES && S.user && !isNative() ? btn(L('عندك كود هدية؟', 'لديك رمز هدية؟', 'Have a gift code?'), 'giftOpen', 'ghost sm', 'star') : ''}${free}${isNative() ? `<p class="p sm center">${L('التجديد تلقائي من المتجر.', 'التجديد تلقائي من المتجر.', 'Renews through the store.')} <a href="#" data-a="restoreBuy" style="font-weight:700">${L('استرجاع مشترياتي', 'استعادة مشترياتي', 'Restore purchases')}</a></p>` : ''}`;
   }
 });
 act('perSel', el => { V.per = Number(el.dataset.v); rerender(); });

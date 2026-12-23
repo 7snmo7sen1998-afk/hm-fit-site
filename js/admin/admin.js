@@ -18,7 +18,7 @@ function render() {
     app().innerHTML = `<main class="page adm-login"><img class="adm-mascot" src="./img/intro-mascot.webp" alt="" width="660" height="574"><img class="adm-mark" src="./img/hmfit-mark.svg" alt="HMFit"><h1>لوحة الإدارة</h1><p class="p">ادخل بحساب الأدمن.</p>${btn('ادخل بجوجل', 'login', '', 'user')}<a class="btn ghost" href="./">ارجع للتطبيق</a></main>`; return;
   }
   if (!S.owner && !S.perms.length) { app().innerHTML = `<main class="page" style="max-width:420px;margin:0 auto"><h1>مش مسموح</h1><p class="p">الحساب ${esc(S.user.email)} مش أدمن.</p>${btn('خروج', 'logout', 'ghost')}</main>`; return; }
-  const unread = S.chats.reduce((s, c) => s + (c.unreadAdmin || 0), 0);
+  const unread = S.chats.reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0);
   const nav = SECTIONS.filter(([k]) => can(k)).map(([k, ic, t]) => `<button class="${S.sec === k ? 'on' : ''}" data-a="sec" data-v="${k}">${icon(ic, 18)}<span>${t}</span>${k === 'chats' && unread ? `<span class="badge">${unread}</span>` : ''}</button>`).join('');
   app().innerHTML = `<div class="adm"><nav><div class="adm-brand"><img src="./img/hmfit-mark.svg" alt="HMFit"><span>لوحة الإدارة</span></div>${nav}<div class="spacer"></div><span class="small" style="padding:0 8px">${esc(S.user.email)}</span><button data-a="logout">${icon('logout', 18)}<span>خروج</span></button></nav><div class="main" id="main"><div class="skel" style="height:200px"></div></div></div>`;
   (VIEWS[S.sec] || VIEWS.home)().then(h => { const m = $('#main'); if (m) m.innerHTML = h; }).catch(e => { $('#main').innerHTML = `<p class="err">حصلت مشكلة: ${esc(e && e.message)}</p>`; });
@@ -36,7 +36,7 @@ VIEWS.home = async () => {
   const [us, pr] = await Promise.all([loadUsers(true), fs.collection('payreq').where('status', '==', 'pending').limit(100).get()]);
   const act = us.filter(activeSub); const full = act.filter(u => u.plan !== 'workout').length;
   const soon = act.filter(u => u.subUntil < now() + 7 * D).length; const seen7 = us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length;
-  const unread = S.chats.reduce((s, c) => s + (c.unreadAdmin || 0), 0);
+  const unread = S.chats.reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0);
   const card = (n, t, a) => `<button class="card" ${a ? `data-a="sec" data-v="${a}"` : ''} style="cursor:${a ? 'pointer' : 'default'};color:var(--text);text-align:start"><span class="num" style="font-size:34px">${fmt(n)}</span><span class="p">${t}</span></button>`;
   return `<h1>الرئيسية</h1><div class="grid">${card(us.length, 'كل الحسابات', 'users')}${card(act.length, 'مشتركين فعّالين', 'users')}${card(full, 'الباقة الكاملة')}${card(act.length - full, 'باقة التمارين')}${card(soon, 'بيخلصوا خلال 7 أيام', 'users')}${card(seen7, 'فتحوا التطبيق آخر 7 أيام')}${card(pr.size, 'طلبات دفع مستنية', 'pay')}${card(unread, 'رسايل مش مقروءة', 'chats')}</div>
 <p class="small">الأرقام من حسابات Firebase. فلوس جوجل بلاي وآب ستور بتظهر في Play Console وRevenueCat.</p>`;
@@ -46,7 +46,7 @@ function listenChats() {
   fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); if (S.sec === 'chats' || S.sec === 'home') render(); else { const b = document.querySelector('nav [data-v="chats"]'); if (b) render(); } }, () => { });
 }
 VIEWS.chats = async () => {
-  const list = S.chats.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}"><span class="col grow" style="gap:1px"><b>${esc(c.name || c.email || c._id)}</b><span class="small">${esc(c.lastText || '')}</span></span>${c.unreadAdmin ? `<span class="tag acc">${c.unreadAdmin}</span>` : ''}</button>`).join('') || '<p class="p">مفيش محادثات لسه.</p>';
+  const list = S.chats.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}"><span class="col grow" style="gap:1px"><b>${esc(c.name || c.email || c._id)}</b><span class="small">${esc(c.lastText || '')}</span></span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</button>`).join('') || '<p class="p">مفيش محادثات لسه.</p>';
   let th = '<p class="p">اختار محادثة.</p>';
   if (S.chat) {
     const c = S.chats.find(x => x._id === S.chat) || {}; const msgs = S.msgs || [];

@@ -1,9 +1,9 @@
 import { load, initFirebase, S, onChange, db, save } from './store.js';
 import { applyDir, L, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
 import { refreshRemote } from './remote.js';
-import { effectiveTheme } from './ent.js';
+import { effectiveTheme, setStorePlan } from './ent.js';
 import { loadData } from './data.js';
-import { englishNames } from './calc.js';
+import { englishNames, fixTimes } from './calc.js';
 import { loadMedia } from './media.js';
 import { billingInit, billingLogin } from './billing.js';
 import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './core.js';
@@ -16,9 +16,9 @@ import { awake, initDevice } from './device.js';
 import { report, flushErrors } from './report.js';
 import './screens/onboarding.js';
 import './screens/today.js';
-import './screens/train.js';
+import { closeStale } from './screens/train.js';
 import './screens/food.js';
-import './screens/body.js';
+import { chatReset } from './screens/body.js';
 import './screens/more.js';
 
 const TABS = [['today', 'home', ['النهارده', 'اليوم', 'Today']], ['train', 'dumbbell', ['تمرين', 'التمرين', 'Train']], ['food', 'food', ['التغذية', 'التغذية', 'Nutrition']], ['body', 'body', ['جسمي', 'جسمي', 'Body']], ['more', 'more', ['المزيد', 'المزيد', 'More']]];
@@ -33,7 +33,7 @@ export function applyTheme() {
 V._nav = 0;
 function render() {
   applyDir(); applyTheme();
-  if (englishNames(db.program)) save(); // 2.4.0: old Arabic day names -> English
+  if ([englishNames(db.program), fixTimes()].some(Boolean)) save(); // 2.4.0: old Arabic day names -> English
   const app = document.getElementById('app');
   let { key, rest, params } = parse();
   if (!db.profile.onboarded && !['start', 'welcome', 'lang', 'region', 'about', 'number', 'signin', 'sample', 'plans', 'ex', 'legal', 'health'].includes(key)) { go('start', true); return; }
@@ -83,18 +83,20 @@ function backButton() {
   await loadLangs(); applyDir();
   try { await loadData(); } catch (e) { document.getElementById('app').innerHTML = '<div class="page"><h1>HMFit</h1><p class="p">Offline. Data files missing.</p></div>'; if (window.__hmIntroReady) window.__hmIntroReady(); return; }
   loadMedia().then(() => render());
-  initFirebase();
+  closeStale(); initFirebase();
   if (window.firebase && window.firebase.apps && window.firebase.apps.length) { refreshRemoteLangs(render); refreshRemote(render); }
   let lastLang = lang();
   onChange(() => { if (lang() !== lastLang) { lastLang = lang(); loadPack(lastLang).then(() => { render(); if (window.firebase && window.firebase.apps.length) refreshRemoteLangs(render); }); } });
   let lastUid = null;
-  onChange(() => { if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); flushErrors(); } render(); });
+  onChange(() => { if (lastUid && (!S.user || S.user.uid !== lastUid)) { chatReset(); setStorePlan(null); V.prices = undefined; V.pricesAsked = false; if (!S.user) lastUid = null; }
+    if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); flushErrors(); } render(); });
   billingInit().then(ok => { if (ok) render(); });
   render();
   if (window.__hmIntroReady) window.__hmIntroReady(); // the opening screen can leave now
   initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
   setTimeout(checkUpdate, 3000); // after the intro
   firstUse(); setTimeout(maybeRate, 9000);
+  addEventListener('hmfit-full', () => toast(L('مساحة التطبيق اتملت. امسح صور تقدّم قديمة من شاشة جسمي.', 'امتلأت مساحة التطبيق. احذف صور تقدم قديمة من شاشة جسمي.', 'App storage is full. Delete some old progress photos in Body.'), 5000));
   addEventListener('hmfit-protein', () => setTimeout(proteinCelebrate, 400));
   initWidget(to => { closeSheet(); if (to === 'start') { const nd = db.program && db.program.days && db.program.days.length; if (db.live) return go('log'); V.trainTab = 0; return go(nd ? 'train' : 'today'); } go(to === 'food' ? 'logfood' : 'today'); });
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) navigator.serviceWorker.register('./sw.js').catch(() => { });

@@ -32,7 +32,7 @@ export async function deleteAccount() {
   } catch (e) { return /cancel|closed/i.test(String(e && (e.code || e.message))) ? 'cancel' : 'relogin'; }
   const uid = u.uid, email = u.email; window.__hmDeleting = true;
   try { await wipeCloud(uid, email); } catch (e) { if (e && e.code !== 'not-found') { window.__hmDeleting = false; return 'error'; } }
-  try { await u.delete(); } catch (e) { /* data is gone already; the admin clears the sign-in from delreq */ }
+  try { await u.delete(); } catch (e) { await window.firebase.auth().signOut().catch(() => { }); /* data is gone already; the admin clears the sign-in from delreq */ }
   wipePhone();
   return 'done';
 }

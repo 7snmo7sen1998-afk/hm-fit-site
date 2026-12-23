@@ -5,7 +5,7 @@ import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt, hero } from '../ui
 import { targets } from '../calc.js';
 import { hasFull } from '../ent.js';
 import { isNative } from '../billing.js';
-import { PRIVACY_URL, TERMS_URL } from '../config.js';
+import { PRIVACY_URL, TERMS_URL, APPLE_SIGNIN } from '../config.js';
 // HMFit logo (final "hm-ring"): ring = accent, letters = text color, so it follows the theme.
 // 2.4.0 brand: HM + dumbbell logo (img/hmfit-mark.svg). size = height in px
 export const logoSVG = (size = 32) => `<img src="./img/hmfit-mark.svg" alt="" aria-hidden="true" style="height:${size}px;width:auto;display:block">`;
@@ -81,7 +81,8 @@ export function aboutForm(p) {
 }
 const kick = (t, n) => `<div class="kicker"><b>${n}</b><span>${t}</span></div>`;
 act('pset', el => { const f = el.dataset.f; let v = el.dataset.v; if (f === 'days') v = Number(v); db.profile[f] = v; save(); rerender(); });
-act('pnum', el => { db.profile[el.dataset.f] = el.value; save(); });
+const LIM = { weight: [25, 300], height: [100, 250], age: [12, 95] };
+act('pnum', el => { const f = el.dataset.f, v = el.value.trim(), [a, b] = LIM[f] || [0, 1e9]; if (v !== '' && !(Number(v) >= a && Number(v) <= b)) { toast(LF('الرقم لازم يكون من {0} لـ {1}', 'يجب أن يكون الرقم من {0} إلى {1}', 'Enter a number from {0} to {1}', [a, b])); el.value = db.profile[f] || ''; return; } db.profile[f] = v; save(); });
 route('about', {
   fill: true, full: true, render: () => `${dots(2)}<h1 class="sm">${L('عرّفنا بيك', 'عرّفنا بنفسك', 'About you')}</h1>${aboutForm(db.profile)}<div class="spacer"></div>${btn(L('احسب رقمي', 'احسب رقمي', 'Calculate my number'), 'calcNumber')}`
 });
@@ -119,10 +120,10 @@ route('signin', {
     const sb = (lead, t, a) => `<button type="button" class="btn ghost" data-a="${a}">${lead}<span>${t}</span></button>`;
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button></div>
 <div class="col" style="gap:8px"><h1>${L('احفظ تقدّمك', 'احفظ تقدمك', 'Save your progress')}</h1><p class="p">${L('أوزانك وروتينك ورقمك بيتحفظوا على حسابك، وتلاقيهم لو غيّرت موبايلك.', 'أوزانك وروتينك ورقمك تُحفظ في حسابك، وتجدها إن غيّرت هاتفك.', 'Your weights, routine and numbers are saved to your account, even if you change phones.')}</p></div>
-<div class="col" style="gap:12px">${sb(g, L('كمّل بجوجل', 'المتابعة بحساب جوجل', 'Continue with Google'), 'gIn')}${sb(icon('user', 20), L('كمّل بحساب أبل', 'المتابعة بحساب أبل', 'Continue with Apple'), 'aIn')}</div>
-<div class="row" style="color:var(--muted);font-size:12px"><span class="divider" style="flex:1"></span>${L('أو', 'أو', 'or')}<span class="divider" style="flex:1"></span></div>
+<div class="col" style="gap:12px">${sb(g, L('كمّل بجوجل', 'المتابعة بحساب جوجل', 'Continue with Google'), 'gIn')}${APPLE_SIGNIN ? sb(icon('user', 20), L('كمّل بحساب أبل', 'المتابعة بحساب أبل', 'Continue with Apple'), 'aIn') : ''}</div>
+${isNative() ? '' : `<div class="row" style="color:var(--muted);font-size:12px"><span class="divider" style="flex:1"></span>${L('أو', 'أو', 'or')}<span class="divider" style="flex:1"></span></div>
 <label class="field">${L('الإيميل', 'البريد الإلكتروني', 'Email')}<input class="input ltr" type="email" id="em" placeholder="name@mail.com" autocomplete="email" style="text-align:${isEN() ? 'left' : 'right'}"></label>
-${btn(L('ابعتلي لينك الدخول', 'أرسل لي رابط الدخول', 'Email me a sign-in link'), 'mailIn', '', 'mail')}
+${btn(L('ابعتلي لينك الدخول', 'أرسل لي رابط الدخول', 'Email me a sign-in link'), 'mailIn', '', 'mail')}`}
 ${db.profile.weight ? `<button class="btn ghost" data-a="skipIn" style="border:none">${L('بعدين، كمّل من غير حساب', 'لاحقًا، تابع دون حساب', 'Later, continue without an account')}</button>` : ''}
 <div class="spacer"></div><p class="p sm center">${L('بدخولك انت موافق على', 'بدخولك فأنت توافق على', 'By signing in you accept the')} <a href="${TERMS_URL}" target="_blank" rel="noopener" style="font-weight:700">${L('الشروط', 'الشروط', 'Terms')}</a> ${L('و', 'و', 'and')} <a href="${PRIVACY_URL}" target="_blank" rel="noopener" style="font-weight:700">${L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy Policy')}</a>.</p>`;
   }

@@ -1,5 +1,5 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.4.0';
+export const VERSION = '2.4.1';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),
@@ -10,6 +10,9 @@ export const FB_CONFIG = {
 };
 // Same App Check key as the old site (reCAPTCHA Enterprise). Web only; store apps need Play Integrity / App Attest set up in Firebase.
 export const APPCHECK_KEY = '6LdJnDYuAAAAALNkXxkz8J7eF8gFqQLx-QZ2m1XG';
+// Turn on only when it works on the server: Apple = enabled in Firebase > Authentication; gift codes = Cloud Functions deployed (redeemGift).
+export const APPLE_SIGNIN = false;
+export const GIFT_CODES = false;
 export const ADMINS = ['hmohsen282@gmail.com', '7snmo7sen1998@gmail.com'];
 
 // Exercise media. MEDIA_BASE + manifest.json from the media step (D:\hmfit-media-ready).
