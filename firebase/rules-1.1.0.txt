@@ -6,19 +6,28 @@
       allow list: if can('chats');
       allow create: if isOwner(uid) && paid(uid)
         && request.resource.data.keys().hasOnly(['name', 'email', 'lastAt', 'lastText', 'unreadAdmin', 'unreadUser', 'avatar', 'avatarAt'])
+        && strMax(request.resource.data, 'name', 80) && strMax(request.resource.data, 'email', 200)
+        && strMax(request.resource.data, 'lastText', 200)
         && avatarOk(request.resource.data);
-      allow update: if can('chats') || (isOwner(uid) && paid(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastText', 'unreadAdmin', 'unreadUser', 'name', 'email', 'avatar', 'avatarAt'])
-        && avatarOk(request.resource.data));
+      allow update: if can('chats') || (
+        isOwner(uid) && paid(uid)
+        && changed().hasOnly(['name', 'email', 'lastAt', 'lastText', 'unreadAdmin', 'unreadUser', 'avatar', 'avatarAt'])
+        && strMax(request.resource.data, 'name', 80) && strMax(request.resource.data, 'email', 200)
+        && strMax(request.resource.data, 'lastText', 200)
+        && avatarOk(request.resource.data)
+      );
       allow delete: if isAdmin();
+
       match /messages/{msgId} {
         allow read: if isOwner(uid) || can('chats');
-        allow create: if (isOwner(uid) && paid(uid)
-            && request.resource.data.from == 'user'
-            && request.resource.data.text is string
-            && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
-            && request.resource.data.keys().hasOnly(['from', 'text', 'at']))
-          || (can('chats') && request.resource.data.from == 'admin');
+        allow create: if (
+          isOwner(uid) && paid(uid)
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == 'user'
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.at is number
+        ) || (can('chats') && request.resource.data.from == 'admin');
         allow update, delete: if isAdmin();
       }
     }
