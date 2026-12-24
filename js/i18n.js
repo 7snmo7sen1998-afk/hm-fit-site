@@ -31,10 +31,18 @@ export const isRTL = () => dir() === 'rtl';
 export const isEN = () => !isRTL(); // left-to-right languages share the English layout choices
 export const isArabic = () => lang() === 'eg' || lang() === 'ar';
 const fb = (l, eg, ar, en) => l === 'eg' ? eg : l === 'ar' ? ar : en;
+// 1.1.0: girls get Arabic in the feminine form (اتمرني، صوّري، يا بطلة). The pack's "tf" maps each masculine text to its
+// feminine one; "tfe" (admin edits, keyed like "t") wins over it. English has no gender, so it never changes.
+export const isFem = () => !!(db.profile && db.profile.gender === 'f');
+function fem(v, eg, en) {
+  const a = PACK.tfe && (PACK.tfe[en + '|' + eg] || PACK.tfe[en]); if (a) return a;
+  const b = PACK.tf && PACK.tf[v]; return b || v;
+}
 export function L(eg, ar, en) {
-  const l = lang();
-  if (PACK && PACK.code === l && PACK.t) { const v = PACK.t[en + '|' + eg]; if (v != null && v !== '') return v; const w = PACK.t[en]; if (w != null && w !== '') return w; }
-  return fb(l, eg, ar, en);
+  const l = lang(); let v = null;
+  if (PACK && PACK.code === l && PACK.t) { const a = PACK.t[en + '|' + eg]; if (a != null && a !== '') v = a; else { const w = PACK.t[en]; if (w != null && w !== '') v = w; } }
+  if (v == null) v = fb(l, eg, ar, en);
+  return isFem() && PACK && PACK.code === l && (l === 'eg' || l === 'ar') ? fem(v, eg, en) : v;
 }
 export const LF = (eg, ar, en, vars) => L(eg, ar, en).replace(/\{(\d+)\}/g, (m, i) => vars[i] == null ? '' : vars[i]);
 // extra keys a pack may hold: "ex:<id>" exercise name, "food:<id>" food name, "group:<key>" muscle group
@@ -64,6 +72,7 @@ export async function loadPack(code) {
   const over = lsGet('hmfit_lang_' + code);
   PACK = Object.assign({ code, t: {} }, base || {}, over ? { name: over.name || (base && base.name), dir: over.dir || (base && base.dir), locale: over.locale || (base && base.locale) } : {});
   PACK.t = Object.assign({}, (base && base.t) || {}, (over && over.t) || {});
+  PACK.tf = (base && base.tf) || {}; PACK.tfe = Object.assign({}, (base && base.tfe) || {}, (over && over.tfe) || {});
   const li = langInfo(code); if (PACK.dir && !li.dir) li.dir = PACK.dir;
 }
 // called after Firebase starts: admin edits and added languages (config/langs, config/lang_<code>)

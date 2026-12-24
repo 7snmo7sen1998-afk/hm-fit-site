@@ -1,8 +1,11 @@
 apply plugin: 'com.android.application'
 
-// version comes from version.json in the repo root (2.1.0 -> code 20100)
-def appVersion = new groovy.json.JsonSlurper().parse(file('../../../version.json')).version
-def verParts = appVersion.tokenize('.')*.toInteger()
+// version comes from version.json in the repo root. Since 1.1.0: "name" is what people see (1.1.0) and "code" is the
+// Play Store version code (20500); it must always go up. Older files without them: 2.1.0 -> code 20100.
+def verJson = new groovy.json.JsonSlurper().parse(file('../../../version.json'))
+def appVersion = verJson.name ?: verJson.version
+def verParts = verJson.version.tokenize('.')*.toInteger()
+def appCode = verJson.code ?: (verParts[0] * 10000 + verParts[1] * 100 + verParts[2])
 // release key lives outside the repo; without this file the release build stays unsigned
 def keyProps = new Properties()
 def keyFile = file(System.getenv('HMFIT_KEYSTORE_PROPS') ?: 'D:/hmfit-keys/keystore.properties')
@@ -15,7 +18,7 @@ android {
         applicationId "com.hmfit.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode verParts[0] * 10000 + verParts[1] * 100 + verParts[2]
+        versionCode appCode
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

@@ -9,6 +9,7 @@
     "StatusBar": { "overlaysWebView": false, "style": "DARK", "backgroundColor": "#0F1211" },
     "SplashScreen": { "launchShowDuration": 300, "launchAutoHide": true, "launchFadeOutDuration": 150, "backgroundColor": "#0F1211", "showSpinner": false, "androidScaleType": "CENTER_INSIDE", "splashFullScreen": false, "splashImmersive": false },
     "LocalNotifications": { "smallIcon": "ic_stat_hmfit", "iconColor": "#C8F542" },
-    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com", "apple.com"] }
+    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com", "apple.com"] },
+    "FirebaseMessaging": { "presentationOptions": ["badge", "sound", "alert"] }
   }
 }

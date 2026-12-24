@@ -1,5 +1,12 @@
 // HMFit v2 config. Everything you may need to change lives here.
-export const VERSION = '2.4.1';
+// 1.1.0: the name people see starts again at 1.1.0. VERSION keeps rising (2.5.0) so older installed apps still
+// see the update, and VERSION_CODE is the Play Store version code (version.json "code").
+export const VERSION = '2.5.0';
+export const VERSION_NAME = '1.1.0';
+export const VERSION_CODE = 20500;
+// Web push (website only): Firebase console > Project settings > Cloud Messaging > Web Push certificates > key pair.
+// Empty = the website shows the inbox but doesn't offer notifications. The phone app doesn't need it.
+export const VAPID_KEY = '';
 export const FB_CONFIG = {
   apiKey: 'AIzaSyA4ZzZSxvOro9cZpj8dH2Cp2MODyFV3Cj8',
   authDomain: (/^(www\.)?hm-fit\.com$/.test(location.hostname) ? location.hostname : 'hm-fit-15515.firebaseapp.com'),
@@ -33,13 +40,16 @@ export const BILLING = {
   // product ids in Play Console / App Store Connect (prices come from the store, per country)
   products: {
     full: { m: 'full_monthly', q: 'full_quarterly', y: 'full_yearly' },
-    workout: { m: 'workout_monthly', y: 'workout_yearly' }
+    workout: { m: 'workout_monthly', q: 'workout_quarterly', y: 'workout_yearly' }
   }
 };
 
 // Plan list prices (shown on the website and until the store price loads; the store charges its own Play Console price).
 // Admin > Settings > Prices overrides them. USD approved Dec 23: workout 4.99 / 39.99, full 9.99 / 22.99 / 64.99.
-export const PRICE_DEFAULT = { EGP: { full: { m: 350, q: 899, y: 2499 }, workout: { m: 199, y: 1499 } }, USD: { full: { m: 9.99, q: 22.99, y: 64.99 }, workout: { m: 4.99, y: 39.99 } } };
+// 1.1.0: the workout plan gets a 3-month price too (499 EGP / $12.99). PRICE_V stamps admin saves: a save made
+// before this version is ignored, so old saved numbers can't hide the new prices.
+export const PRICE_DEFAULT = { EGP: { full: { m: 350, q: 899, y: 2499 }, workout: { m: 199, q: 499, y: 1499 } }, USD: { full: { m: 9.99, q: 22.99, y: 64.99 }, workout: { m: 4.99, q: 12.99, y: 39.99 } } };
+export const PRICE_V = 2;
 
 // Paid AI features run on a server you control. Leave '' and the screens show "coming soon".
 export const AI = {

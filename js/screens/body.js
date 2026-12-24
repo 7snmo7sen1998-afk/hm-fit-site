@@ -3,9 +3,11 @@ import { db, save, dateKey, S } from '../store.js';
 import { L, LF, fmtDate, dayNames, weekStart, isEN } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, sheet, closeSheet, toast, linechart, lockpanel, confirmSheet, hero, bodymap } from '../ui.js';
 import { emptyState } from '../fx.js';
+import { cu } from '../motion.js';
+import { openProgress } from '../photo.js';
 import { exFind, exName } from '../data.js';
 import { streak, isPl, histVal, weightSeries, exHist, loggedNames, targets, autoAdjust, n, weeklyMuscles, MUSCLES } from '../calc.js';
-import { shareText } from '../device.js';
+import { shareText, ping, notifyNow } from '../device.js';
 import { cardSheet } from '../card.js';
 import { report } from '../report.js';
 import { weeksText } from './today.js';
@@ -19,7 +21,7 @@ route('body', {
     const ws = weightSeries(); const last = ws[ws.length - 1]; const cur = last ? n(last.weight) : n(db.profile.weight);
     const m4 = ws.filter(b => b.ts > Date.now() - 28 * 864e5); const diff = m4.length > 1 ? n(m4[m4.length - 1].weight) - n(m4[0].weight) : 0;
     const pts = ws.slice(-10); const labels = pts.map((b, i) => (i === 0 || i === pts.length - 1) ? fmtDate(b.ts) : '');
-    const wt = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('وزنك', 'وزنك', 'Your weight'), '01')}<div class="row base" style="gap:8px">${num(cur ? fmt(cur, 1) : '—', 34)}<span class="p">${kgT()}</span></div></div>${diff ? tag((diff > 0 ? '+' : '−') + fmt(Math.abs(diff), 1) + L(' في 4 أسابيع', ' خلال 4 أسابيع', ' in 4 weeks'), 'acc', diff > 0 ? 'up' : 'down') : ''}</div>
+    const wt = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('وزنك', 'وزنك', 'Your weight'), '01')}<div class="row base" style="gap:8px">${num(cur ? cu(cur, fmt(cur, 1), 1) : '—', 34)}<span class="p">${kgT()}</span></div></div>${diff ? `<span class="warr ${diff > 0 ? 'u' : 'd'}${V.wNew ? ' go' : ''}">${tag((diff > 0 ? '+' : '−') + fmt(Math.abs(diff), 1) + L(' في 4 أسابيع', ' خلال 4 أسابيع', ' in 4 weeks'), 'acc', diff > 0 ? 'up' : 'down')}</span>` : ''}</div>
 ${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رسم الوزن', 'رسم الوزن', 'Weight chart') }) : `<p class="p sm">${L('سجّل وزنك مرة في الأسبوع والرسم هيظهر هنا.', 'سجّل وزنك مرة أسبوعيًا وسيظهر الرسم هنا.', 'Log your weight weekly and the chart shows here.')}</p>`}${btn(L('سجّل وزن النهارده', 'سجّل وزن اليوم', "Log today's weight"), 'logWeight', 'soft sm', 'plus')}</div>`;
     const names = loggedNames(); const sel = V.bodyLift && names.includes(V.bodyLift) ? V.bodyLift : names[0];
     let lift = '';
@@ -43,7 +45,7 @@ ${pts.length > 1 ? linechart(pts.map(b => n(b.weight)), { labels, label: L('رس
     const ph = b => `<button type="button" class="col grow" data-a="photoOpen" data-v="${b.ts}" aria-label="${L('افتح الصورة', 'افتح الصورة', 'Open photo')}" style="gap:8px;background:none;border:none;padding:0;color:var(--text);cursor:pointer"><div style="aspect-ratio:3/4;border-radius:var(--r-sm);background:var(--s2);overflow:hidden"><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;height:100%;object-fit:cover"></div><span class="p sm center">${fmtDate(b.ts)}</span></button>`;
     const phCard = `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('صور التقدّم', 'صور التقدم', 'Progress photos'), '05')}<div class="row" style="gap:8px">${icon('eyeoff', 14)}<span class="p sm">${L('على موبايلك بس، محدش بيشوفها', 'على هاتفك فقط، لا يراها أحد', 'Only on your phone, nobody else sees them')}</span></div></div><label class="chip" style="cursor:pointer">${icon('camera', 16)}${L('صوّر', 'صوّر', 'Add')}<input type="file" accept="image/*" capture="user" class="sr" data-c="photoAdd"></label></div>
 ${photos.length ? `<div class="row top" style="gap:8px">${photos.map(ph).join('')}</div>` : `<p class="p sm">${L('صورة كل أسبوعين بنفس الإضاءة والمكان بتوضّح الفرق أحسن من الميزان.', 'صورة كل أسبوعين بنفس الإضاءة والمكان توضح الفرق أفضل من الميزان.', 'A photo every 2 weeks in the same light shows change better than the scale.')}</p>`}</div>`;
-    const more = `<div class="row" style="gap:8px">${btn(L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), 'go', 'soft sm', 'chart', 'data-v="weekly" style="flex:1;width:auto"')}${btn(L('الكوتش', 'المدرب', 'Coach'), 'go', 'soft sm', 'spark', 'data-v="coach" style="flex:1;width:auto"')}</div>`;
+    const more = `<div class="row" style="gap:8px">${btn(L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), 'go', 'soft sm', 'chart', 'data-v="weekly" style="flex:1;width:auto"')}</div>`;
     const top = ws.length < 3 ? hero('progress', `<span class="k">${L('تقدّمك', 'تقدّمك', 'Your progress')}</span><h2 style="font-size:18px">${L('شوف تعبك وهو بيبان', 'شاهد تعبك وهو يظهر', 'Watch your work pay off')}</h2><p class="p sm">${L('سجّل وزنك مرة في الأسبوع، والرسم بيوريك الفرق.', 'سجّل وزنك مرة أسبوعيًا، والرسم يُظهر لك الفرق.', 'Log your weight once a week and the chart shows the change.')}</p>`, { h: 150, eager: true }) : '';
     return `<h1>${L('جسمي', 'جسمي', 'Body')}</h1>${top}${wt}${more}${lift}${muscleCard()}${cal}${measCard()}${phCard}`;
   }
@@ -51,14 +53,22 @@ ${photos.length ? `<div class="row top" style="gap:8px">${photos.map(ph).join(''
 // muscle heat map: weekly sets per muscle vs a target of 10
 const MN = { chest: ['صدر', 'الصدر', 'Chest'], lats: ['ضهر', 'الظهر', 'Back'], traps: ['ترابيس', 'الترابيس', 'Traps'], delts: ['كتف', 'الكتف', 'Shoulders'], biceps: ['باي', 'البايسبس', 'Biceps'], triceps: ['تراي', 'الترايسبس', 'Triceps'], abs: ['بطن', 'البطن', 'Abs'], lowback: ['أسفل الضهر', 'أسفل الظهر', 'Lower back'], quads: ['أمامية', 'الفخذ الأمامي', 'Quads'], hams: ['خلفية', 'الفخذ الخلفي', 'Hamstrings'], glutes: ['أرداف', 'الأرداف', 'Glutes'], calves: ['سمانة', 'السمانة', 'Calves'] };
 const TARGET = 10;
+// 1.1.0: each muscle is coloured by its sets in the last 7 days (helper muscle = half a set). Research on muscle
+// growth (Schoenfeld 2017 meta-analysis and later reviews) puts about 10-20 hard sets a week per muscle as the best range.
+export const BANDS = [[0, 6, 'low', '#F5A524'], [6, 10, 'ok', 'var(--acc)', 0.45], [10, 20.01, 'best', 'var(--acc)', 1], [20.01, 999, 'high', '#FF5470']];
+export const bandOf = v => BANDS.find(b => v >= b[0] && v < b[1]) || BANDS[0];
+const bandName = k => ({ low: L('قليل', 'قليل', 'Low'), ok: L('كويس', 'جيد', 'Good'), best: L('الأحسن', 'الأفضل', 'Best'), high: L('كتير', 'كثير', 'A lot') })[k];
+const bandFill = v => { const b = bandOf(v); return `fill="${b[3]}"${b[4] != null ? ` fill-opacity="${b[4]}"` : ''}`; };
 function muscleCard() {
   const w = weeklyMuscles(); const any = Object.values(w).some(v => v > 0);
   if (!any) return `<div class="card">${kicker(L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'), '')}${emptyState('back', L('سجّل تمرينة وشوف عضلاتك بتنوّر', 'سجّل تمرينًا لترى عضلاتك تضيء', 'Log a workout and watch your muscles light up'), L('الخريطة بتلوّن كل عضلة حسب عدد المجموعات اللي لعبتها في آخر 7 أيام.', 'تلوّن الخريطة كل عضلة حسب عدد المجموعات في آخر 7 أيام.', 'Each muscle fills up with the sets you did in the last 7 days.'), btn(L('ابدأ تمرين', 'ابدأ تمرينًا', 'Start a workout'), 'go', 'soft sm', 'play', 'data-v="train"'))}</div>`;
-  const lv = {}; Object.keys(w).forEach(k => lv[k] = w[k] / TARGET);
-  const low = MUSCLES.filter(m => w[m] < TARGET / 2).map(m => L(...MN[m]));
-  return `<div class="card" style="gap:12px">${kicker(L('خريطة العضلات · آخر 7 أيام', 'خريطة العضلات · آخر 7 أيام', 'Muscle map · last 7 days'), '')}<div style="display:flex;justify-content:center">${bodymap([], [], 260, [L('أمام', 'أمام', 'Front'), L('خلف', 'خلف', 'Back')], L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'), lv)}</div>
-<div class="musc">${MUSCLES.filter(m => w[m] > 0).sort((a, b) => w[b] - w[a]).map(m => `<span class="col" style="gap:4px"><span class="p sm">${L(...MN[m])}</span>${bar(w[m], TARGET, w[m] >= TARGET ? 'var(--acc)' : 'var(--c)', 6)}</span><span class="num ltr" style="font-size:13px">${fmt(w[m], 1)}/${TARGET}</span>`).join('')}</div>
-${low.length ? `<p class="p xs">${LF('عضلات محتاجة شغل أكتر الأسبوع ده: {0}', 'عضلات تحتاج عملًا أكثر هذا الأسبوع: {0}', 'Needs more work this week: {0}', [low.slice(0, 5).join(L('، ', '، ', ', '))])}</p>` : ''}</div>`;
+  const lv = {}; Object.keys(w).forEach(k => lv[k] = w[k] > 0 ? bandFill(w[k]) : 'fill="var(--s2)"');
+  const low = MUSCLES.filter(m => w[m] < 6).map(m => L(...MN[m])), high = MUSCLES.filter(m => w[m] > 20).map(m => L(...MN[m]));
+  const legend = `<div class="mlegend">${BANDS.map(b => `<span><i style="background:${b[3]};opacity:${b[4] != null ? Math.max(.45, b[4]) : 1}"></i>${bandName(b[2])} <span class="ltr">${b[2] === 'low' ? '<6' : b[2] === 'ok' ? '6-9' : b[2] === 'best' ? '10-20' : '20+'}</span></span>`).join('')}</div>`;
+  return `<div class="card" style="gap:12px">${kicker(L('خريطة العضلات · مجموعات آخر 7 أيام', 'خريطة العضلات · مجموعات آخر 7 أيام', 'Muscle map · sets in the last 7 days'), '')}<div style="display:flex;justify-content:center">${bodymap([], [], 260, [L('أمام', 'أمام', 'Front'), L('خلف', 'خلف', 'Back')], L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'), lv)}</div>${legend}
+<div class="musc">${MUSCLES.filter(m => w[m] > 0).sort((a, b) => w[b] - w[a]).map(m => { const b = bandOf(w[m]); return `<span class="col" style="gap:4px"><span class="p sm">${L(...MN[m])} · <b style="color:${b[3]}">${bandName(b[2])}</b></span>${bar(Math.min(w[m], 20), 20, b[3], 6)}</span><span class="num ltr" style="font-size:13px">${fmt(w[m], 1)}</span>`; }).join('')}</div>
+<p class="p xs">${L('الأحسن لنمو العضلة من 10 لـ 20 مجموعة في الأسبوع لكل عضلة. العضلة المساعدة في التمرين بتتحسب نص مجموعة.', 'الأفضل لنمو العضلة من 10 إلى 20 مجموعة أسبوعيًا لكل عضلة. العضلة المساعدة تُحسب نصف مجموعة.', 'About 10 to 20 sets a week per muscle works best for growth. A helper muscle counts as half a set.')}</p>
+${low.length ? `<p class="p xs">${LF('محتاجة شغل أكتر الأسبوع ده: {0}', 'تحتاج عملًا أكثر هذا الأسبوع: {0}', 'Needs more work this week: {0}', [low.slice(0, 5).join(L('، ', '، ', ', '))])}</p>` : ''}${high.length ? `<p class="p xs">${LF('كتير شوية، ممكن تخفف: {0}', 'كثير قليلًا، يمكنك التخفيف: {0}', 'A lot, you can ease off: {0}', [high.slice(0, 5).join(L('، ', '، ', ', '))])}</p>` : ''}</div>`;
 }
 // body measurements: optional, kept with the user's own data
 const MEAS = [['waist', 'الوسط', 'الخصر', 'Waist'], ['chest', 'الصدر', 'الصدر', 'Chest'], ['arm', 'الدراع', 'الذراع', 'Arm'], ['hips', 'الأرداف', 'الأرداف', 'Hips'], ['thigh', 'الفخدة', 'الفخذ', 'Thigh']];
@@ -82,7 +92,7 @@ act('trainLifts', () => { V.trainTab = 3; go('train'); });
 act('logWeight', () => {
   const s = sheet(`<h2>${L('وزنك النهارده', 'وزنك اليوم', "Today's weight")}</h2><p class="p sm">${L('اتوزن الصبح قبل الفطار.', 'تَوزّن صباحًا قبل الفطور.', 'Weigh in the morning before breakfast.')}</p><label class="numbox"><span class="p sm">${kgT()}</span><input type="number" inputmode="decimal" step="0.1" id="wIn" value="${esc(db.profile.weight)}"></label>${btn(L('احفظ', 'احفظ', 'Save'), '', '', '', 'id="wOk"')}`);
   s.querySelector('#wOk').onclick = () => { const v = n(s.querySelector('#wIn').value); if (!(v > 25 && v < 300)) return toast(L('اكتب وزن صح', 'أدخل وزنًا صحيحًا', 'Enter a valid weight'));
-    const k = dateKey(); db.body = (db.body || []).filter(b => !(b.ts && dateKey(b.ts) === k && !b.photo)); db.body.push({ ts: Date.now(), date: new Date().toLocaleString(), weight: String(v), fat: '', photo: '' }); db.profile.weight = String(v); save(); closeSheet(); rerender(); };
+    const k = dateKey(); db.body = (db.body || []).filter(b => !(b.ts && dateKey(b.ts) === k && !b.photo)); db.body.push({ ts: Date.now(), date: new Date().toLocaleString(), weight: String(v), fat: '', photo: '' }); db.profile.weight = String(v); save(); closeSheet(); V.wNew = 1; rerender(); V.wNew = 0; };
 });
 act('photoAdd', el => {
   const f = el.files && el.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
@@ -94,7 +104,8 @@ act('photoAdd', el => {
 });
 act('photoOpen', el => {
   const b = (db.body || []).find(x => String(x.ts) === el.dataset.v); if (!b) return;
-  const s = sheet(`<h2>${fmtDate(b.ts)}</h2><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;max-height:62vh;object-fit:contain;border-radius:var(--r-sm)">${btn(L('امسح الصورة', 'احذف الصورة', 'Delete photo'), '', 'ghost sm', 'trash', 'data-del')}`);
+  const s = sheet(`<h2>${fmtDate(b.ts)}</h2><img src="${esc(b.photo)}" alt="${L('صورة تقدّم', 'صورة تقدم', 'Progress photo')}" style="width:100%;max-height:62vh;object-fit:contain;border-radius:var(--r-sm)">${btn(L('شاركها بيوم التقدم والوزن', 'شاركها بيوم التقدم والوزن', 'Share with day and weight'), '', 'sm', 'share', 'data-sh')}${btn(L('امسح الصورة', 'احذف الصورة', 'Delete photo'), '', 'ghost sm', 'trash', 'data-del')}`);
+  s.querySelector('[data-sh]').onclick = () => { closeSheet(); openProgress(b); };
   s.querySelector('[data-del]').onclick = () => confirmSheet(L('تمسح الصورة دي؟', 'حذف هذه الصورة؟', 'Delete this photo?'), L('الصورة على موبايلك بس، ومش هترجع بعد المسح.', 'الصورة على هاتفك فقط، ولا يمكن استعادتها بعد الحذف.', 'It is only on your phone and cannot be recovered.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => {
     if (n(b.weight) > 0) b.photo = ''; else db.body = db.body.filter(x => x !== b); save(); rerender(); }, true);
 });
@@ -131,7 +142,26 @@ act('weekShare', el => { const [s, v] = el.dataset.v.split('|'); const t = `HMFi
   cardSheet({ kicker: L('ملخص الأسبوع', 'ملخص الأسبوع', 'Weekly summary'), title: L('أسبوعي', 'أسبوعي', 'My week'), stats, note: st.weeks > 1 ? weeksText(st.weeks) : '' }, t + '\nhttps://hm-fit.com/').catch(e => { report(e); shareText({ text: t, url: 'https://hm-fit.com/' }); }); });
 // ---------------- coach (any paid plan) ----------------
 let chatUnsub = null;
-export function chatReset() { if (chatUnsub) chatUnsub(); chatUnsub = null; V.chat = undefined; } // signed out: the next account never sees this chat
+export function chatReset() { if (chatUnsub) chatUnsub(); chatUnsub = null; V.chat = undefined; if (headUnsub) headUnsub(); headUnsub = null; V.coachUnread = 0; headSeen = -1; }
+// 1.1.0: the coach chat lives in More. One small listener on the chat header (1 document) tells the app when the coach
+// replied: a badge on More and on the coach row, a short sound and a message, and a phone notification if the app is in the background.
+let headUnsub = null, headSeen = -1;
+export function coachWatch() {
+  if (headUnsub || !S.user || !isPaid() || !window.firebase || !window.firebase.firestore) return;
+  try {
+    const uid = S.user.uid;
+    headUnsub = window.firebase.firestore().collection('chats').doc(uid).onSnapshot(d => {
+      const x = d.exists ? d.data() : {}; const u = Number(x.unreadUser) || 0; const was = V.coachUnread || 0; V.coachUnread = location.hash.startsWith('#/coach') ? 0 : u;
+      if (location.hash.startsWith('#/coach') && u) window.firebase.firestore().collection('chats').doc(uid).set({ unreadUser: 0 }, { merge: true }).catch(() => { });
+      if (headSeen >= 0 && u > was && !location.hash.startsWith('#/coach')) coachPing(String(x.lastText || ''));
+      headSeen = u; rerender();
+    }, () => { });
+  } catch (e) { }
+}
+function coachPing(text) {
+  ping(); toast(L('الكوتش رد عليك', 'ردّ المدرب عليك', 'The coach replied'), 2600);
+  if (document.hidden) notifyNow(L('الكوتش رد عليك', 'ردّ المدرب عليك', 'The coach replied'), text.slice(0, 90), 'coach');
+} // signed out: the next account never sees this chat
 route('coach', {
   full: true, fill: true, render: () => {
     const hdr = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><img class="coach-av" src="./img/coach-avatar.webp" alt="" width="40" height="40"><div class="col grow" style="gap:0"><h2>${L('الكوتش', 'المدرب', 'Coach')}</h2><span class="p xs">${AI.coachEndpoint ? L('بيعرف روتينك وأكلك وهدفك', 'يعرف روتينك وطعامك وهدفك', 'Knows your routine, food and goal') : L('رسالتك بتوصل للكوتش ويرد عليك هنا', 'تصل رسالتك للمدرب ويرد عليك هنا', 'Your message reaches the coach, who replies here')}</span></div>${isPaid() ? '' : tag(L('للمشتركين', 'للمشتركين', 'Members'), 'lock', 'lock')}</div><div class="divider"></div>`;
@@ -140,7 +170,7 @@ route('coach', {
     if (!S.user) return hdr + `<div class="card"><p class="p">${L('سجّل دخول عشان تكلّم الكوتش.', 'سجّل الدخول لتتحدث مع المدرب.', 'Sign in to message the coach.')}</p>${btn(L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', '', '', 'data-v="signin"')}</div>`;
     const msgs = V.chat || [];
     const waiting = V.chat === undefined && !AI.coachEndpoint;
-    return hdr + `<div class="col" id="chatBox" style="gap:12px">${waiting ? `<div class="skel" style="height:44px;width:70%;border-radius:18px"></div><div class="skel" style="height:44px;width:55%;border-radius:18px;align-self:flex-end"></div><div class="skel" style="height:64px;width:75%;border-radius:18px"></div>` : msgs.length ? msgs.map(m => `<div class="bubble ${m.from === 'user' ? 'me' : 'bot'}">${esc(m.text)}</div>`).join('') : `${hero('coach', `<span class="k">${L('الكوتش', 'المدرب', 'Coach')}</span><h2 style="font-size:18px">${L('أنا معاك', 'أنا معك', "I've got you")}</h2><p class="p sm">${L('اسأل عن تمرينك أو أكلك أو أي وجع.', 'اسأل عن تمرينك أو طعامك أو أي ألم.', 'Ask about training, food or any pain.')}</p>`, { h: 160, eager: true })}<div class="bubble bot">${L('أهلًا! اسألني عن تمرينك أو أكلك.', 'أهلًا! اسألني عن تمرينك أو طعامك.', 'Hi! Ask me about your training or food.')}</div>`}</div>
+    return hdr + `<div class="col" id="chatBox" style="gap:12px">${waiting ? `<div class="skel" style="height:44px;width:70%;border-radius:18px"></div><div class="skel" style="height:44px;width:55%;border-radius:18px;align-self:flex-end"></div><div class="skel" style="height:64px;width:75%;border-radius:18px"></div>` : msgs.length ? msgs.map((m, i) => `<div class="bubble ${m.from === 'user' ? 'me' : 'bot'}${i === msgs.length - 1 && (m.fresh || V.chatFresh === msgs.length) ? ' fly' : ''}">${esc(m.text)}</div>`).join('') + (V.typing ? '<div class="bubble bot typing" aria-label="…"><i></i><i></i><i></i></div>' : '') : `${hero('coach', `<span class="k">${L('الكوتش', 'المدرب', 'Coach')}</span><h2 style="font-size:18px">${L('أنا معاك', 'أنا معك', "I've got you")}</h2><p class="p sm">${L('اسأل عن تمرينك أو أكلك أو أي وجع.', 'اسأل عن تمرينك أو طعامك أو أي ألم.', 'Ask about training, food or any pain.')}</p>`, { h: 160, eager: true })}<div class="bubble bot">${L('أهلًا! اسألني عن تمرينك أو أكلك.', 'أهلًا! اسألني عن تمرينك أو طعامك.', 'Hi! Ask me about your training or food.')}</div>`}</div>
 <div class="row wrap" style="gap:8px">${[L('إيه البدايل لتمرين بيوجعني؟', 'ما بدائل تمرين يؤلمني؟', 'Alternatives for an exercise that hurts?'), L('عدّل أكلي النهارده', 'عدّل طعامي اليوم', 'Adjust my food today')].map(q => `<button class="chip" data-a="chatQuick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
 <div class="spacer"></div><p class="p xs center">${L('صور جسمك مش بتتبعت للكوتش.', 'صور جسمك لا تُرسل للمدرب.', 'Your body photos are never sent to the coach.')}</p>
 <div class="row" style="gap:8px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-btn);padding:8px"><input id="chatIn" maxlength="1000" placeholder="${L('اكتب للكوتش…', 'اكتب للمدرب…', 'Message the coach…')}" style="flex:1;background:none;border:none;color:var(--text);padding:0 12px;height:40px;outline:none"><button class="ibtn" data-a="chatSend" aria-label="${L('ابعت', 'إرسال', 'Send')}" style="background:var(--acc);color:var(--accInk)">${icon('send', 18)}</button></div>`;
@@ -148,16 +178,16 @@ route('coach', {
 });
 function chatListen() {
   try { chatUnsub = window.firebase.firestore().collection('chats').doc(S.user.uid).collection('messages').orderBy('at').limitToLast(100)
-    .onSnapshot(s => { V.chat = s.docs.map(d => d.data()); if (location.hash.startsWith('#/coach')) rerender(); }, () => { V.chat = V.chat || []; if (location.hash.startsWith('#/coach')) rerender(); }); } catch (e) { V.chat = V.chat || []; }
+    .onSnapshot(s => { const had = (V.chat || []).length; V.chat = s.docs.map(d => d.data()); if (had && V.chat.length > had) V.chatFresh = V.chat.length; if (location.hash.startsWith('#/coach')) rerender(); }, () => { V.chat = V.chat || []; if (location.hash.startsWith('#/coach')) rerender(); }); } catch (e) { V.chat = V.chat || []; }
 }
 async function sendChat(text) {
   text = String(text || '').trim().slice(0, 1000); if (!text) return;
   if (AI.coachEndpoint) {
-    V.chat = (V.chat || []).concat({ from: 'user', text }); rerender();
+    V.chat = (V.chat || []).concat({ from: 'user', text, fresh: 1 }); V.typing = true; rerender();
     try { const tk = await window.firebase.auth().currentUser.getIdToken(); const t = targets();
       const r = await fetch(AI.coachEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: V.chat.slice(-12), context: { lang: db.profile.lang, food: db.profile.food, goal: db.profile.goal, days: db.profile.days, level: db.profile.level, injury: db.profile.injury || '', kcal: t && t.kcal, protein: t && t.protein, routine: db.program && db.program.days.map(d => ({ name: d.name, ex: d.exercises.map(x => x.name) })) } }) });
-      const j = await r.json(); V.chat = V.chat.concat({ from: 'admin', text: j.reply || '…' });
-    } catch (e) { V.chat = V.chat.concat({ from: 'admin', text: L('حصلت مشكلة، جرّب تاني.', 'حدثت مشكلة، حاول مجددًا.', 'Something went wrong. Try again.') }); }
+      const j = await r.json(); V.typing = false; V.chat = V.chat.concat({ from: 'admin', text: j.reply || '…', fresh: 1 });
+    } catch (e) { V.typing = false; V.chat = V.chat.concat({ from: 'admin', text: L('حصلت مشكلة، جرّب تاني.', 'حدثت مشكلة، حاول مجددًا.', 'Something went wrong. Try again.') }); }
     rerender(); return;
   }
   const fs = window.firebase.firestore(), uid = S.user.uid, now = Date.now(), c = fs.collection('chats').doc(uid);

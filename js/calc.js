@@ -1,5 +1,7 @@
 // Logic: workout history (same format as the old app), targets, programs, meal plans and swaps.
 import { db, dateKey, save } from './store.js';
+import { blockedSet, isBlocked } from './allergy.js';
+import { gearOk } from './gym.js';
 import { D, exFind, exKey, foodsFor } from './data.js';
 import { food } from './i18n.js';
 export const n = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(x) ? x : 0; };
@@ -80,13 +82,21 @@ export function warmup(w, pl, eq) {
   return out;
 }
 // weeks in a row. A week counts when at most one planned day was missed; the current week never breaks the chain.
+// Weekly streak (1.1.0): a week counts when you train your planned days that week (profile.days). Rest days never
+// break it. The week in progress doesn't break it either; it joins the streak once its days are done.
+// The very first week only needs the days that were left in it after your first workout.
 export function streak(first = 6, now = new Date()) {
-  const set = new Set((db.wdays || []).concat(Object.keys(db.wlog || {}))); const goal = Math.max(1, n(db.profile.days) || 3), need = Math.max(1, goal - 1);
+  const set = new Set((db.wdays || []).concat(Object.keys(db.wlog || {}))); const goal = Math.max(1, Math.min(7, n(db.profile.days) || 3));
   const s = new Date(now); s.setHours(12, 0, 0, 0); s.setDate(s.getDate() - (s.getDay() - first + 7) % 7);
-  const week = off => Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + off * 7 + i); return set.has(dateKey(d.getTime())); });
-  const cur = week(0), done = cur.filter(Boolean).length; let weeks = done >= need ? 1 : 0;
-  for (let i = 1; i < 520 && week(-i).filter(Boolean).length >= need; i++) weeks++;
-  return { weeks, days: cur, done, goal, need, any: set.size > 0 };
+  const keys = [...set].filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort(); const firstKey = keys[0] || '';
+  const week = off => Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + off * 7 + i); return dateKey(d.getTime()); });
+  const needOf = ks => { if (!firstKey || ks[0] > firstKey || ks[6] < firstKey) return goal; return Math.max(1, Math.min(goal, ks.filter(k => k >= firstKey).length)); }; // first week: only the days left
+  const cnt = ks => ks.filter(k => set.has(k)).length;
+  const curKeys = week(0), cur = curKeys.map(k => set.has(k)), done = cnt(curKeys), need = needOf(curKeys);
+  let weeks = 0;
+  for (let i = 1; i < 520; i++) { const ks = week(-i); if (ks[6] < firstKey || !firstKey) break; if (cnt(ks) >= needOf(ks)) weeks++; else break; }
+  const complete = done >= need; if (complete) weeks++;
+  return { weeks, days: cur, done, goal, need, complete, week: curKeys[0], any: set.size > 0 };
 }
 // sets per muscle in the last 7 days: a set counts 1 for the main muscle and 0.5 for a helper muscle. Target 10 a week (common hypertrophy guidance: about 10-20).
 export const MUSCLES = ['chest', 'lats', 'traps', 'delts', 'biceps', 'triceps', 'abs', 'lowback', 'quads', 'hams', 'glutes', 'calves'];
@@ -188,13 +198,24 @@ export function splitProgram(key, n, name, gender) {
 
 // injury mode: exercises that load the joint get swapped for the closest safe alternative
 const INJ = {
-  shoulder: e => ['shoulders'].includes(e.g) && e.pat === 'press' || /dip|upright|behind|pike|overhead/i.test(e.n.en) || (e.g === 'chest' && e.eq === 'bar'),
-  knee: e => ['squat', 'lunge'].includes(e.pat) || /extension|sissy|jump|burpee|high knees|split jacks|running/i.test(e.n.en) && e.g !== 'triceps' && e.g !== 'back',
-  back: e => ['hinge'].includes(e.pat) && !/hyperextension|back extension|bird dog/i.test(e.n.en) || /bent-over barbell row|t-bar|good morning|deadlift|barbell back squat|front squat|rack pull/i.test(e.n.en)
+  neck: e => ['shrug'].includes(e.pat) || /overhead|military|behind|upright|neck|sit-up|crunch|farmer/i.test(e.n.en) && e.g !== 'triceps' || (e.pat === 'squat' && e.eq === 'bar'),
+  shoulder: e => ['shoulders'].includes(e.g) && e.pat === 'press' || /dip|upright|behind|pike|overhead|pullover|lateral raise/i.test(e.n.en) || (e.g === 'chest' && e.eq === 'bar'),
+  elbow: e => ['ext'].includes(e.pat) && ['triceps'].includes(e.g) || /skull|close-grip|dip|preacher|chin-up|reverse-grip/i.test(e.n.en),
+  wrist: e => (e.eq === 'bar' && ['press', 'curl'].includes(e.pat)) || /push-up|front squat|plank|wrist|farmer|carry|clean/i.test(e.n.en),
+  upback: e => ['row', 'pull', 'shrug'].includes(e.pat) && e.eq === 'bar' || /bent-over|t-bar|deadlift|rack pull|good morning|pullover/i.test(e.n.en),
+  back: e => ['hinge'].includes(e.pat) && !/hyperextension|back extension|bird dog/i.test(e.n.en) || /bent-over barbell row|t-bar|good morning|deadlift|barbell back squat|front squat|rack pull|swing|sit-up|running/i.test(e.n.en),
+  hip: e => ['lunge', 'abd', 'add'].includes(e.pat) || /deep|sumo|split|bulgarian|pistol|cossack|step-up|running|stair/i.test(e.n.en),
+  knee: e => ['squat', 'lunge'].includes(e.pat) || /extension|sissy|jump|burpee|high knees|split jacks|running|stair/i.test(e.n.en) && e.g !== 'triceps' && e.g !== 'back',
+  ankle: e => /jump|burpee|running|rope|high knees|calf|lunge|step-up|split jacks|stair|skater/i.test(e.n.en),
+  hams: e => ['hinge'].includes(e.pat) || /sprint|running|good morning|swing|nordic|stiff/i.test(e.n.en),
+  calf: e => /jump|running|rope|stair|high knees|burpee|skater|standing calf|donkey/i.test(e.n.en)
 };
-export const injuryBad = (e, inj) => !!(inj && INJ[inj] && INJ[inj](e));
+export const INJURIES = [['neck', 'الرقبة', 'الرقبة', 'Neck'], ['shoulder', 'الكتف', 'الكتف', 'Shoulder'], ['elbow', 'الكوع', 'المرفق', 'Elbow'], ['wrist', 'رسغ الإيد', 'الرسغ', 'Wrist'], ['upback', 'أعلى الضهر', 'أعلى الظهر', 'Upper back'], ['back', 'أسفل الضهر', 'أسفل الظهر', 'Lower back'], ['hip', 'الحوض (الفخدة)', 'الورك', 'Hip'], ['knee', 'الركبة', 'الركبة', 'Knee'], ['ankle', 'الكاحل', 'الكاحل', 'Ankle'], ['hams', 'العضلة الخلفية', 'العضلة الخلفية للفخذ', 'Hamstring'], ['calf', 'السمانة', 'ربلة الساق', 'Calf']];
+// several areas at once: profile.injury can be 'knee' (older) or 'knee,back'
+const injList = inj => String(inj || '').split(',').filter(k => INJ[k]);
+export const injuryBad = (e, inj) => injList(inj).some(k => INJ[k](e));
 export function safeAlt(e, inj, gear) {
-  const ok = x => x && !injuryBad(x, inj) && (!gear || !gear.length || gear.includes(x.eq) || x.eq === 'bw');
+  const ok = x => x && !injuryBad(x, inj) && gearOk(x, gear);
   if (ok(e)) return e; for (const id of e.alt) if (ok(D.byId[id])) return D.byId[id];
   return D.ex.find(x => x.g === e.g && ok(x)) || e;
 }
@@ -221,7 +242,7 @@ export function autoProgram(p, name) {
   const split = { 2: ['full', 'full'], 3: ['full', 'full', 'full'], 4: ['upper', 'lower', 'upper', 'lower'], 5: ['upper', 'lower', 'push', 'pull', 'legs'], 6: ['push', 'pull', 'legs', 'push', 'pull', 'legs'] }[days];
   const used = new Set(); const gear = p.gear && p.gear.length ? p.gear : null; const inj = p.injury || '';
   const pick = (g, pat, variant) => {
-    const pool = D.ex.filter(x => x.g === g && !used.has(x.id) && !injuryBad(x, inj) && (!gear || gear.includes(x.eq) || x.eq === 'bw'));
+    const pool = D.ex.filter(x => x.g === g && !used.has(x.id) && !injuryBad(x, inj) && gearOk(x, gear));
     const best = pool.filter(x => x.pat === pat); const list = (best.length ? best : pool);
     const order = ['bar', 'db', 'machine', 'cable', 'smith', 'bw', 'band', 'kb'];
     const rank = x => { const i = STAPLES.indexOf(x.id); return i < 0 ? 100 + order.indexOf(x.eq) : i; };
@@ -268,10 +289,33 @@ const T = {
 };
 export const MEAL_NAMES = [['الفطار', 'الفطور', 'Breakfast'], ['الغدا', 'الغداء', 'Lunch'], ['سناك', 'وجبة خفيفة', 'Snack'], ['العشا', 'العشاء', 'Dinner']];
 const round = g => g < 20 ? Math.round(g) : Math.round(g / 5) * 5;
+// Ramadan (1.1.0): suhoor with slow carbs, protein and water-rich food; iftar opens with dates, water and soup, then a
+// normal plate; a light snack and a small late meal. Same calories and protein as the normal plan.
+const TR = {
+  eg: [
+    [['ful', 170], ['egg', 100], ['bread_baladi', 50], ['yogurt', 170], ['cucumber', 100]], [['dates', 30], ['lentil_soup', 250], ['chicken_breast', 150], ['rice_white', 160], ['mixed_salad', 150]], [['greek_yogurt', 170], ['banana', 100]], [['quraish', 100], ['bread_ww', 40], ['tomato', 100]],
+    [['oats', 60], ['milk_skim', 250], ['dates', 20], ['peanut_butter', 16]], [['dates', 30], ['beef_lean', 150], ['freekeh', 160], ['molokhia', 200], ['mixed_salad', 100]], [['guava', 150], ['almonds', 20]], [['egg', 100], ['white_cheese_lf', 60], ['bread_baladi', 40], ['cucumber', 100]],
+    [['egg', 100], ['egg_white', 66], ['bread_ww', 60], ['quraish', 100], ['tomato', 100]], [['dates', 30], ['lentil_soup', 250], ['tilapia', 200], ['rice_white', 160], ['mixed_salad', 150]], [['yogurt', 170], ['dates', 20], ['oats', 30]], [['tuna_water', 112], ['bread_baladi', 40], ['lettuce', 100]],
+    [['ful', 150], ['tahini', 15], ['egg', 100], ['bread_baladi', 50], ['cucumber', 100]], [['dates', 30], ['chicken_breast', 150], ['mahshi', 200], ['mixed_salad', 150]], [['greek_yogurt', 170], ['apple', 150]], [['cottage', 150], ['cucumber', 100]]
+  ],
+  gulf: [
+    [['egg', 100], ['labneh', 50], ['bread_samoli', 60], ['laban', 250], ['cucumber', 100]], [['dates', 30], ['lentil_soup', 250], ['chicken_breast', 150], ['rice_basmati', 160], ['mixed_salad', 150]], [['greek_yogurt', 170], ['banana', 100]], [['white_cheese_lf', 60], ['bread_tamees', 50], ['tomato', 100]],
+    [['oats', 60], ['milk_low', 250], ['dates', 20]], [['dates', 30], ['harees', 300], ['mixed_salad', 150]], [['laban', 250], ['almonds', 20]], [['egg', 100], ['bread_pita_white', 50], ['cucumber', 100]],
+    [['ful', 170], ['bread_pita_white', 50], ['yogurt', 170], ['tomato', 100]], [['dates', 30], ['lentil_soup', 250], ['hammour', 200], ['rice_basmati', 160], ['mixed_salad', 150]], [['greek_yogurt', 170], ['dates', 20], ['oats', 30]], [['tuna_water', 112], ['bread_samoli', 50], ['lettuce', 100]],
+    [['egg', 100], ['egg_white', 66], ['bread_samoli', 60], ['labneh', 40], ['cucumber', 100]], [['dates', 30], ['kabsa_chicken', 330], ['mixed_salad', 150]], [['laban', 250], ['apple', 150]], [['cottage', 150], ['cucumber', 100]]
+  ],
+  intl: [
+    [['oats', 60], ['greek_yogurt', 170], ['blueberries', 80], ['almonds', 20]], [['dates', 30], ['lentil_soup', 250], ['chicken_breast', 150], ['rice_basmati', 160], ['mixed_salad', 150]], [['banana', 120], ['peanut_butter', 16]], [['cottage', 150], ['cucumber', 100]],
+    [['egg', 100], ['egg_white', 66], ['bread_ww', 60], ['avocado', 50], ['tomato', 100]], [['dates', 30], ['salmon', 150], ['quinoa', 180], ['broccoli', 150]], [['greek_yogurt', 170], ['apple', 150]], [['turkey_slices', 80], ['bread_ww', 40], ['lettuce', 100]],
+    [['oats', 60], ['milk_low', 250], ['dates', 20], ['peanut_butter', 16]], [['dates', 30], ['lentil_soup', 250], ['beef_lean', 150], ['sweet_potato', 200], ['mixed_salad', 150]], [['yogurt', 170], ['raspberries', 80]], [['egg', 100], ['bread_ww', 40], ['cucumber', 100]],
+    [['egg', 100], ['cheddar', 30], ['bread_ww', 60], ['spinach', 80]], [['dates', 30], ['chicken_breast', 150], ['potato', 220], ['green_beans', 150], ['olive_oil', 10]], [['greek_yogurt', 170], ['banana', 100]], [['tuna_water', 112], ['rice_cakes', 20], ['cucumber', 100]]
+  ]
+};
 // template day index -> 4 meals. day 0..6 rotate over 4 templates
 export function planDay(dayIdx, tg, region = food()) {
-  const tpl = T[region] || T.eg; const d = dayIdx % 4;
+  const tpl = (db.profile && db.profile.ramadan ? TR[region] || TR.eg : T[region] || T.eg); const d = dayIdx % 4;
   let meals = [0, 1, 2, 3].map(m => (tpl[d * 4 + m] || []).map(([id, g]) => ({ id, g })).filter(x => D.foodById[x.id] && x.g > 0));
+  if (blockedSet().size) meals = meals.map(ms => ms.map(x => { if (!isBlocked(x.id)) return x; const s = swapList(x.id, x.g, region)[0]; return s ? { id: s.id, g: s.g } : null; }).filter(Boolean)); // allergies: closest safe food of the same group
   const items = meals.flat(); const fo = x => D.foodById[x.id];
   const sum = (arr, k) => arr.reduce((s, x) => s + fo(x)[k] * x.g / 100, 0);
   const P = items.filter(x => isProt(fo(x))), V = items.filter(x => fo(x).g === 'veg'), O = items.filter(x => !isProt(fo(x)) && fo(x).g !== 'veg');
@@ -289,16 +333,18 @@ export function planDay(dayIdx, tg, region = food()) {
 export const itemK = x => { const f = D.foodById[x.id]; return f ? f.k * x.g / 100 : 0; };
 export const itemP = x => { const f = D.foodById[x.id]; return f ? f.p * x.g / 100 : 0; };
 export const itemM = (x, k) => { const f = D.foodById[x.id]; return f ? f[k] * x.g / 100 : 0; };
+// swaps are kept apart for the Ramadan plan (its meals are different)
+export const swapKey = (region, d) => (db.profile && db.profile.ramadan ? 'r:' : '') + region + ':' + (d % 7);
 // user's swaps stored per day/meal/item; plan meals with swaps applied
 export function planDayWithSwaps(dayIdx, tg, region = food()) {
-  const meals = planDay(dayIdx, tg, region); const sw = (db.planSwaps || {})[region + ':' + (dayIdx % 7)] || {};
-  return meals.map((ms, mi) => ms.map((x, ii) => sw[mi + '-' + ii] || x));
+  const meals = planDay(dayIdx, tg, region); const sw = (db.planSwaps || {})[swapKey(region, dayIdx)] || {};
+  return meals.map((ms, mi) => ms.map((x, ii) => { const y = sw[mi + '-' + ii]; return y && !isBlocked(y.id) ? y : x; }));
 }
 // swaps: same group, same edition, same kcal; closest protein first
 export function swapList(id, grams, region = food()) {
   const from = D.foodById[id]; if (!from) return [];
   const kcal = from.k * grams / 100, pFrom = from.p * grams / 100;
-  return foodsFor(true, region).filter(f => f.g === from.g && f.id !== id).map(f => {
+  return foodsFor(true, region).filter(f => f.g === from.g && f.id !== id && !isBlocked(f.id)).map(f => {
     const g = f.k > 0 ? round(kcal / f.k * 100) : 0; const p = f.p * g / 100;
     return { id: f.id, g, k: Math.round(f.k * g / 100), p: Math.round(p * 10) / 10, dp: Math.abs(p - pFrom) };
   }).filter(x => x.g > 0 && x.g < 1500).sort((x, y) => x.dp - y.dp);
@@ -345,4 +391,4 @@ export const realMin = (min, sets) => n(min) > maxMin(sets) ? Math.round(n(sets)
 export const liveMin = (lv, sets, now = Date.now()) => Math.max(1, Math.round(Math.min(maxMin(sets), (now - lv.start) / 60e3, Math.max(liveMs(lv, now) / 60e3, sets * 2.6 + 6))));
 export function fixTimes() { let ch = false; Object.values(db.wlog || {}).forEach(a => (a || []).forEach(x => { const m = realMin(x.min, x.sets); if (m < n(x.min)) { x.min = m; ch = true; } })); return ch; } // times saved before 2.4.1
 // strength training ~5 MET (2024 Adult Compendium, general weight training), minutes from finished sessions today
-export function burnedToday() { const L = (db.wlog || {})[dateKey()] || []; const min = L.reduce((s, x) => s + realMin(x.min, x.sets), 0); return L.length ? Math.round(5 * Math.max(30, Math.min(200, n(db.profile.weight) || 70)) * min / 60) : 0; }
+export function burnedToday() { const L = (db.wlog || {})[dateKey()] || []; const min = L.reduce((s, x) => s + realMin(x.min, x.sets), 0); const cd = ((db.cardio || {})[dateKey()] || []).reduce((s, x) => s + (Number(x.kcal) || 0), 0); return (L.length ? Math.round(5 * Math.max(30, Math.min(200, n(db.profile.weight) || 70)) * min / 60) : 0) + cd; }

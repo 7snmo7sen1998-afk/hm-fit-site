@@ -1,13 +1,14 @@
 // Small rewards: a short overlay with the mascot, a light vibration and a burst of dots.
 // Used for a new personal record and for reaching the protein goal. Taps or 2.6 s close it. Respects "reduce motion".
 import { L, LF } from './i18n.js';
-import { esc } from './ui.js';
+import { esc, isGirlTheme } from './ui.js';
 import { buzz } from './device.js';
 let busy = false;
 export function celebrate({ title, text, art = 'coach' }) {
   if (busy || document.hidden) return; busy = true;
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const dots = calm ? '' : Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${70 + (i % 3) * 30}px;--c:${['var(--acc)', 'var(--p)', 'var(--c)', 'var(--f)'][i % 4]}"></i>`).join('');
+  const g = isGirlTheme(); // girls themes: hearts and sparkles fly out instead of square dots
+  const dots = calm ? '' : Array.from({ length: 18 }, (_, i) => `<i class="${g ? 'gh' : ''}" style="--a:${i * 20}deg;--d:${70 + (i % 3) * 30}px;--c:${['var(--acc)', 'var(--p)', 'var(--c)', 'var(--f)'][i % 4]}">${g ? (i % 3 === 2 ? '✦' : '♥') : ''}</i>`).join('');
   const el = document.createElement('div'); el.className = 'cele'; el.setAttribute('role', 'status');
   el.innerHTML = `<div class="cele-in"><div class="cele-burst">${dots}</div><img src="./img/art/${art}-sm.webp" alt="" class="cele-art"><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
   const close = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => { el.remove(); busy = false; }, 220); };

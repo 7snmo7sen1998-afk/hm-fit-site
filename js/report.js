@@ -1,7 +1,7 @@
 // Automatic error reports: Firestore errors/{id} (create = signed-in user, read = admin only). boot.js collects from the first moment; this file sends.
 // A report has the error text, the screen, the last button names and the phone/browser type. Never what the user typed or logged.
 import { S } from './store.js';
-import { VERSION } from './config.js';
+import { VERSION_NAME as VERSION } from './config.js';
 import { isNative } from './billing.js';
 const KEY = 'hmfit_errs', SENT = 'hmfit_errs_sent', PER_DAY = 10, DAY = 864e5;
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };

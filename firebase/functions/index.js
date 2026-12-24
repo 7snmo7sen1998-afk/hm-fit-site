@@ -102,3 +102,100 @@ exports.rcWebhook = onRequest({ region: REGION, secrets: [RC_WEBHOOK_AUTH] }, as
   await ref.set(up, { merge: true });
   res.status(200).send('ok');
 });
+
+// ===== HMFit 1.1.0: messages to everyone who has the app (Admin > الإشعارات) =====
+// broadcasts/{id} is written by the admin page. broadcastSend sends a "now" message right away, broadcastTimer checks every
+// 5 minutes for scheduled ones. Devices are pushTokens/{id} (written by js/push.js). Firebase Cloud Messaging itself is free.
+// The in-app inbox reads one small doc, config/inbox (last 30 sent messages), so the app spends one read on it per start.
+const { onDocumentDeleted } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const BIG = { region: REGION, timeoutSeconds: 540, memory: '512MiB' };
+
+function bMatch(b, me) { // same rules as js/push.js (app) and nfMatch (admin)
+  const a = b.aud || {};
+  if (a.uid) return !!me.uid && me.uid === a.uid;
+  const m = b.msg && b.msg[me.lang]; if (!m || !(m.t || m.b)) return false;
+  if (a.gender && a.gender !== me.gender) return false;
+  const w = a.who || 'all';
+  if (w === 'paid' && me.plan === 'free') return false;
+  if (w === 'free' && me.plan !== 'free') return false;
+  if ((w === 'full' || w === 'workout') && me.plan !== w) return false;
+  return true;
+}
+function bText(b, me) { const m = (b.msg && b.msg[me.lang]) || {}; const f = me.gender === 'f'; return { title: clean((f && m.tf) || m.t, 80), body: clean((f && m.bf) || m.b, 300) }; }
+
+async function buildInbox() {
+  const fs = admin.firestore();
+  const q = await fs.collection('broadcasts').where('status', '==', 'sent').get();
+  const items = q.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(b => !(b.aud && b.aud.uid))
+    .sort((x, y) => (y.sentAt || 0) - (x.sentAt || 0)).slice(0, 30)
+    .map(b => ({ id: b.id, msg: b.msg || {}, aud: { who: (b.aud && b.aud.who) || 'all', gender: (b.aud && b.aud.gender) || '' }, route: b.route || '', sentAt: b.sentAt || 0 }));
+  await fs.collection('config').doc('inbox').set({ items, at: Date.now() });
+}
+
+async function sendBroadcast(id) {
+  const fs = admin.firestore(), ref = fs.collection('broadcasts').doc(id);
+  const b = await fs.runTransaction(async (t) => { // claim it once (the trigger and the timer may both see it)
+    const d = await t.get(ref); if (!d.exists) return null; const x = d.data();
+    if (x.status !== 'queued' || (x.sendAt || 0) > Date.now() + 30000) return null;
+    t.update(ref, { status: 'sending', startedAt: Date.now() }); return x;
+  });
+  if (!b) return;
+  try {
+    const test = !!(b.aud && b.aud.uid), tokens = [];
+    let q = fs.collection('pushTokens'); if (test) q = q.where('uid', '==', b.aud.uid);
+    let last = null;
+    for (;;) { // page through every device
+      let p = q.orderBy(admin.firestore.FieldPath.documentId()).limit(1000); if (last) p = p.startAfter(last);
+      const s = await p.get(); s.docs.forEach(d => tokens.push(Object.assign({ _id: d.id }, d.data())));
+      if (s.size < 1000) break; last = s.docs[s.docs.length - 1];
+    }
+    const uids = [...new Set(tokens.map(t => t.uid).filter(Boolean))], users = {};
+    for (let i = 0; i < uids.length; i += 100) { // the plan comes from the server copy, never from the device
+      const docs = await fs.getAll(...uids.slice(i, i + 100).map(u => fs.collection('users').doc(u)), { fieldMask: ['subUntil', 'plan', 'blocked'] });
+      docs.forEach(d => { if (d.exists) users[d.id] = d.data(); });
+    }
+    const nowMs = Date.now(), seen = new Set(), msgs = [], ids = [];
+    tokens.forEach(t => {
+      if (!t.token || seen.has(t.token)) return; seen.add(t.token);
+      const u = t.uid && users[t.uid], paid = !!(u && (u.subUntil || 0) > nowMs && !u.blocked);
+      const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender === 'f' ? 'f' : t.gender === 'm' ? 'm' : '', plan: paid ? (u.plan === 'workout' ? 'workout' : 'full') : 'free' };
+      if (!bMatch(b, me)) return;
+      const { title, body } = bText(b, me), data = { route: String(b.route || 'inbox'), bid: id };
+      msgs.push(t.plat === 'web'
+        ? { token: t.token, data: Object.assign({ title, body }, data), webpush: { headers: { Urgency: 'high', TTL: '259200' } } }
+        : { token: t.token, notification: { title, body }, data,
+          android: { priority: 'high', ttl: 259200000, notification: { channelId: 'news', icon: 'ic_stat_hmfit', color: '#C8F542', sound: 'default', tag: id } },
+          apns: { payload: { aps: { sound: 'default' } } } });
+      ids.push(t._id);
+    });
+    let sent = 0, failed = 0; const bad = [];
+    for (let i = 0; i < msgs.length; i += 500) {
+      const r = await admin.messaging().sendEach(msgs.slice(i, i + 500));
+      r.responses.forEach((x, k) => { if (x.success) sent++; else { failed++; const c = x.error && x.error.code; if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') bad.push(ids[i + k]); } });
+    }
+    for (let i = 0; i < bad.length; i += 400) { const w = fs.batch(); bad.slice(i, i + 400).forEach(x => w.delete(fs.collection('pushTokens').doc(x))); await w.commit(); } // phones that removed the app
+    await ref.update({ status: 'sent', sent, failed, total: msgs.length, removed: bad.length, sentAt: Date.now() });
+    if (!test) await buildInbox();
+  } catch (e) {
+    await ref.update({ status: 'failed', error: clean(e && e.message, 200) });
+  }
+}
+
+exports.broadcastSend = onDocumentCreated(Object.assign({ document: 'broadcasts/{id}' }, BIG), async (ev) => {
+  const b = ev.data && ev.data.data();
+  if (b && b.status === 'queued' && (b.sendAt || 0) <= Date.now() + 30000) await sendBroadcast(ev.params.id);
+});
+exports.broadcastTimer = onSchedule(Object.assign({ schedule: 'every 5 minutes', timeZone: 'Africa/Cairo' }, BIG), async () => {
+  const fs = admin.firestore();
+  const q = await fs.collection('broadcasts').where('status', 'in', ['queued', 'sending']).get();
+  for (const d of q.docs) {
+    const b = d.data();
+    if (b.status === 'queued' && (b.sendAt || 0) <= Date.now() + 30000) await sendBroadcast(d.id);
+    else if (b.status === 'sending' && (b.startedAt || 0) < Date.now() - 20 * 60000) await d.ref.update({ status: 'failed', error: 'stopped while sending' });
+  }
+});
+exports.broadcastGone = onDocumentDeleted({ document: 'broadcasts/{id}', region: REGION }, async (ev) => {
+  const b = ev.data && ev.data.data();
+  if (b && b.status === 'sent' && !(b.aud && b.aud.uid)) await buildInbox(); // a deleted message leaves the in-app inbox too
+});

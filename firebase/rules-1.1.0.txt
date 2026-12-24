@@ -1,0 +1,58 @@
+// ===== HMFit 1.1.0: Firestore rules change (Firebase console > Firestore Database > Rules) =====
+// 1) Replace the whole block that starts with "match /chats/{uid} {" (and everything inside it, up to its closing brace)
+//    with this block. Only change from before: the subscriber may also save a small profile photo (avatar, avatarAt).
+    match /chats/{uid} {
+      allow get: if isOwner(uid) || can('chats');
+      allow list: if can('chats');
+      allow create: if isOwner(uid) && paid(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'lastAt', 'lastText', 'unreadAdmin', 'unreadUser', 'avatar', 'avatarAt'])
+        && avatarOk(request.resource.data);
+      allow update: if can('chats') || (isOwner(uid) && paid(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastText', 'unreadAdmin', 'unreadUser', 'name', 'email', 'avatar', 'avatarAt'])
+        && avatarOk(request.resource.data));
+      allow delete: if isAdmin();
+      match /messages/{msgId} {
+        allow read: if isOwner(uid) || can('chats');
+        allow create: if (isOwner(uid) && paid(uid)
+            && request.resource.data.from == 'user'
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+            && request.resource.data.keys().hasOnly(['from', 'text', 'at']))
+          || (can('chats') && request.resource.data.from == 'admin');
+        allow update, delete: if isAdmin();
+      }
+    }
+
+// 2) Add this function next to the other functions (isOwner, isAdmin, can, paid ...):
+    function avatarOk(d) {
+      return !('avatar' in d) || (d.avatar is string && d.avatar.size() <= 90000
+        && d.avatar.matches('^data:image/(jpeg|png|webp);base64,.*'));
+    }
+
+// 3) HMFit messages (Admin > الإشعارات). Add these two blocks inside "match /databases/{database}/documents {",
+//    next to the other match blocks (for example right after the chats block).
+    // one doc per phone/browser that allows notifications; guests too (uid ''). Only the admin can read the list.
+    match /pushTokens/{id} {
+      allow create: if tokenOk(request.resource.data);
+      allow update: if tokenOk(request.resource.data) && request.resource.data.token == resource.data.token;
+      allow delete: if can('notify') || resource.data.uid == '' || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow read: if can('notify');
+    }
+    // the messages themselves; the Cloud Function sends them and keeps config/inbox up to date
+    match /broadcasts/{id} {
+      allow read: if can('notify');
+      allow create: if can('notify') && request.resource.data.status == 'queued'
+        && request.resource.data.keys().hasOnly(['msg', 'aud', 'route', 'sendAt', 'status', 'by', 'createdAt']);
+      allow update: if can('notify') && resource.data.status == 'queued'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'cancelled';
+      allow delete: if can('notify');
+    }
+
+// 4) And this function next to avatarOk:
+    function tokenOk(d) {
+      return d.keys().hasOnly(['token', 'plat', 'uid', 'lang', 'gender', 'region', 'plan', 'v', 'at'])
+        && d.token is string && d.token.size() > 20 && d.token.size() < 4096
+        && d.plat in ['android', 'ios', 'web']
+        && (d.uid == '' || (request.auth != null && d.uid == request.auth.uid));
+    }

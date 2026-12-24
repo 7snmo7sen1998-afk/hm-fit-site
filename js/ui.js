@@ -43,13 +43,33 @@ export const toggle = (on, act, label, extra = '') => `<button type="button" rol
 export function seg(items, on, act) {
   return `<div class="seg" role="tablist">${items.map((t, i) => `<button type="button" role="tab" aria-selected="${i === on}" class="${i === on ? 'on' : ''}" data-a="${act}" data-v="${i}">${t}</button>`).join('')}</div>`;
 }
+// girls themes (1.1.0): filled, rounded tab icons with a heart, a star and a flower
+const GI = {
+  home: '<path d="M12 3.2 2.8 10.4c-.5.4-.2 1.2.4 1.2H5v7.6c0 .9.7 1.6 1.6 1.6h10.8c.9 0 1.6-.7 1.6-1.6v-7.6h1.8c.6 0 .9-.8.4-1.2z"/><path fill="var(--gi-in,#fff)" d="M12 17.6s-3.4-2-3.4-4.2a1.8 1.8 0 0 1 3.4-.8 1.8 1.8 0 0 1 3.4.8c0 2.2-3.4 4.2-3.4 4.2z"/>',
+  dumbbell: '<rect x="1.6" y="8.6" width="3.2" height="6.8" rx="1.6"/><rect x="4.6" y="6.4" width="3.6" height="11.2" rx="1.8"/><rect x="15.8" y="6.4" width="3.6" height="11.2" rx="1.8"/><rect x="19.2" y="8.6" width="3.2" height="6.8" rx="1.6"/><rect x="8" y="10.6" width="8" height="2.8" rx="1.4"/>',
+  food: '<path d="M12 7.4c-1.4-1.6-4.6-1.9-6.4.2-2 2.3-1.4 6.6.7 9.6 1.4 2 3 3.4 4.4 2.8.6-.3.9-.4 1.3-.4s.7.1 1.3.4c1.4.6 3-.8 4.4-2.8 2.1-3 2.7-7.3.7-9.6-1.8-2.1-5-1.8-6.4-.2z"/><path d="M12.6 6.8c.2-2 1.3-3.4 3.3-3.8-.1 2-1.3 3.4-3.3 3.8z"/>',
+  body: '<path d="m12 2.4 2.5 5.1 5.6.8-4.1 3.9 1 5.6-5-2.6-5 2.6 1-5.6-4.1-3.9 5.6-.8z"/><rect x="6" y="19" width="12" height="2.6" rx="1.3"/>',
+  more: '<circle cx="12" cy="6.2" r="3.4"/><circle cx="17.6" cy="10.2" r="3.4"/><circle cx="15.4" cy="16.8" r="3.4"/><circle cx="8.6" cy="16.8" r="3.4"/><circle cx="6.4" cy="10.2" r="3.4"/><circle cx="12" cy="12" r="2.6" fill="var(--gi-in,#fff)"/>'
+};
+export const isGirlTheme = () => typeof document !== 'undefined' && document.documentElement.dataset.girl === '1';
+export const gicon = (name, size = 22) => GI[name] ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${GI[name]}</svg>` : icon(name, size);
+// heart-shaped ring for the girls themes: the same value, drawn around a heart
+export function heartRing(v, m, size, inner, col) {
+  const pct = Math.max(0, Math.min(1, m ? v / m : 0)); const sw = Math.max(7, Math.round(size / 11));
+  const d = 'M50 90C22 70 6 52 6 33 6 18 17 8 30 8c9 0 16 5 20 13 4-8 11-13 20-13 13 0 24 10 24 25 0 19-16 37-44 57z';
+  return `<div class="hring" style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="-4 -2 108 102" aria-hidden="true">
+<path d="${d}" fill="none" stroke="var(--s2)" stroke-width="${sw * 100 / size}" stroke-linejoin="round"/>
+<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw * 100 / size}" stroke-linecap="${pct ? 'round' : 'butt'}" stroke-linejoin="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 * (1 - pct)}" data-rp="${pct}" data-rc="100"/></svg>
+<div style="position:absolute;inset:0;padding-bottom:${Math.round(size * .1)}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">${inner}</div></div>`;
+}
 export function ring(v, m, size = 128, inner = '', col = 'var(--acc)') {
+  if (isGirlTheme() && size >= 64) return heartRing(v, m, size, inner, col);
   const sw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring-w')) || 14;
   const cap = (getComputedStyle(document.documentElement).getPropertyValue('--ring-cap') || 'round').trim();
   const r = (size - sw) / 2, c = 2 * Math.PI * r, pct = Math.max(0, Math.min(1, m ? v / m : 0));
   return `<div style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" style="transform:rotate(-90deg)">
 <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--s2)" stroke-width="${sw}"/>
-<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}"/></svg>
+<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" data-rp="${pct}" data-rc="${c}"/></svg>
 <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">${inner}</div></div>`;
 }
 export function linechart(pts, { col = 'var(--acc)', labels = null, w = 330, h = 120, label = '' } = {}) {
@@ -61,11 +81,11 @@ export function linechart(pts, { col = 'var(--acc)', labels = null, w = 330, h =
   const grid = [0, 1, 2].map(k => `<line x1="0" x2="${w}" y1="${(12 + k * (h - 34) / 2).toFixed(1)}" y2="${(12 + k * (h - 34) / 2).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`).join('');
   const lx = xs[n - 1].toFixed(1), ly = ys[n - 1].toFixed(1);
   const lab = labels ? labels.map((t, i) => t && (n <= 5 || i === n - 1 || (i % Math.ceil(n / 4) === 0 && n - 1 - i >= n * 0.22)) ? `<text x="${Math.min(w - 26, Math.max(26, xs[i])).toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(t)}</text>` : '').join('') : '';
-  return `<svg width="100%" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" style="display:block">${grid}<polyline points="${poly}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="5" fill="${col}"/><circle cx="${lx}" cy="${ly}" r="9" fill="${col}" fill-opacity=".2"/>${lab}</svg>`;
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" style="display:block">${grid}<polyline class="lnd" pathLength="100" points="${poly}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="5" fill="${col}"/><circle cx="${lx}" cy="${ly}" r="9" fill="${col}" fill-opacity=".2"/>${lab}</svg>`;
 }
 export function bodymap(primary = [], secondary = [], w = 300, labels = ['', ''], aria = '', levels = null) {
   // levels {muscle: 0..1}: heat map (weekly sets vs target); otherwise primary / secondary muscles of one exercise
-  const f = k => levels ? (levels[k] > 0 ? `fill="var(--acc)" fill-opacity="${(0.18 + 0.82 * Math.min(1, levels[k])).toFixed(2)}"` : 'fill="var(--s2)"') : primary.includes(k) ? 'fill="var(--acc)"' : secondary.includes(k) ? 'fill="var(--acc)" fill-opacity=".42"' : 'fill="var(--s2)"';
+  const f = k => levels && typeof levels[k] === 'string' ? levels[k] : levels ? (levels[k] > 0 ? `fill="var(--acc)" fill-opacity="${(0.18 + 0.82 * Math.min(1, levels[k])).toFixed(2)}"` : 'fill="var(--s2)"') : primary.includes(k) ? 'fill="var(--acc)"' : secondary.includes(k) ? 'fill="var(--acc)" fill-opacity=".42"' : 'fill="var(--s2)"';
   const n = 'var(--s2)';
   const fig = (ox, back) => {
     const g = [`<circle cx="${ox + 60}" cy="18" r="12" fill="${n}"/>`, `<rect x="${ox + 54}" y="29" width="12" height="9" fill="${n}"/>`,

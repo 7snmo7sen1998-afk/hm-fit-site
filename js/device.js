@@ -3,6 +3,7 @@ import { db, save, dateKey } from './store.js';
 import { L } from './i18n.js';
 import { isNative } from './billing.js';
 import { toast } from './ui.js';
+import { iftarToday, fajrToday } from './ramadan.js';
 const P = k => (isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins[k]) || null;
 // ---------- screen stays on during a workout ----------
 let wantOn = false, isOn = false, lock = null;
@@ -22,12 +23,23 @@ export const soundOn = () => db.profile.sound !== false;
 export function soundReady() { // browsers allow sound only after a tap, so this runs when a set is ticked
   if (!soundOn()) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => { }); } catch (e) { }
 }
-export function beep(end = false) {
-  if (!soundOn() || !ac || ac.state !== 'running') return;
-  const tone = (f, at, len, vol) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = 'sine'; o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + 0.02); };
-  if (end) { tone(880, 0, 0.18, 0.28); tone(1318, 0.14, 0.4, 0.28); } else tone(660, 0, 0.13, 0.18);
+// 1.1.0: 4 sounds to pick from (the same 4 are res/raw/hm_s1..4.wav in the phone app) and a "loud" switch. The phone's own volume still rules.
+export const SOUNDS = [['نغمة', 'نغمة', 'Chime'], ['جرس', 'جرس', 'Bell'], ['نبضة', 'نبضة', 'Beat'], ['صعود', 'صعود', 'Rise']];
+export const soundNo = () => Math.min(4, Math.max(1, Number(db.profile.snd) || 1));
+export const loud = () => !!db.profile.loud;
+const PAT = { 1: [[880, 0, .18], [1318, .14, .45]], 2: [[1046, 0, .9, 'b'], [1568, .22, .9, 'b']], 3: [[660, 0, .12, 's'], [660, .18, .12, 's'], [990, .36, .3, 's']], 4: [[784, 0, .12], [988, .1, .12], [1175, .2, .12], [1568, .3, .4]] };
+function play(no, vol) {
+  const tone = (f, at, len, kind) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = kind === 's' ? 'square' : kind === 'b' ? 'triangle' : 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * (kind === 's' ? .45 : 1), t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + 0.02); };
+  (PAT[no] || PAT[1]).forEach(([f, at, len, k]) => tone(f, at, len, k));
 }
+export function beep(end = false, no = soundNo()) {
+  if (!soundOn() || !ac || ac.state !== 'running') return;
+  const v = loud() ? 0.75 : 0.3;
+  if (end) play(no, v); else { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.value = 660; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * .6, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + .13); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .15); }
+}
+// short alert in the app (a new coach reply)
+export function ping() { soundReady(); setTimeout(() => beep(true), 30); buzz(loud() ? [80, 60, 80] : [40]); }
 export const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { } };
 // ---------- reminders (phone app only; everything is off until the user turns it on) ----------
 const LN = () => P('LocalNotifications');
@@ -54,16 +66,18 @@ export function remindList(now = new Date()) {
   const trained = (db.wdays || []).includes(today) || !!((db.wlog || {})[today] || []).length, weighed = (db.body || []).some(b => b.ts && b.weight && dateKey(b.ts) === today);
   for (let i = 0; i < LONG; i++) {
     const d = new Date(now); d.setDate(d.getDate() + i); const wd = d.getDay();
-    if (r.wo && r.days.includes(wd) && !(i === 0 && trained)) { const t = at(d, r.time); if (t > now) out.push({ id: 1 + i, channelId: 'rem', title: L('ميعاد تمرينك', 'موعد تمرينك', 'Workout time'), body: L('جاهز؟ افتح روتينك وابدأ.', 'هل أنت جاهز؟ افتح روتينك وابدأ.', 'Ready? Open your routine and start.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'train' } }); }
-    if (r.we && wd === r.weDay && !(i === 0 && weighed)) { const t = at(d, r.weTime); if (t > now) out.push({ id: 101 + i, channelId: 'rem', title: L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), body: L('اتوزن قبل الفطار وسجّل الرقم.', 'تَوزّن قبل الفطور وسجّل الرقم.', 'Weigh in before breakfast and log it.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'body' } }); }
+    if (r.wo && r.days.includes(wd) && !(i === 0 && trained)) { const t = at(d, r.time); if (t > now) out.push({ id: 1 + i, channelId: remCh(), title: L('ميعاد تمرينك', 'موعد تمرينك', 'Workout time'), body: L('جاهز؟ افتح روتينك وابدأ.', 'هل أنت جاهز؟ افتح روتينك وابدأ.', 'Ready? Open your routine and start.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'train' } }); }
+    if (r.we && wd === r.weDay && !(i === 0 && weighed)) { const t = at(d, r.weTime); if (t > now) out.push({ id: 101 + i, channelId: remCh(), title: L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), body: L('اتوزن قبل الفطار وسجّل الرقم.', 'تَوزّن قبل الفطور وسجّل الرقم.', 'Weigh in before breakfast and log it.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'body' } }); }
   }
-  if (r.wa) waterTimes(r).forEach((t, i) => out.push({ id: 201 + i, channelId: 'rem', title: L('اشرب مية', 'اشرب ماء', 'Drink water'), body: L('كوباية مية دلوقتي.', 'كوب ماء الآن.', 'A glass of water now.'), schedule: { on: { hour: t[0], minute: t[1] }, allowWhileIdle: true }, extra: { go: 'food' } }));
+  if (r.wa) waterTimes(r).forEach((t, i) => out.push({ id: 201 + i, channelId: remCh(), title: L('اشرب مية', 'اشرب ماء', 'Drink water'), body: db.profile.ramadan ? L('كوباية مية قبل السحور.', 'كوب ماء قبل السحور.', 'A glass of water before suhoor.') : L('كوباية مية دلوقتي.', 'كوب ماء الآن.', 'A glass of water now.'), schedule: { on: { hour: t[0], minute: t[1] }, allowWhileIdle: true }, extra: { go: 'food' } }));
   return out;
 }
 // water: every N hours between two times, the same every day (at most 24)
 export function waterTimes(r = rem()) {
   const p = s => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-  const a = p(r.waFrom), b = p(r.waTo), step = Math.max(1, Number(r.waEvery) || 2) * 60, out = [];
+  // Ramadan: only from iftar to suhoor (stops 20 minutes before Fajr)
+  const ram = db.profile && db.profile.ramadan;
+  const a = ram ? p(iftarToday()) + 15 : p(r.waFrom), b = ram ? p(fajrToday()) - 20 : p(r.waTo), step = Math.max(1, Number(r.waEvery) || 2) * 60, out = [];
   for (let t = a; t <= (b >= a ? b : b + 1440) && out.length < 24; t += step) out.push([Math.floor(t / 60) % 24, t % 60]);
   return out;
 }
@@ -81,7 +95,7 @@ export function restAlert(end) { // end = time the rest finishes, 0 = cancel
   const N = LN(); if (!N || !granted || !rem().rest) return;
   restQ = restQ.then(async () => {
     await N.cancel({ notifications: [{ id: REST_ID }] });
-    if (end > Date.now() + 1500) await N.schedule({ notifications: [{ id: REST_ID, channelId: 'rest', title: L('الراحة خلصت', 'انتهت الراحة', 'Rest is over'), body: L('يلا على المجموعة اللي بعدها.', 'هيا إلى المجموعة التالية.', 'On to the next set.'), schedule: { at: new Date(end), allowWhileIdle: true }, extra: { go: 'log' } }] });
+    if (end > Date.now() + 1500) await N.schedule({ notifications: [{ id: REST_ID, channelId: restCh(), title: L('الراحة خلصت', 'انتهت الراحة', 'Rest is over'), body: L('يلا على المجموعة اللي بعدها.', 'هيا إلى المجموعة التالية.', 'On to the next set.'), schedule: { at: new Date(end), allowWhileIdle: true }, extra: { go: 'log' } }] });
   }).catch(() => { });
 }
 export async function initDevice(open) {
@@ -91,9 +105,24 @@ export async function initDevice(open) {
     if (window.Capacitor.getPlatform() === 'android') {
       await N.createChannel({ id: 'rem', name: L('التذكير بالتمرين والوزن والمية', 'التذكير بالتمرين والوزن والماء', 'Workout, weigh-in and water reminders'), importance: 3 });
       await N.createChannel({ id: 'rest', name: L('نهاية الراحة', 'نهاية الراحة', 'End of rest'), importance: 4, vibration: true });
+      // 1.1.0: one channel per sound, because Android fixes a channel's sound when it is made. "Loud" channels pop up and vibrate harder.
+      for (let i = 1; i <= 4; i++) for (const l of [0, 1]) {
+        const nm = L(...SOUNDS[i - 1]) + (l ? ' · ' + L('عالي', 'مرتفع', 'Loud') : '');
+        await N.createChannel({ id: `rem_s${i}${l ? 'l' : ''}`, name: L('التذكيرات', 'التذكيرات', 'Reminders') + ' · ' + nm, importance: l ? 5 : 3, sound: `hm_s${i}.wav`, vibration: true });
+        await N.createChannel({ id: `rest_s${i}${l ? 'l' : ''}`, name: L('نهاية الراحة', 'نهاية الراحة', 'End of rest') + ' · ' + nm, importance: l ? 5 : 4, sound: `hm_s${i}.wav`, vibration: true });
+      }
+      await N.createChannel({ id: 'coach', name: L('ردود الكوتش', 'ردود المدرب', 'Coach replies'), importance: 4, sound: 'hm_s2.wav', vibration: true });
     }
   } catch (e) { }
   planReminders();
+}
+const isAndroid = () => !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android');
+const remCh = () => isAndroid() ? `rem_s${soundNo()}${loud() ? 'l' : ''}` : 'rem';
+const restCh = () => isAndroid() ? `rest_s${soundNo()}${loud() ? 'l' : ''}` : 'rest';
+// a notification right now (used when the coach replies while the app is in the background)
+export async function notifyNow(title, body, go = '') {
+  const N = LN(); if (!N || !granted) return;
+  try { await N.schedule({ notifications: [{ id: 400 + Math.floor(Math.random() * 90), channelId: isAndroid() ? 'coach' : undefined, title, body: body || ' ', schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true }, extra: { go } }] }); } catch (e) { }
 }
 export const setRem = o => { db.profile.rem = Object.assign(rem(), o); save(); planReminders(); };
 // ---------- sharing ----------

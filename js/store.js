@@ -76,6 +76,7 @@ export function mergeDB(a, b) {
   out.wdays = [...new Set((a.wdays || []).concat(b.wdays || []))].sort().slice(-400);
   out.body = byKey(a.body, b.body, 'ts').sort((x, y) => (x.ts || 0) - (y.ts || 0)); addPhotos(out, b.body);
   out.meas = byKey(a.meas, b.meas, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); out.myFoods = byKey(a.myFoods, b.myFoods, 'id');
+  out.cardio = Object.assign({}, b.cardio); Object.entries(a.cardio || {}).forEach(([k, l]) => { out.cardio[k] = byKey(l, (b.cardio || {})[k], 't'); }); // 1.1.0
   out.program = a.program || b.program || null;
   return out;
 }

@@ -1,10 +1,11 @@
 import { emptyState } from '../fx.js';
+import { allergiesOf, allergyName } from '../allergy.js';
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, dateKey } from '../store.js';
 import { L, LF, food, isEN, lang, dayNames, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, lockpanel, hero } from '../ui.js';
 import { D, foodsFor, foodName, foodState, foodMeasure } from '../data.js';
-import { targets, planDay, planDayWithSwaps, swapList, itemK, itemP, itemM, MEAL_NAMES, shoppingList, weekIndex, eatenToday, logFood, n } from '../calc.js';
+import { targets, planDay, planDayWithSwaps, swapList, itemK, itemP, itemM, MEAL_NAMES, shoppingList, weekIndex, eatenToday, logFood, n, swapKey } from '../calc.js';
 import { shareText } from '../device.js';
 import { hasFull } from '../ent.js';
 import { AI, PHOTO_PER_DAY, FREE_FOOD_LOG as FFL_DEFAULT } from '../config.js';
@@ -78,10 +79,10 @@ act('swapOpen', el => {
   const list = swapList(x.id, x.g).slice(0, 12);
   sheet(`<div class="col" style="gap:4px"><h2>${L('بدّل ', 'استبدل ', 'Swap ')}${esc(foodName(f))}</h2><p class="p">${measureText(x)} · ${Math.round(itemK(x))} ${L('سعر', 'سعرة', 'kcal')}. ${L('البدايل من نفس المجموعة وبنفس السعرات تقريبًا.', 'البدائل من نفس المجموعة وبنفس السعرات تقريبًا.', 'Swaps from the same group at about the same calories.')}</p></div>
 <div class="col" style="gap:8px">${list.map(s => { const sf = D.foodById[s.id]; return `<button type="button" class="opt" data-a="swapPick" data-d="${d}" data-m="${mi}" data-i2="${ii}" data-v="${s.id}" data-g="${s.g}"><span class="radio"></span><span class="col grow" style="gap:1px"><span style="font-size:15px;font-weight:600">${esc(foodName(sf))} <span class="p xs">(${esc(foodState(sf))})</span></span><span class="p sm">${measureText(s)} · ${L('بروتين ', 'بروتين ', 'protein ')}${s.p} ${L('جم', 'جم', 'g')}</span></span><span class="num" style="font-size:15px">${s.k}</span></button>`; }).join('') || `<p class="p">${L('مفيش بدايل للصنف ده', 'لا توجد بدائل لهذا الصنف', 'No swaps for this item')}</p>`}</div>
-${(db.planSwaps || {})[food() + ':' + (d % 7)] && db.planSwaps[food() + ':' + (d % 7)][mi + '-' + ii] ? btn(L('رجّع الأصلي', 'أعد الأصلي', 'Back to original'), 'swapReset', 'ghost sm', '', `data-d="${d}" data-m="${mi}" data-i2="${ii}"`) : ''}`);
+${(db.planSwaps || {})[swapKey(food(), d)] && db.planSwaps[swapKey(food(), d)][mi + '-' + ii] ? btn(L('رجّع الأصلي', 'أعد الأصلي', 'Back to original'), 'swapReset', 'ghost sm', '', `data-d="${d}" data-m="${mi}" data-i2="${ii}"`) : ''}`);
 });
-act('swapPick', el => { const key = food() + ':' + (Number(el.dataset.d) % 7); db.planSwaps = db.planSwaps || {}; (db.planSwaps[key] = db.planSwaps[key] || {})[el.dataset.m + '-' + el.dataset.i2] = { id: el.dataset.v, g: Number(el.dataset.g) }; save(); closeSheet(); rerender(); });
-act('swapReset', el => { const key = food() + ':' + (Number(el.dataset.d) % 7); delete db.planSwaps[key][el.dataset.m + '-' + el.dataset.i2]; save(); closeSheet(); rerender(); });
+act('swapPick', el => { const key = swapKey(food(), Number(el.dataset.d)); db.planSwaps = db.planSwaps || {}; (db.planSwaps[key] = db.planSwaps[key] || {})[el.dataset.m + '-' + el.dataset.i2] = { id: el.dataset.v, g: Number(el.dataset.g) }; save(); closeSheet(); rerender(); });
+act('swapReset', el => { const key = swapKey(food(), Number(el.dataset.d)); delete db.planSwaps[key][el.dataset.m + '-' + el.dataset.i2]; save(); closeSheet(); rerender(); });
 // ---------------- log food: search (free), photo + barcode (full) ----------------
 route('logfood', {
   full: true, render: () => {
@@ -96,7 +97,7 @@ route('logfood', {
       const res = foodsFor(true).filter(f => !q || [f.n.eg, f.n.gulf, f.n.en].some(z => String(z).toLowerCase().includes(q))).slice(0, 30);
       const mine = (db.myFoods || []).filter(f => !q || f.n.toLowerCase().includes(q));
       return `${top}<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 16px;color:var(--muted)">${icon('search', 18)}<input id="fq" type="search" data-i="fq" value="${esc(V.fq || '')}" placeholder="${L('دوّر على أكل', 'ابحث عن طعام', 'Search food')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
-<div class="card flat">${mine.map(f => `<button class="item" data-a="myFoodAdd" data-v="${esc(f.id)}"><span class="grow">${esc(f.n)} <span class="p xs">${L('أكلي', 'طعامي', 'Mine')}</span></span><span class="num p" style="font-size:13px">${f.k}/${esc(f.u)}</span></button>`).join('')}${res.map(f => `<button class="item" data-a="foodAdd" data-v="${f.id}"><span class="col grow" style="gap:1px"><span>${esc(foodName(f))} <span class="p xs">(${esc(foodState(f))})</span></span><span class="p sm">${esc(foodMeasure(f))}</span></span><span class="num p" style="font-size:13px">${Math.round(f.k * f.m.g / 100) || Math.round(f.k)}</span></button>`).join('')}</div>
+<div class="card flat">${mine.map(f => `<button class="item" data-a="myFoodAdd" data-v="${esc(f.id)}"><span class="grow">${esc(f.n)} <span class="p xs">${L('أكلي', 'طعامي', 'Mine')}</span></span><span class="num p" style="font-size:13px">${f.k}/${esc(f.u)}</span></button>`).join('')}${res.map(f => `<button class="item" data-a="foodAdd" data-v="${f.id}"><span class="col grow" style="gap:1px"><span>${esc(foodName(f))} <span class="p xs">(${esc(foodState(f))})</span>${allergiesOf(f.id).length ? ` <span class="tag" style="color:var(--err)">${L('حساسية', 'حساسية', 'Allergy')}: ${allergiesOf(f.id).map(allergyName).join('، ')}</span>` : ''}</span><span class="p sm">${esc(foodMeasure(f))}</span></span><span class="num p" style="font-size:13px">${Math.round(f.k * f.m.g / 100) || Math.round(f.k)}</span></button>`).join('')}</div>
 ${btn(L('ضيف أكل من عندك', 'أضف طعامًا من عندك', 'Add my own food'), 'myFoodNew', 'ghost sm', 'plus')}${today ? `<h2>${L('النهارده', 'اليوم', 'Today')}</h2>${today}` : ''}`;
     }
     if (!hasFull()) return top + lockpanel(m === 1 ? L('صوّر أكلك', 'صوّر طعامك', 'Snap your food') : L('امسح الباركود', 'امسح الباركود', 'Scan a barcode'), L('مع الباقة الكاملة: صوّر الأكل اللي برّا نظامك، أو امسح باركود أي منتج.', 'مع الباقة الكاملة: صوّر الطعام خارج نظامك، أو امسح باركود أي منتج.', 'Full plan: snap food outside your plan, or scan any product barcode.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));

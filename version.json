@@ -1,5 +1,7 @@
 {
-  "version": "2.4.1",
-  "size_mb": 14,
+  "version": "2.5.0",
+  "name": "1.1.0",
+  "code": 20500,
+  "size_mb": 15,
   "apk": "https://github.com/7snmo7sen1998-afk/hm-fit-site/releases/latest/download/HMFit.apk"
 }

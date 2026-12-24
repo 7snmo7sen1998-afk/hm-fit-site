@@ -17,7 +17,7 @@
   addEventListener('unhandledrejection', function (e) { window.__hmErr(e.reason); });
   var t = 'night_lime';
   try { t = localStorage.getItem('hmfit_theme') || t; var d = JSON.parse(localStorage.getItem('hmfit_v4') || 'null'); if (d && d.profile && d.profile.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) { }
-  if (!/^(night_lime|sand_olive|iron|classic)$/.test(t)) t = 'night_lime';
-  document.documentElement.setAttribute('data-theme', t);
+  if (!/^(night_lime|sand_olive|iron|classic|girl_rose|girl_velvet|girl_peach)$/.test(t)) t = 'night_lime';
+  document.documentElement.setAttribute('data-theme', t); if (/^girl_/.test(t)) document.documentElement.setAttribute('data-girl', '1');
   document.write('<link id="themeFont" rel="stylesheet" href="./fonts/' + t + '.css">');
 })();

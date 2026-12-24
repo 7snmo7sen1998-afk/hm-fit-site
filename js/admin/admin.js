@@ -1,8 +1,8 @@
 // HMFit admin (website only). Owner = ADMINS in config.js (full access). Assistants = staff/{email} {perms:[section keys]}.
 // Everything here writes to Firestore; the app reads config/* on start, so no code change or app update is needed.
-import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT } from '../config.js';
+import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT, PRICE_V } from '../config.js';
 import { icon, esc, btn, tag, fmt, toast, sheet, closeSheet, confirmSheet, toggle } from '../ui.js';
-const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'bell', 'التسويق'], ['notes', 'send', 'الملاحظات'], ['errors', 'info', 'الأعطال'], ['settings', 'gear', 'الإعدادات']];
+const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['offers', 'trophy', 'العروض والأكواد'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['notify', 'bell', 'الإشعارات'], ['marketing', 'spark', 'التسويق'], ['notes', 'send', 'الملاحظات'], ['errors', 'info', 'الأعطال'], ['settings', 'gear', 'الإعدادات']];
 const S = { user: null, owner: false, perms: [], sec: 'home', users: null, chats: [], chat: null, unsub: null, lang: 'eg', base: {}, pack: null };
 const $ = s => document.querySelector(s); const app = () => $('#adm');
 let fs;
@@ -45,13 +45,17 @@ VIEWS.home = async () => {
 function listenChats() {
   fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); if (S.sec === 'chats' || S.sec === 'home') render(); else { const b = document.querySelector('nav [data-v="chats"]'); if (b) render(); } }, () => { });
 }
+// 1.1.0: the subscriber's profile photo (small JPEG in chats/{uid}.avatar); tap to see it big
+const avOk = c => c && typeof c.avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.avatar);
+const chatAv = (c, sz) => avOk(c) ? `<img src="${c.avatar}" alt="" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;border-radius:999px;object-fit:cover;flex-shrink:0">` : `<span style="width:${sz}px;height:${sz}px;border-radius:999px;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0">${esc(String(c.name || c.email || '?').trim().charAt(0))}</span>`;
+A.avatarBig = el => { const c = S.chats.find(x => x._id === el.dataset.v); if (!avOk(c)) return; sheet(`<h2>${esc(c.name || c.email || '')}</h2><img src="${c.avatar}" alt="" style="width:100%;max-width:420px;border-radius:18px;display:block;margin:0 auto">`); };
 VIEWS.chats = async () => {
-  const list = S.chats.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}"><span class="col grow" style="gap:1px"><b>${esc(c.name || c.email || c._id)}</b><span class="small">${esc(c.lastText || '')}</span></span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</button>`).join('') || '<p class="p">مفيش محادثات لسه.</p>';
+  const list = S.chats.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="gap:10px;${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}">${chatAv(c, 36)}<span class="col grow" style="gap:1px"><b>${esc(c.name || c.email || c._id)}</b><span class="small">${esc(c.lastText || '')}</span></span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</button>`).join('') || '<p class="p">مفيش محادثات لسه.</p>';
   let th = '<p class="p">اختار محادثة.</p>';
   if (S.chat) {
     const c = S.chats.find(x => x._id === S.chat) || {}; const msgs = S.msgs || [];
     const quick = ['أهلًا! تحت أمرك، قولّي تفاصيل أكتر.', 'تمام، عدّلتلك الروتين، شوفه في تبويب تمرين.', 'ممتاز، كمّل كده والأسبوع الجاي نزوّد الوزن.'];
-    th = `<div class="row"><h2 class="grow">${esc(c.name || c.email || '')}</h2><button class="chip" data-a="userOpen" data-v="${S.chat}">بيانات المشترك</button></div><div class="thread" id="thr">${msgs.map(m => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${esc(m.text)}<div class="small">${day(m.at)}</div></div>`).join('')}</div>
+    th = `<div class="row" style="gap:10px">${avOk(c) ? `<button type="button" data-a="avatarBig" data-v="${S.chat}" style="background:none;border:none;padding:0;cursor:zoom-in" aria-label="كبّر الصورة">${chatAv(c, 48)}</button>` : chatAv(c, 48)}<h2 class="grow">${esc(c.name || c.email || '')}</h2><button class="chip" data-a="userOpen" data-v="${S.chat}">بيانات المشترك</button></div><div class="thread" id="thr">${msgs.map(m => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${esc(m.text)}<div class="small">${day(m.at)}</div></div>`).join('')}</div>
 <div class="row wrap" style="gap:6px">${quick.map(q => `<button class="chip" data-a="chatQuick" data-v="${esc(q)}">${esc(q.slice(0, 28))}…</button>`).join('')}</div>
 <div class="row" style="gap:8px"><textarea id="rep" class="input" rows="2" placeholder="اكتب الرد" style="min-height:60px"></textarea>${btn('ابعت', 'chatSend', '', 'send', 'style="width:auto"')}</div>`;
   }
@@ -168,15 +172,16 @@ VIEWS.texts = async () => {
   const list = await loadLangList(); const L = S.tl || 'eg';
   const en = await fetch('./lang/en.json').then(r => r.json()); const base = L === 'en' ? en : await fetch(`./lang/${L}.json`).then(r => r.ok ? r.json() : { t: {} }).catch(() => ({ t: {} }));
   const over = await getDoc('lang_' + L); S.base = base; S.over = over;
-  const keys = Object.keys(en.t); const q = (S.tq || '').toLowerCase(); const missingOnly = S.tmiss;
+  const keys = Object.keys(en.t).filter(Boolean); const q = (S.tq || '').toLowerCase(); const missingOnly = S.tmiss;
   const val = k => (over.t && over.t[k] != null) ? over.t[k] : (base.t && base.t[k] != null ? base.t[k] : '');
   const rows = keys.filter(k => (!q || k.toLowerCase().includes(q) || String(val(k)).toLowerCase().includes(q)) && (!missingOnly || !val(k))).slice(0, 250);
   const missing = keys.filter(k => !val(k)).length; const info = list.find(x => x.code === L) || {};
+  const fem = L === 'eg' || L === 'ar'; const fval = k => (over.tfe && over.tfe[k] != null) ? over.tfe[k] : ((base.tf || {})[val(k)] || '');
   return `<h1>النصوص واللغات</h1><p class="small">كل نصوص التطبيق هنا. أي تعديل أو لغة جديدة بتظهر في التطبيق أول ما يتفتح، من غير كود ولا تحديث.</p>
 <div class="row wrap" style="gap:8px">${list.map(x => `<button class="chip ${x.code === L ? 'on' : ''}" data-a="tLang" data-v="${esc(x.code)}">${esc(x.name)}${x.enabled === false ? ' (مخفية)' : ''}</button>`).join('')}${btn('لغة جديدة', 'tNew', 'soft xs', 'plus')}</div>
 <div class="card tight"><div class="row wrap" style="gap:10px"><b>${esc(info.name || L)}</b><span class="small">${esc(L)} · ${info.dir === 'rtl' ? 'من اليمين' : 'من الشمال'} · ناقص ${missing} نص من ${keys.length}</span><span class="spacer"></span>${!['eg', 'ar', 'en'].includes(L) ? toggle(info.enabled !== false, 'tEnable', 'ظاهرة للناس', `data-v="${esc(L)}"`) + '<span class="small">ظاهرة للناس</span>' : ''}${btn('نزّل ملف للترجمة', 'tExport', 'ghost xs', 'down')}${btn('ارفع ترجمة', 'tImport', 'ghost xs', 'up')}</div></div>
 <div class="row wrap" style="gap:8px"><input class="input" id="tq" placeholder="دوّر في النصوص" value="${esc(S.tq || '')}" style="max-width:300px">${btn('دوّر', 'tFind', 'soft xs', 'search')}<button class="chip ${missingOnly ? 'on' : ''}" data-a="tMiss">الناقص بس</button>${btn('احفظ التعديلات', 'tSave', 'sm', 'check', 'style="width:auto"')}</div>
-<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th style="width:40%">الأصل (إنجليزي)</th><th>${esc(info.name || L)}</th></tr></thead><tbody>${rows.map(k => `<tr><td class="ltr small" dir="ltr">${esc(k)}</td><td><textarea rows="1" dir="${info.dir || 'ltr'}" data-key="${esc(k)}">${esc(val(k))}</textarea></td></tr>`).join('')}</tbody></table></div><p class="small">بيظهر أول 250. دوّر عشان توصل لأي نص. أسماء التمارين والأكل للغة الجديدة: مفاتيح ex:e01 و food:rice_white و group:chest في ملف الترجمة.</p>`;
+<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th style="width:${fem ? 30 : 40}%">الأصل (إنجليزي)</th><th>${esc(info.name || L)}</th>${fem ? '<th>للبنات (صيغة المؤنث)</th>' : ''}</tr></thead><tbody>${rows.map(k => `<tr><td class="ltr small" dir="ltr">${esc(k)}</td><td><textarea rows="1" dir="${info.dir || 'ltr'}" data-key="${esc(k)}">${esc(val(k))}</textarea></td>${fem ? `<td><textarea rows="1" dir="rtl" data-fkey="${esc(k)}" placeholder="زي اللي جنبه">${esc(fval(k))}</textarea></td>` : ''}</tr>`).join('')}</tbody></table></div>${fem ? '<p class="small">خانة "للبنات" بتظهر للمشتركات اللي اختاروا تمرين البنات. لو فاضية، بيظهر النص العادي.</p>' : ''}<p class="small">بيظهر أول 250. دوّر عشان توصل لأي نص. أسماء التمارين والأكل للغة الجديدة: مفاتيح ex:e01 و food:rice_white و group:chest في ملف الترجمة.</p>`;
 };
 A.tLang = el => { S.tl = el.dataset.v; render(); };
 A.tFind = () => { S.tq = $('#tq').value.trim(); render(); };
@@ -184,8 +189,9 @@ A.tMiss = () => { S.tmiss = !S.tmiss; render(); };
 A.tSave = () => {
   const L = S.tl || 'eg'; const t = {};
   document.querySelectorAll('[data-key]').forEach(i => { const k = i.dataset.key; const b = S.base.t && S.base.t[k]; const o = S.over.t && S.over.t[k]; if (i.value !== (o != null ? o : (b || ''))) t[k] = i.value; });
-  if (!Object.keys(t).length) return toast('مفيش تغيير');
-  fs.collection('config').doc('lang_' + L).set({ t }, { merge: true }).then(() => { toast('اتحفظ ' + Object.keys(t).length + ' نص'); render(); }).catch(e => toast(e.message));
+  const tfe = {}; document.querySelectorAll('[data-fkey]').forEach(i => { const k = i.dataset.fkey; const v0 = (S.over.t && S.over.t[k] != null) ? S.over.t[k] : ((S.base.t || {})[k] || ''); const was = (S.over.tfe && S.over.tfe[k] != null) ? S.over.tfe[k] : ((S.base.tf || {})[v0] || ''); if (i.value !== was) tfe[k] = i.value; });
+  const n = Object.keys(t).length + Object.keys(tfe).length; if (!n) return toast('مفيش تغيير');
+  fs.collection('config').doc('lang_' + L).set(Object.keys(tfe).length ? { t, tfe } : { t }, { merge: true }).then(() => { toast('اتحفظ ' + n + ' نص'); render(); }).catch(e => toast(e.message));
 };
 A.tNew = () => {
   const s = sheet(`<h2>لغة جديدة</h2><p class="p">اكتب كود اللغة (fr فرنساوي، es إسباني، pt برتغالي، tr تركي، hi هندي، id إندونيسي، de ألماني، ru روسي) واسمها بلغتها.</p>
@@ -244,6 +250,95 @@ A.delPurge = el => { const uid = el.dataset.v; confirmSheet('تمسح باقي �
   } catch (e) { toast(e.message); }
 }, true); };
 // marketing: announcement + reviews + feedback
+// ---------------- HMFit messages (push to everyone who has the app) ----------------
+// broadcasts/{id} = { msg: { eg: {t, b, tf, bf}, ar: {...}, en: {t, b} }, aud: { who, gender, uid }, route, sendAt, status, by, createdAt }
+// The Cloud Function "broadcastSend" sends it (now, or at sendAt) and fills sent / failed / total / sentAt.
+const NL = [['eg', 'مصري', 'rtl'], ['ar', 'عربي فصحى', 'rtl'], ['en', 'English', 'ltr']];
+const WHO = [['all', 'الكل'], ['paid', 'كل المشتركين'], ['full', 'الباقة الكاملة'], ['workout', 'باقة التمارين'], ['free', 'المجاني']];
+const GEN = [['', 'الكل'], ['m', 'الشباب'], ['f', 'البنات']];
+const ROUTES_N = [['', 'صندوق الرسايل'], ['plans', 'الباقات'], ['train', 'التمرين'], ['food', 'الأكل'], ['body', 'جسمي'], ['coach', 'شات الكوتش'], ['today', 'الرئيسية']];
+const ST = { queued: ['مستني', ''], sending: ['بيتبعت', 'acc'], sent: ['اتبعت', 'acc'], cancelled: ['اتلغى', ''], failed: ['ما اتبعتش', 'lock'] };
+const nfBlank = () => ({ eg: { t: '', b: '', tf: '', bf: '' }, ar: { t: '', b: '', tf: '', bf: '' }, en: { t: '', b: '' }, who: 'all', gender: '', route: '', when: 'now', at: '' });
+function nfMatch(b, me) { // same rules as js/push.js and the Cloud Function
+  const a = b.aud || {}; if (a.uid) return me.uid === a.uid;
+  const m = b.msg && b.msg[me.lang]; if (!m || !(m.t || m.b)) return false;
+  if (a.gender && a.gender !== me.gender) return false;
+  const w = a.who || 'all'; if (w === 'paid' && me.plan === 'free') return false; if (w === 'free' && me.plan !== 'free') return false; if ((w === 'full' || w === 'workout') && me.plan !== w) return false;
+  return true;
+}
+const audText = a => { const w = (WHO.find(x => x[0] === (a.who || 'all')) || [0, 'الكل'])[1], g = a.gender ? (GEN.find(x => x[0] === a.gender) || [0, ''])[1] : ''; return g ? ((a.who || 'all') === 'all' ? 'كل ' + g : `${w} من ${g}`) : (w === 'الكل' ? 'كل اللي عندهم التطبيق' : w); };
+const nfFilled = l => { const m = (S.nf || nfBlank())[l]; return !!(m && m.t.trim() && m.b.trim()); };
+function nfDoc(test) {
+  const f = S.nf, msg = {};
+  NL.forEach(([l]) => { if (!nfFilled(l)) return; const m = f[l]; msg[l] = { t: m.t.trim().slice(0, 80), b: m.b.trim().slice(0, 300) }; if (l !== 'en') { if (m.tf.trim()) msg[l].tf = m.tf.trim().slice(0, 80); if (m.bf.trim()) msg[l].bf = m.bf.trim().slice(0, 300); } });
+  const at = f.when === 'later' && f.at ? new Date(f.at).getTime() : 0;
+  return { msg, aud: test ? { uid: S.user.uid } : { who: f.who, gender: f.gender }, route: f.route, sendAt: test ? 0 : at, status: 'queued', by: S.user.email, createdAt: now() };
+}
+function nfPreview() {
+  const l = S.nfl || 'eg', m = S.nf[l], dir = (NL.find(x => x[0] === l) || [])[2];
+  const one = (t, b, cap) => `<div class="nfp"><span class="small">${cap}</span><div class="nfn" dir="${dir}"><img src="./img/hmfit-mark.svg" alt=""><div class="grow"><div class="row" style="gap:6px"><b>${esc(t || 'العنوان')}</b><span class="small" style="margin-inline-start:auto">HMFit · دلوقتي</span></div><span>${esc(b || 'نص الرسالة')}</span></div></div></div>`;
+  return one(m.t, m.b, 'كده هتظهر على الموبايل') + (l !== 'en' && (m.tf || m.bf) ? one(m.tf || m.t, m.bf || m.b, 'وكده للبنات') : '');
+}
+VIEWS.notify = async () => {
+  if (!S.nf) S.nf = nfBlank(); const f = S.nf, l = S.nfl || 'eg', m = f[l], dir = (NL.find(x => x[0] === l) || [])[2];
+  const log = await fs.collection('broadcasts').orderBy('createdAt', 'desc').limit(30).get().catch(() => ({ docs: [] }));
+  const chips = (list, key) => `<div class="row wrap" style="gap:8px">${list.map(([v, t]) => `<button class="chip ${f[key] === v ? 'on' : ''}" data-a="nfSet" data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const fem = l === 'en' ? '' : `<details class="nfem" ${m.tf || m.bf ? 'open' : ''}><summary>صيغة البنات (اختياري)</summary><p class="small">لو سبتها فاضية البنات هيوصلهم نفس الكلام.</p><label class="field">العنوان للبنات<input class="input" dir="${dir}" maxlength="80" data-nf="tf" value="${esc(m.tf)}"></label><label class="field">الرسالة للبنات<textarea class="input" dir="${dir}" maxlength="300" rows="3" data-nf="bf">${esc(m.bf)}</textarea></label></details>`;
+  const stale = log.docs.some(d => { const o = d.data(); return o.status === 'queued' && (o.sendAt || o.createdAt) < now() - 12 * 60000; });
+  const rows = log.docs.map(d => { const o = d.data(), st = ST[o.status] || [o.status, ''], first = (o.msg && (o.msg.eg || o.msg.ar || o.msg.en)) || {};
+    const aud = o.aud && o.aud.uid ? 'تجربة ليك' : `${audText(o.aud || {})} · ${Object.keys(o.msg || {}).map(k => (NL.find(x => x[0] === k) || [0, k])[1]).join('، ')}`;
+    const when = o.status === 'sent' ? 'اتبعتت ' + day(o.sentAt) + ' ' + new Date(o.sentAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : o.sendAt ? 'ميعادها ' + day(o.sendAt) + ' ' + new Date(o.sendAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : 'دلوقتي';
+    return `<div class="item" style="align-items:flex-start"><span class="grow"><b>${esc(first.t || '')}</b><br><span class="small">${esc(String(first.b || '').slice(0, 110))}</span><br><span class="small">${aud} · ${when}${o.status === 'sent' ? ` · وصلت لـ ${fmt(o.sent || 0)} جهاز${o.failed ? ` (${fmt(o.failed)} ما وصلتش)` : ''}` : ''}${o.error ? ' · ' + esc(o.error) : ''}</span></span>${tag(st[0], st[1])}<span class="row" style="gap:4px">${btn('كرّر', 'nfDup', 'ghost xs', '', `data-v="${d.id}"`)}${o.status === 'queued' ? btn('الغي', 'nfCancel', 'ghost xs', '', `data-v="${d.id}"`) : btn('امسح', 'nfDel', 'ghost xs', '', `data-v="${d.id}"`)}</span></div>`; }).join('');
+  return `<h1>الإشعارات</h1><p class="p">رسالة توصل كإشعار لكل اللي عندهم التطبيق، حتى لو قافلينه، وبتتحفظ كمان في "رسايل HMFit" جوه التطبيق للي فاتته.</p>
+${stale ? `<div class="card" style="border-color:var(--danger,#e5484d)"><b>فيه رسالة مستنية من أكتر من 10 دقايق.</b><p class="small">ده معناه إن فانكشن الإرسال لسه مش شغالة: اتأكد إن باقة Blaze متفعلة وإن الفانكشنز اترفعت (الخطوات في صفحة التحديث).</p></div>` : ''}
+<div class="nfgrid"><div class="card"><h2>الرسالة</h2><div class="row wrap" style="gap:8px">${NL.map(([k, t]) => `<button class="chip ${l === k ? 'on' : ''}" data-a="nfLang" data-v="${k}">${t}${nfFilled(k) ? ' ✓' : ''}</button>`).join('')}</div>
+<p class="small">اكتب بكل لغة عايزها توصل. اللغة اللي تسيبها فاضية، اللي مختارينها في التطبيق مش هيوصلهم حاجة.</p>
+<label class="field">العنوان<input class="input" dir="${dir}" maxlength="80" data-nf="t" value="${esc(m.t)}" placeholder="${l === 'en' ? 'New: workout photos' : 'جديد: صوّر تمرينك وشاركه'}"></label>
+<label class="field">الرسالة<textarea class="input" dir="${dir}" maxlength="300" rows="4" data-nf="b" placeholder="${l === 'en' ? 'Finish a workout and share it with your stats.' : 'خلّص تمرينك وشارك صورتك بأرقامك على انستجرام وواتساب.'}">${esc(m.b)}</textarea></label>${fem}
+<h2>توصل لمين</h2>${chips(WHO, 'who')}${chips(GEN, 'gender')}
+<h2>لما يدوس عليها تفتح على</h2><select class="input" data-nfs="route" style="width:auto">${ROUTES_N.map(([v, t]) => `<option value="${v}" ${f.route === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+<h2>الميعاد</h2><div class="row wrap" style="gap:8px"><button class="chip ${f.when === 'now' ? 'on' : ''}" data-a="nfSet" data-k="when" data-v="now">دلوقتي</button><button class="chip ${f.when === 'later' ? 'on' : ''}" data-a="nfSet" data-k="when" data-v="later">في ميعاد</button>${f.when === 'later' ? `<input type="datetime-local" class="input ltr" data-nfs="at" value="${esc(f.at)}" style="width:auto">` : ''}</div>
+${f.when === 'later' ? '<p class="small">بتتبعت في خلال 5 دقايق من الميعاد، بتوقيت جهازك.</p>' : ''}
+<div class="row wrap" style="gap:8px;margin-top:6px">${btn('احسب هتوصل لكام', 'nfCount', 'ghost sm', 'chart', 'style="width:auto"')}${btn('ابعت تجربة ليا', 'nfTest', 'ghost sm', 'send', 'style="width:auto"')}${btn(f.when === 'later' ? 'حدد الميعاد' : 'ابعت', 'nfSend', 'sm', 'send', 'style="width:auto"')}</div><div id="nfCnt" class="small">${S.nfCnt || ''}</div></div>
+<div class="card"><h2>المعاينة</h2><div id="nfPrev">${nfPreview()}</div><p class="small">الأندرويد بيعرض حوالي 40 حرف من العنوان وسطرين من الرسالة قبل ما يتفتح، فخلي أهم كلمة في الأول.</p></div></div>
+<div class="card"><h2>اللي اتبعت</h2>${rows || '<p class="p">لسه مفيش رسايل.</p>'}</div>`;
+};
+document.addEventListener('input', e => { const el = e.target; if (!S.nf) return;
+  if (el.dataset.nf) { S.nf[S.nfl || 'eg'][el.dataset.nf] = el.value; const p = $('#nfPrev'); if (p) p.innerHTML = nfPreview(); S.nfCnt = ''; }
+  if (el.dataset.nfs) { S.nf[el.dataset.nfs] = el.value; } });
+document.addEventListener('change', e => { const el = e.target; if (S.nf && el.dataset.nfs) S.nf[el.dataset.nfs] = el.value; });
+A.nfLang = el => { S.nfl = el.dataset.v; render(); };
+A.nfSet = el => { S.nf[el.dataset.k] = el.dataset.v; S.nfCnt = ''; render(); };
+A.nfCount = async el => {
+  el.disabled = true; const c = $('#nfCnt'); if (c) c.textContent = 'بحسب…';
+  try {
+    const [toks, us] = await Promise.all([fs.collection('pushTokens').limit(20000).get(), loadUsers()]);
+    const um = {}; us.forEach(u => { um[u._id] = u; }); const b = nfDoc(false); let n = 0; const by = { android: 0, ios: 0, web: 0 }, miss = {};
+    toks.docs.forEach(d => { const t = d.data(), u = t.uid && um[t.uid]; const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender || '', plan: u && activeSub(u) ? (u.plan === 'workout' ? 'workout' : 'full') : 'free' };
+      if (nfMatch(b, me)) { n++; by[t.plat] = (by[t.plat] || 0) + 1; } else if (!nfFilled(me.lang)) miss[me.lang] = (miss[me.lang] || 0) + 1; });
+    const ms = Object.entries(miss).map(([k, v]) => `${fmt(v)} لغتهم ${(NL.find(x => x[0] === k) || [0, k])[1]} وانت ما كتبتش بيها`).join('، ');
+    S.nfCnt = `هتوصل لحوالي <b>${fmt(n)}</b> جهاز (أندرويد ${fmt(by.android)}، آيفون ${fmt(by.ios)}، الموقع ${fmt(by.web)}) من ${fmt(toks.size)} جهاز مفعّل الإشعارات.${ms ? '<br>' + ms + '.' : ''}`;
+  } catch (e) { S.nfCnt = 'ما قدرناش نحسب: ' + esc(e.message); }
+  const c2 = $('#nfCnt'); if (c2) c2.innerHTML = S.nfCnt; el.disabled = false;
+};
+function nfCheck() {
+  if (!NL.some(([k]) => nfFilled(k))) { toast('اكتب عنوان ورسالة بلغة واحدة على الأقل'); return false; }
+  const half = NL.find(([k]) => { const m = S.nf[k]; return (m.t.trim() || m.b.trim()) && !nfFilled(k); }); if (half) { toast(`اكمل العنوان والرسالة بالـ${half[1]} أو امسحهم`); return false; }
+  if (S.nf.when === 'later') { const t = S.nf.at ? new Date(S.nf.at).getTime() : 0; if (!t || t < now() + 60000) { toast('اختار ميعاد بعد دقيقة على الأقل'); return false; } }
+  return true;
+}
+A.nfTest = () => { if (!nfCheck()) return; fs.collection('broadcasts').add(nfDoc(true)).then(() => { toast('اتبعتت تجربة لحسابك. بتوصل لو فاتح التطبيق على موبايلك بنفس الحساب ومشغّل الإشعارات.', 5000); render(); }).catch(e => toast(e.message)); };
+A.nfSend = () => {
+  if (!nfCheck()) return; const d = nfDoc(false), langs = Object.keys(d.msg).map(k => (NL.find(x => x[0] === k) || [0, k])[1]).join('، ');
+  const who = audText(d.aud);
+  confirmSheet(d.sendAt ? 'تحدد ميعاد الرسالة دي؟' : 'تبعت الرسالة دي دلوقتي؟', `هتوصل لـ: ${who}. اللغات: ${langs}.${S.nfCnt ? ' ' + S.nfCnt.replace(/<[^>]+>/g, '') : ''} الإشعار بعد ما يتبعت ما ينفعش يترجع.`, d.sendAt ? 'حدد الميعاد' : 'ابعت', 'لأ', () =>
+    fs.collection('broadcasts').add(d).then(() => { toast(d.sendAt ? 'اتحدد الميعاد' : 'بتتبعت دلوقتي'); S.nf = nfBlank(); S.nfCnt = ''; render(); }).catch(e => toast('ما اتبعتتش: ' + e.message)));
+};
+A.nfDup = async el => { const o = (await fs.collection('broadcasts').doc(el.dataset.v).get()).data() || {}; const f = nfBlank();
+  NL.forEach(([k]) => { const m = (o.msg || {})[k]; if (m) Object.assign(f[k], { t: m.t || '', b: m.b || '' }, k === 'en' ? {} : { tf: m.tf || '', bf: m.bf || '' }); });
+  if (o.aud && !o.aud.uid) { f.who = o.aud.who || 'all'; f.gender = o.aud.gender || ''; } f.route = o.route || ''; S.nf = f; S.nfCnt = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+A.nfCancel = el => confirmSheet('تلغي الرسالة دي؟', 'مش هتتبعت.', 'الغي', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).update({ status: 'cancelled' }).then(render).catch(e => toast(e.message)));
+A.nfDel = el => confirmSheet('تمسحها من السجل؟', 'اللي وصلهم الإشعار مش هيتأثروا، بس هتختفي من رسايل HMFit جوه التطبيق مع أول تحديث للصندوق.', 'امسح', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).delete().then(render).catch(e => toast(e.message)));
 VIEWS.marketing = async () => {
   const an = await getDoc('annc'); const list = await loadLangList();
   const rv = await fs.collection('reviews').orderBy('ts', 'desc').limit(50).get().catch(() => ({ docs: [] }));
@@ -263,23 +358,24 @@ VIEWS.settings = async () => {
   const f = await getDoc('features'); const staff = S.owner ? (await fs.collection('staff').get().catch(() => ({ docs: [] }))).docs : [];
   const sw = (k, t, d, def) => `<div class="item"><span class="col grow" style="gap:1px"><b>${t}</b><span class="small">${d}</span></span>${toggle(f[k] != null ? !!f[k] : def, 'featTog', t, `data-v="${k}"`)}</div>`;
   return `<h1>الإعدادات</h1><div class="card flat">${sw('coachChat', 'شات الكوتش', 'المشتركين بفلوس يكلّموك من التطبيق', true)}${sw('photo', 'تصوير الأكل', 'محتاج خدمة الذكاء الاصطناعي تتوصل الأول', true)}${sw('barcode', 'الباركود', 'من Open Food Facts', true)}</div>
-${pricesCard(f.prices || {})}
+${pricesCard(f.prices && f.prices.v === PRICE_V ? f.prices : {}, !!(f.prices && f.prices.v !== PRICE_V))}
 <div class="card"><h2>الثيمات</h2><p class="p">ليل وليمون ببلاش، ورمل وزيتون وحديد والهوية الحالية مع أي باقة.</p></div>
 ${S.owner ? `<div class="card"><h2>فريق الإدارة</h2><p class="small">ضيف إيميل مساعد واختار الأقسام اللي يشوفها. انت دايمًا ليك كل الصلاحيات.</p>
 ${staff.map(d => `<div class="item"><span class="grow ltr">${esc(d.id)}</span><span class="small">${esc((d.data().perms || []).map(p => (SECTIONS.find(s => s[0] === p) || [0, 0, p])[2]).join('، '))}</span>${btn('امسح', 'staffDel', 'ghost xs', '', `data-v="${esc(d.id)}"`)}</div>`).join('')}
 <div class="row wrap" style="gap:8px"><input class="input ltr" id="stE" placeholder="email@gmail.com" style="max-width:260px">${SECTIONS.filter(s => s[0] !== 'settings').map(([k, , t]) => `<label class="chip"><input type="checkbox" data-perm="${k}" ${['chats', 'users'].includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}${btn('ضيف', 'staffAdd', 'sm', 'plus', 'style="width:auto"')}</div></div>` : ''}`;
 };
 // list prices the app shows when the store price is not loaded (website). The store charges what is set in Play Console.
-function pricesCard(cur) {
+function pricesCard(cur, stale) {
   const cell = (c, pl, per) => { const v = cur[c] && cur[c][pl] && cur[c][pl][per]; const d = (PRICE_DEFAULT[c][pl] || {})[per];
     return `<td><input class="input ltr" style="width:90px;height:36px" inputmode="decimal" data-pr="${c}.${pl}.${per}" value="${esc(v != null ? v : (d != null ? d : ''))}" placeholder="—"></td>`; };
   const row = (c, pl, t, pers) => `<tr><td><b>${t}</b> <span class="small">${c === 'EGP' ? 'جنيه' : 'دولار'}</span></td>${['m', 'q', 'y'].map(per => pers.includes(per) ? cell(c, pl, per) : '<td class="small">—</td>').join('')}</tr>`;
   return `<div class="card"><h2>الأسعار</h2><p class="small">دي الأسعار اللي بتظهر في صفحة الباقات على الموقع، ولحد ما سعر المتجر يحمّل. المتجر بياخد السعر اللي انت حاطه في Google Play Console، فخلّيهم زي بعض. سيب الخانة فاضية عشان ما يظهرش سعر. الجنيه للي أكلهم أو لغتهم مصري، والدولار للباقي.</p>
-<div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${row('EGP', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('EGP', 'workout', 'التمارين', ['m', 'y'])}${row('USD', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('USD', 'workout', 'التمارين', ['m', 'y'])}</table></div>
+${stale ? '<p class="small" style="color:var(--warn,#f5a524)">كان فيه أسعار متسجّلة قبل كده بالنظام القديم، والتطبيق مبقاش بياخدها. اللي قدامك دلوقتي هي الأسعار الجديدة. لو عاوز تغيّر حاجة غيّرها واحفظ.</p>' : ''}
+<div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${row('EGP', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('EGP', 'workout', 'التمارين', ['m', 'q', 'y'])}${row('USD', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('USD', 'workout', 'التمارين', ['m', 'q', 'y'])}</table></div>
 ${btn('احفظ الأسعار', 'pricesSave', 'sm', 'check', 'style="width:auto"')}</div>`;
 }
 A.pricesSave = () => {
-  const out = { EGP: { full: {}, workout: {} }, USD: { full: {}, workout: {} } };
+  const out = { v: PRICE_V, EGP: { full: {}, workout: {} }, USD: { full: {}, workout: {} } };
   for (const el of document.querySelectorAll('[data-pr]')) { const [c, pl, per] = el.dataset.pr.split('.'); const t = el.value.trim().replace(/,/g, ''); if (t && !(Number(t) > 0)) return toast('رقم غلط: ' + t); out[c][pl][per] = t ? Number(t) : ''; }
   fs.collection('config').doc('features').set({ prices: out }, { merge: true }).then(() => { toast('الأسعار اتحفظت'); render(); }).catch(e => toast(e.message));
 };

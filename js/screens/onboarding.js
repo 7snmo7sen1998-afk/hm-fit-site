@@ -80,7 +80,9 @@ export function aboutForm(p) {
 <div class="col" style="gap:8px">${kick(L('مستواك', 'مستواك', 'Your level'), '05')}${seg2('level', [['beg', L('مبتدئ', 'مبتدئ', 'Beginner')], ['mid', L('متوسط', 'متوسط', 'Intermediate')], ['adv', L('متقدم', 'متقدم', 'Advanced')]])}</div>`;
 }
 const kick = (t, n) => `<div class="kicker"><b>${n}</b><span>${t}</span></div>`;
-act('pset', el => { const f = el.dataset.f; let v = el.dataset.v; if (f === 'days') v = Number(v); db.profile[f] = v; save(); rerender(); });
+act('pset', el => { const f = el.dataset.f; let v = el.dataset.v; if (f === 'days') v = Number(v);
+  if (f === 'gender' && v !== db.profile.gender) { const t = db.profile.theme || ''; if (v === 'f' && !/^girl_/.test(t)) db.profile.theme = 'girl_rose'; else if (v === 'm' && /^girl_/.test(t)) db.profile.theme = 'night_lime'; } // 1.1.0: women get girls look 1 by default, still changeable
+  db.profile[f] = v; save(); rerender(); });
 const LIM = { weight: [25, 300], height: [100, 250], age: [12, 95] };
 act('pnum', el => { const f = el.dataset.f, v = el.value.trim(), [a, b] = LIM[f] || [0, 1e9]; if (v !== '' && !(Number(v) >= a && Number(v) <= b)) { toast(LF('الرقم لازم يكون من {0} لـ {1}', 'يجب أن يكون الرقم من {0} إلى {1}', 'Enter a number from {0} to {1}', [a, b])); el.value = db.profile[f] || ''; return; } db.profile[f] = v; save(); });
 route('about', {

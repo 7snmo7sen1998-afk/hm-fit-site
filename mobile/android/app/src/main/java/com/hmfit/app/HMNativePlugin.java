@@ -10,7 +10,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import android.content.ContentValues;
+import android.provider.MediaStore;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -68,5 +76,45 @@ public class HMNativePlugin extends Plugin {
         int[] ids = m.getAppWidgetIds(new ComponentName(c, HMWidget.class));
         if (ids.length > 0) HMWidget.draw(c, m, ids);
         JSObject r = new JSObject(); r.put("widgets", ids.length); call.resolve(r);
+    }
+
+    /** 1.1.0: share a saved picture straight to one app (Instagram, WhatsApp, TikTok...). path = a file in the app's cache
+     *  (from the Filesystem plugin). story = true opens Instagram's / Facebook's story editor. Not installed -> resolve {ok:false}. */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        // 1.1.0: photo goes to the gallery (Pictures/HMFit). Android 10+ needs no permission for this.
+        JSObject r = new JSObject();
+        if (Build.VERSION.SDK_INT < 29) { r.put("ok", false); call.resolve(r); return; }
+        try {
+            File f = new File(call.getString("path", "").replace("file://", ""));
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, "hmfit-" + System.currentTimeMillis() + ".jpg");
+            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/HMFit");
+            Uri u = getContext().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            try (InputStream in = new FileInputStream(f); OutputStream out = getContext().getContentResolver().openOutputStream(u)) {
+                byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+            r.put("ok", true);
+        } catch (Exception e) { r.put("ok", false); }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void shareTo(PluginCall call) {
+        Context c = getContext(); String path = call.getString("path", ""); String pkg = call.getString("pkg", ""); boolean story = Boolean.TRUE.equals(call.getBoolean("story", false));
+        JSObject r = new JSObject();
+        try {
+            File f = new File(path.replace("file://", ""));
+            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+            // Instagram and Facebook stories need a Meta app id for their own story intent, so we send the photo to the app
+            // and it asks Story / Feed / Chats itself. Every app gets the same plain share with the photo.
+            Intent it = new Intent(Intent.ACTION_SEND); it.setType("image/jpeg"); it.putExtra(Intent.EXTRA_STREAM, uri);
+            String t = call.getString("text", ""); if (!t.isEmpty() && !story) it.putExtra(Intent.EXTRA_TEXT, t);
+            it.setPackage(pkg); it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { c.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception g) { }
+            c.startActivity(it); r.put("ok", true);
+        } catch (Exception e) { r.put("ok", false); }
+        call.resolve(r);
     }
 }

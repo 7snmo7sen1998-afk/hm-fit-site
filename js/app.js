@@ -1,13 +1,13 @@
 import { load, initFirebase, S, onChange, db, save } from './store.js';
 import { applyDir, L, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
 import { refreshRemote } from './remote.js';
-import { effectiveTheme, setStorePlan } from './ent.js';
+import { effectiveTheme, setStorePlan, GIRL_THEMES } from './ent.js';
 import { loadData } from './data.js';
 import { englishNames, fixTimes } from './calc.js';
 import { loadMedia } from './media.js';
 import { billingInit, billingLogin } from './billing.js';
 import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './core.js';
-import { icon, esc, closeSheet, toast } from './ui.js';
+import { icon, esc, closeSheet, toast, gicon, isGirlTheme } from './ui.js';
 import { checkUpdate } from './update.js';
 import { maybeRate, firstUse } from './rate.js';
 import { proteinCelebrate } from './fx.js';
@@ -18,13 +18,19 @@ import './screens/onboarding.js';
 import './screens/today.js';
 import { closeStale } from './screens/train.js';
 import './screens/food.js';
-import { chatReset } from './screens/body.js';
+import { motion } from './motion.js';
+import { chatReset, coachWatch } from './screens/body.js';
 import './screens/more.js';
+import './photo.js';
+import { cardioRunning } from './cardio.js';
+import { initPush, pushSync, unread } from './push.js';
+import { ping } from './device.js';
 
 const TABS = [['today', 'home', ['النهارده', 'اليوم', 'Today']], ['train', 'dumbbell', ['تمرين', 'التمرين', 'Train']], ['food', 'food', ['التغذية', 'التغذية', 'Nutrition']], ['body', 'body', ['جسمي', 'جسمي', 'Body']], ['more', 'more', ['المزيد', 'المزيد', 'More']]];
 export function applyTheme() {
   const t = effectiveTheme(); const root = document.documentElement;
   if (root.dataset.theme !== t) root.dataset.theme = t;
+  const girl = GIRL_THEMES.includes(t) ? '1' : ''; if ((root.dataset.girl || '') !== girl) root.dataset.girl = girl;
   try { localStorage.setItem('hmfit_theme', t); } catch (e) { }
   const link = document.getElementById('themeFont'); const href = `./fonts/${t}.css`;
   if (link && !link.href.endsWith(href.slice(1))) link.href = href;
@@ -44,11 +50,12 @@ function render() {
   let html = '';
   try { html = r.render(rest, params); } catch (e) { console.error(e); report(e); html = `<div class="page"><h1>${L('حصلت مشكلة', 'حدثت مشكلة', 'Something went wrong')}</h1><p class="p">${esc(e && e.message)}</p></div>`; }
   const tab = r.tab;
-  const tabbar = tab != null ? `<nav class="tabbar" aria-label="${L('التنقل', 'التنقل', 'Navigation')}"><div class="in">${TABS.map(([k, ic, t], i) => `<a href="#/${k}" class="${i === tab ? 'on' : ''}" ${i === tab ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${L(...t)}</span></a>`).join('')}</div></nav>` : '';
+  const tabbar = tab != null ? `<nav class="tabbar" aria-label="${L('التنقل', 'التنقل', 'Navigation')}"><div class="in">${TABS.map(([k, ic, t], i) => `<a href="#/${k}" class="${i === tab ? 'on' : ''}" ${i === tab ? 'aria-current="page"' : ''}>${isGirlTheme() ? `<span class="gtab">${gicon(ic, 22)}</span>` : icon(ic, 22)}${k === 'more' && V.coachUnread ? `<span class="tbadge">${V.coachUnread}</span>` : ''}<span>${L(...t)}</span></a>`).join('')}</div></nav>` : '';
   const here = key + '/' + rest.join('/') + '|' + (key === 'train' ? (V.trainTab || 0) + (V.libG || '') : ''); const enter = here !== V._here; V._here = here; // a new screen slides in, a refresh of the same one does not
   app.innerHTML = `<main class="page${r.full ? ' full' : ''}${r.fill ? ' fill' : ''}${enter ? ' enter' : ''}" id="main">${html}</main>${tabbar}`;
   if (r.mount) try { r.mount(app.querySelector('main'), rest, params); } catch (e) { console.error(e); report(e); }
-  track(); awake(!!db.live && (key === 'log' || key === 'ex'));
+  track(); awake((!!db.live && (key === 'log' || key === 'ex')) || (key === 'cardio' && cardioRunning())); coachWatch();
+  motion(app, enter);
 }
 setRender(render);
 // one listener for every button in the app
@@ -58,6 +65,8 @@ document.addEventListener('click', e => {
   const fn = A[el.dataset.a]; if (!fn) return;
   e.preventDefault(); window.__hmStep && window.__hmStep(el.dataset.a); fn(el, e);
 });
+// cards that act like buttons (role=button) answer Enter and Space too
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role=button][data-a]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && A[el.dataset.c]) A[el.dataset.c](el, e); });
 document.addEventListener('input', e => { const el = e.target.closest('[data-i]'); if (el && A[el.dataset.i]) A[el.dataset.i](el, e); });
 try { history.scrollRestoration = 'manual'; } catch (e) { }
@@ -93,6 +102,8 @@ function backButton() {
   billingInit().then(ok => { if (ok) render(); });
   render();
   if (window.__hmIntroReady) window.__hmIntroReady(); // the opening screen can leave now
+  initPush(render, ping, toast); setTimeout(pushSync, 4000); // HMFit messages (admin broadcasts)
+  { let sig = ''; onChange(() => { const k = [S.user && S.user.uid, lang(), db.profile.gender, db.profile.food, db.profile.onboarded, S.sub && S.sub.subUntil > Date.now()].join('|'); if (S.ready && k !== sig) { const first = !sig; sig = k; if (!first) pushSync(); } }); }
   initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
   setTimeout(checkUpdate, 3000); // after the intro
   firstUse(); setTimeout(maybeRate, 9000);
