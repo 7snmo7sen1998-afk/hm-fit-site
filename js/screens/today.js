@@ -6,7 +6,7 @@ import { ANY } from '../stickers.js';
 import { db, S, dateKey } from '../store.js';
 import { L, LF, fmtDate, isEN, isArabic, weekStart, dayNames } from '../i18n.js';
 import { icon, esc, btn, num, ring, tag, bar, fmt, kicker, ibtn } from '../ui.js';
-import { streak, targets, eatenToday, burnedToday, nextDay, weightSeries, deloadDue, deloadOn, startDeload, snoozeDeload } from '../calc.js';
+import { streak, targets, eatenToday, burnedToday, nextDay, doneToday, weightSeries, deloadDue, deloadOn, startDeload, snoozeDeload } from '../calc.js';
 import { act, go, rerender, V } from '../core.js';
 import { save } from '../store.js';
 import { emptyState } from '../fx.js';
@@ -101,6 +101,30 @@ function greet() {
   const girl = db.profile.gender === 'f';
   return base + (name ? (isArabic() ? ' يا ' : ', ') + esc(name) : girl && isArabic() ? L(' يا بطلة', ' يا بطلة', '') : '') + (girl ? ' <span class="gsp" aria-hidden="true">✦</span>' : '');
 }
+// today's workout (1.1.0): same look as the cardio card. Shows the day whose turn it is, a running workout first,
+// and after a finished day a small "done" line while the next day takes its place.
+const ART = new Set(['abs', 'adductors', 'back', 'biceps', 'calves', 'chest', 'glutes', 'hamstrings', 'quads', 'shoulders', 'traps', 'triceps']);
+function dayArt(d) {
+  const c = {}; (d.exercises || []).forEach(x => { const e = exFind(x.id || x.name); if (e && ART.has(e.g)) c[e.g] = (c[e.g] || 0) + x.sets.length; });
+  const top = Object.keys(c).sort((a, b) => c[b] - c[a])[0] || (d.muscles || []).find(m => ART.has(m));
+  return top || (db.profile.gender === 'f' ? 'glutes' : 'biceps');
+}
+function workoutCard() {
+  const p = db.program, lv = db.live && p && p.days.find(x => x.id === db.live.dayId);
+  const d = lv || nextDay(), dt = doneToday();
+  if (!d) return NO_ROUTINE();
+  const exs = d.exercises.map(x => exName(exFind(x.id || x.name)) || x.name);
+  const mins = Math.round(d.exercises.reduce((s, x) => s + x.sets.length, 0) * 2.6 + 6);
+  const kick = lv ? L('شغال دلوقتي', 'جارٍ الآن', 'In progress') : dt ? L('عليه الدور', 'التالي', 'Up next') : L('تمرين النهارده', 'تمرين اليوم', "Today's workout");
+  const head = lv ? L('كمّل التمرين', 'تابع التمرين', 'Resume workout') : esc(d.name);
+  const sub = lv ? `<bdi>${esc(d.name)}</bdi> · ${LF('{0} من {1} تمارين', '{0} من {1} تمارين', '{0} of {1} exercises', [db.live.ex.filter(x => x.sets.every(z => z.done)).length, db.live.ex.length])}`
+    : LF('{0} تمارين · {1} د', '{0} تمارين · {1} د', '{0} exercises · {1} min', [exs.length, mins]);
+  const list = !lv && exs.length ? `<span class="p xs wkl">${exs.slice(0, 3).map(esc).join(' · ')}${exs.length > 3 ? ' +' + (exs.length - 3) : ''}</span>` : '';
+  const doneLine = dt && !lv ? `<span class="wkdone">${icon('check', 13, 2.6)}${LF('خلّصت {0} النهارده', 'أنهيت {0} اليوم', 'You did {0} today', [`<bdi>${esc(dt.name)}</bdi>`])}</span>` : '';
+  const empty = !d.exercises.length;
+  return `<button type="button" class="card cardioc wkc" data-a="startDay" data-v="${d.id}" aria-label="${esc(lv ? L('كمّل التمرين', 'تابع التمرين', 'Resume workout') : L('ابدأ ', 'ابدأ ', 'Start ') + d.name)}"><img src="./img/art/${dayArt(d)}-sm.webp" alt="" width="120" height="155" loading="lazy"><span class="col grow" style="gap:4px;min-width:0"><span class="kicker"><b>01</b><span>${kick}</span></span><b class="ct num"><bdi>${head}</bdi></b><span class="p sm">${empty ? L('اليوم ده فاضي، دوس وضيف تمارينه', 'هذا اليوم فارغ، اضغط وأضف تمارينه', 'This day is empty. Tap to add exercises') : sub}</span>${list}${doneLine}</span><span class="cgo">${icon('play', 20)}</span></button>`;
+}
+const NO_ROUTINE = () => `<div class="card">${kicker(L('تمرين النهارده', 'تمرين اليوم', "Today's workout"), '01')}${emptyState('onboarding', L('لسه ما عملتش روتين', 'لم تنشئ روتينًا بعد', 'No routine yet'), (isPaid() ? L('ابني روتينك بنفسك أو اختار برنامج جاهز من تمرين.', 'ابنِ روتينك بنفسك أو اختر برنامجًا جاهزًا من التمرين.', 'Build your own routine or pick a ready program in Train.') : L('ابني روتينك ببلاش: اختار أيامك والتقسيمة، وضيف تمارين كل عضلة.', 'ابنِ روتينك مجانًا: اختر أيامك والتقسيم، وأضف تمارين كل عضلة.', 'Build your routine for free: pick your days and split, then add exercises for each muscle.')), btn(L('ابني روتينك', 'ابنِ روتينك', 'Build your routine'), 'newRoutine', '', 'plus'))}</div>`;
 route('today', {
   tab: 0, render: () => {
     const t = targets(); const e = eatenToday(); const burned = burnedToday();
@@ -117,16 +141,7 @@ route('today', {
 <div class="row" style="gap:12px">${macro(L('بروتين', 'بروتين', 'Protein'), e.p, t.protein, 'var(--p)')}${macro(L('كارب', 'كربوهيدرات', 'Carbs'), e.c, t.carbs, 'var(--c)')}${macro(L('دهون', 'دهون', 'Fat'), e.f, t.fat, 'var(--f)')}</div>
 ${btn(L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'soft sm', 'plus', 'data-v="logfood"')}</div>`;
     } else ringCard = `<div class="card"><h2>${L('احسب رقمك اليومي', 'احسب رقمك اليومي', 'Get your daily number')}</h2><p class="p">${L('اكتب وزنك وطولك ونحسبلك السعرات والبروتين.', 'أدخل وزنك وطولك لنحسب السعرات والبروتين.', 'Add your weight and height to get calories and protein.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', '', '', 'data-v="settings/profile"')}</div>`;
-    const d = nextDay();
-    let wk;
-    if (d) {
-      const exs = d.exercises.map(x => exName(exFind(x.id || x.name)) || x.name);
-      const done = db.program.lastDate === dateKey() && db.program.lastDid === d.id;
-      const mins = Math.round(d.exercises.reduce((s, x) => s + x.sets.length, 0) * 2.6 + 6);
-      wk = `<div class="card tapcard" style="gap:16px" ${done ? 'data-a="go" data-v="train"' : `data-a="startDay" data-v="${d.id}"`} role="button" tabindex="0" aria-label="${done ? L('تمرين النهارده خلص', 'انتهى تمرين اليوم', "Today's workout is done") : L('ابدأ التمرين', 'ابدأ التمرين', 'Start workout')}"><div class="row top"><div class="col grow" style="gap:4px">${kicker(L('تمرين النهارده', 'تمرين اليوم', "Today's workout"), '01')}<h2 class="num" style="font-size:22px"><bdi>${esc(d.name)}</bdi></h2></div>${tag(LF("{0} تمارين · {1} د", "{0} تمارين · {1} د", "{0} exercises · {1} min", [exs.length, mins]), '')}</div>
-<div class="row wrap" style="gap:8px">${exs.slice(0, 4).map(x => `<span class="tag">${esc(x)}</span>`).join('')}${exs.length > 4 ? `<span class="p sm" style="padding:4px">+${exs.length - 4}</span>` : ''}</div>
-${done ? `<div class="row">${tag(L('خلّصته النهارده', 'أنهيته اليوم', 'Done today'), 'acc', 'check')}</div>` : btn(db.live ? L('كمّل التمرين', 'تابع التمرين', 'Resume workout') : L('ابدأ التمرين', 'ابدأ التمرين', 'Start workout'), 'startDay', '', 'play', `data-v="${d.id}"`)}</div>`;
-    } else wk = `<div class="card">${kicker(L('تمرين النهارده', 'تمرين اليوم', "Today's workout"), '01')}${emptyState('onboarding', L('لسه ما عملتش روتين', 'لم تنشئ روتينًا بعد', 'No routine yet'), (isPaid() ? L('ابني روتينك بنفسك أو اختار برنامج جاهز من تمرين.', 'ابنِ روتينك بنفسك أو اختر برنامجًا جاهزًا من التمرين.', 'Build your own routine or pick a ready program in Train.') : L('ابني روتينك ببلاش: اختار أيامك والتقسيمة، وضيف تمارين كل عضلة.', 'ابنِ روتينك مجانًا: اختر أيامك والتقسيم، وأضف تمارين كل عضلة.', 'Build your routine for free: pick your days and split, then add exercises for each muscle.')), btn(L('ابني روتينك', 'ابنِ روتينك', 'Build your routine'), 'newRoutine', '', 'plus'))}</div>`;
+    const wk = workoutCard();
     const ws = weightSeries(); const lastW = ws.length ? ws[ws.length - 1].ts || 0 : 0; const days = lastW ? Math.floor((Date.now() - lastW) / 86400000) : 99;
     const alert = days >= 7 ? [L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), L('اتوزن الصبح قبل الفطار عشان الرقم يبقى مظبوط.', 'تَوزّن صباحًا قبل الفطور ليكون الرقم دقيقًا.', 'Before breakfast, for an accurate trend.'), 'go', 'body']
       : days === 6 ? [L('بكرة يوم الوزن', 'غدًا يوم الوزن', 'Weigh-in tomorrow'), L('اتوزن الصبح قبل الفطار عشان الرقم يبقى مظبوط.', 'تَوزّن صباحًا قبل الفطور ليكون الرقم دقيقًا.', 'Before breakfast, for an accurate trend.'), '', '']

@@ -315,7 +315,7 @@ button.hero:active{transform:scale(.985)}
 @media (prefers-reduced-motion:reduce){.warr.go svg{animation:none}}
 .snapwrap{position:relative;width:100%;max-width:440px;margin:0 auto;overflow:hidden;border-radius:22px;background:#000}
 .snapscale{position:absolute;top:0;left:50%;width:270px;height:480px;transform-origin:top center;margin-left:-135px}
-.snapscale .stw{cursor:grab;touch-action:none}
+.snapscale .stw{cursor:grab;touch-action:pan-y}
 .snaprow{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}.snaprow .chip{flex-shrink:0}
 .sharegrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .shbtn{border:none;border-radius:14px;padding:12px 8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#fff}
@@ -376,3 +376,30 @@ button.hero:active{transform:scale(.985)}
 .snapft .p{margin-inline-start:6px}
 [data-girl="1"] .snapv{background:var(--grad)}
 @media (prefers-reduced-motion:reduce){.snapph .sv{animation:none}.snapph .sv1{opacity:1}}
+/* 1.1.0: today's workout card, same family as the cardio card */
+.wkc{background:linear-gradient(120deg,var(--s1) 38%,color-mix(in srgb,var(--acc2,var(--acc)) 16%,var(--s1)))}
+.wkc .ct{font-size:21px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wkc .wkl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}[dir=rtl] .wkl{direction:ltr;text-align:right}
+.wkc .wkdone{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);margin-top:2px}
+.wkc .wkdone svg{color:var(--acc)}
+.setrow{touch-action:pan-y;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.setrow input{-webkit-user-select:text;user-select:text}
+.setrow.swdel{background:color-mix(in srgb,var(--err,#e5484d) 22%,transparent);border-radius:12px}
+.swhint{opacity:.7;margin:-2px 0 0}
+.toast.undo{display:flex;align-items:center;gap:12px;pointer-events:auto}
+.toast.undo button{border:none;background:none;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px 6px}
+.volhow{background:none;border:none;color:var(--muted,inherit);text-decoration:underline;cursor:pointer;align-self:center;margin-top:-4px}
+/* 1.1.0 camera, Snapchat-style: swipe the photo for filters, long-press to lift a sticker */
+.snapwrap{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.snapwrap .stw,.snapwrap .accd{transition:filter .15s,scale .15s}
+.snapwrap .lift{scale:1.06;filter:drop-shadow(0 10px 18px rgba(0,0,0,.45))}
+.snapwrap img.ph{transition:opacity .12s}
+.fdots{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:center;gap:5px;z-index:6;pointer-events:none}
+.fdots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.45);box-shadow:0 0 3px rgba(0,0,0,.4)}
+.fdots i.on{background:#fff;width:16px;border-radius:6px}
+.fname{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;font-size:26px;font-weight:800;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.6);opacity:0;white-space:nowrap}
+.fname.on{animation:fnm 1.1s ease-out}
+@keyframes fnm{0%{opacity:0;transform:translate(-50%,-40%) scale(.9)}15%{opacity:1;transform:translate(-50%,-50%) scale(1)}70%{opacity:1}100%{opacity:0}}
+.snaptip{position:absolute;inset:auto 12px 18px 12px;z-index:8;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:16px;background:rgba(0,0,0,.62);color:#fff;font-size:13.5px;font-weight:600;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:opacity .25s}
+.snaptip div{display:flex;align-items:center;gap:10px}
+.snaptip b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);flex:0 0 28px}
+.snaptip.out{opacity:0}

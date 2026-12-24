@@ -6,7 +6,7 @@ import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel, artImg, hero, isGirlTheme } from '../ui.js';
 import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
 import { mediaHTML } from '../media.js';
-import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, sessionsOf, lastSession, wAdd, wUndo, wEdit, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
+import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, doneToday, turnOrder, sessionsOf, lastSession, wAdd, wUndo, wEdit, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
 import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
 import { cardSheet } from '../card.js';
 import { isAdmin } from '../store.js';
@@ -39,9 +39,10 @@ function mine() {
   const p = db.program;
   if (!p) return `<div class="card">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${L('لسه مفيش روتين', 'لا يوجد روتين بعد', 'No routine yet')}</h2><p class="p">${hasWorkout() ? L('ابني روتينك بنفسك، أو اختار برنامج جاهز تحت.', 'ابنِ روتينك بنفسك، أو اختر برنامجًا جاهزًا بالأسفل.', 'Build your own routine, or pick a ready program below.') : L('ابني روتينك بنفسك ببلاش: اختار كام يوم في الأسبوع والتقسيمة (بوش بول ليج، أبر ولور...)، وبعدين ضيف تمارين كل عضلة من المكتبة.', 'ابنِ روتينك بنفسك مجانًا: اختر عدد الأيام والتقسيم (دفع سحب أرجل، علوي وسفلي...)، ثم أضف تمارين كل عضلة من المكتبة.', 'Build your own routine for free: pick your days and a split (push/pull/legs, upper/lower...), then add exercises for each muscle from the library.')}</p>${btn(L('ابني روتينك', 'ابنِ روتينك', 'Build your routine'), 'newRoutine', '', 'plus')}</div>`
     + progList(true);
-  const nd = nextDay(p); const sel = V.selDay || (nd && nd.id);
-  const days = p.days.map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id;
-    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : L('يوم ', 'يوم ', 'Day ') + (i + 1)}</span></button>`; }).join('');
+  const nd = nextDay(p), dt = doneToday(p); const sel = V.selDay || (nd && nd.id);
+  // 1.1.0: the day whose turn it is comes first and the one you just did goes to the end (workouts go by turn, not weekday)
+  const days = turnOrder(p).map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id; const was = dt && d.id === dt.id;
+    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : was ? L('اتمرنته ✓', 'أنجزته ✓', 'Done ✓') : i === 1 ? L('بعده', 'بعده', 'Then') : L('بعدين', 'لاحقًا', 'Later')}</span></button>`; }).join('');
   const sd = p.days.find(d => d.id === sel) || p.days[0];
   const list = sd ? sd.exercises.map(x => { const e = exFind(x.id || x.name); return `<button type="button" class="item" data-a="openEx" data-v="${e ? e.id : ''}">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:72px"') : ''}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(e ? exName(e) : x.name)}</span><span class="p sm">${x.sets.length} × ${esc(x.rep || '8-12')}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></span>${icon('fwd', 16)}</button>`; }).join('') : '';
   return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${esc(progName(p))} · ${LF("{0} أيام", "{0} أيام", "{0} days", [p.days.length])}</h2></div>${ibtn('edit', L('عدّل الروتين', 'عدّل الروتين', 'Edit routine'), 'go', 'data-v="builder"')}</div>
@@ -279,14 +280,14 @@ ${pl ? `<input readonly value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : '؟'
 <div class="card" style="gap:12px"><div class="row" style="gap:12px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>${tip}
 <div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><button type="button" class="unitbtn" data-a="unitTog" aria-label="${pl ? L('حوّل لكيلوجرام', 'التحويل إلى كيلوجرام', 'Switch to kg') : L('حوّل لعدد البلاطات', 'التحويل إلى عدد البلاطات', 'Switch to plates')}">${pl ? plT() : kgT()}${icon('swap', 12, 2.2)}</button><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
 ${x.ss && nx ? `<div class="sslink">${icon('swap', 14, 2.2)}${LF('سوبر سِت مع {0}: من غير راحة بينهم', 'مجموعة مركبة مع {0}: بدون راحة بينهما', 'Superset with {0}: no rest between', [esc(nxe ? exName(nxe) : nx.name)])}</div>` : i > 0 && lv.ex[i - 1].ss ? `<div class="sslink">${icon('swap', 14, 2.2)}${L('سوبر سِت مع اللي قبله', 'مجموعة مركبة مع السابق', 'Superset with the previous one')}</div>` : ''}${deloadOn() ? `<div class="sslink">${icon('down', 14, 2.2)}${L('أسبوع تخفيف: خلي الأوزان حوالي 60% ومجموعات أقل', 'أسبوع تخفيف: أوزان نحو 60% ومجموعات أقل', 'Deload week: about 60% weight and fewer sets')}</div>` : ''}
-<div class="row wrap" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1 1 130px;width:auto"')}${x.sets.some(z => z.done) ? btn(L('دروب سِت', 'مجموعة تنازلية', 'Drop set'), 'logDrop', 'soft sm', 'down', 'style="flex:1 1 130px;width:auto"') : ''}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1 1 130px;width:auto"')}</div>${e && ['bar', 'smith'].includes(e.eq) && !pl ? btn(L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator'), 'plateCalc', 'ghost sm', 'dumbbell') : ''}</div>
+${x.sets.length > 1 ? `<p class="p xs center swhint">${L('عايز تمسح مجموعة؟ اسحبها للجنب أو دوس عليها مطوّل', 'لحذف مجموعة اسحبها جانبًا أو اضغط عليها مطولًا', 'To delete a set, swipe it sideways or long-press it')}</p>` : ''}<div class="row wrap" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1 1 130px;width:auto"')}${x.sets.some(z => z.done) ? btn(L('دروب سِت', 'مجموعة تنازلية', 'Drop set'), 'logDrop', 'soft sm', 'down', 'style="flex:1 1 130px;width:auto"') : ''}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1 1 130px;width:auto"')}</div>${e && ['bar', 'smith'].includes(e.eq) && !pl ? btn(L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator'), 'plateCalc', 'ghost sm', 'dumbbell') : ''}</div>
 <div class="row" style="gap:8px">${i > 0 ? btn(L('اللي قبله', 'السابق', 'Previous'), 'logGo', 'ghost sm', '', `data-v="${i - 1}" style="flex:1;width:auto"`) : ''}${nx ? `<button type="button" class="card tight" data-a="logGo" data-v="${i + 1}" style="flex:2;cursor:pointer;color:var(--text);text-align:start"><div class="row"><span class="p sm">${L('اللي بعده', 'التالي', 'Next')}</span><span class="grow" style="font-size:14px;font-weight:600">${esc(nxe ? exName(nxe) : nx.name)} · ${nx.sets.length} × ${esc(nx.rep)}</span>${icon('fwd', 18)}</div></button>` : btn(L('خلّص التمرين', 'أنهِ التمرين', 'Finish workout'), 'logFinish', '', 'check', 'style="flex:2;width:auto"')}</div>
 <div class="spacer"></div>
 <div class="restbar" id="restBox" style="display:none"><button type="button" class="restadj" data-a="restAdd" data-v="-15" aria-label="${L('قلّل 15 ثانية', 'إنقاص 15 ثانية', '15 seconds less')}"><b class="ltr">−15</b><span>${L('ثانية', 'ثانية', 'sec')}</span></button>
 <div class="restring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle class="v" id="restB" cx="50" cy="50" r="45" pathLength="100"/></svg><div class="in"><span class="p sm">${L('راحة', 'راحة', 'Rest')}</span><span class="num ltr" id="restT" role="timer">0:00</span></div></div>
 <button type="button" class="restadj" data-a="restAdd" data-v="15" aria-label="${L('زوّد 15 ثانية', 'زيادة 15 ثانية', '15 seconds more')}"><b class="ltr">+15</b><span>${L('ثانية', 'ثانية', 'sec')}</span></button>
 <button type="button" class="btn soft sm restskip" data-a="restSkip">${L('تخطّي', 'تخطَّ', 'Skip')}</button></div>`;
-  }, mount: () => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 250); }
+  }, mount: root => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 250); setSwipe(root); }
 });
 // one step up on every set that is still open; lighter ramp sets keep their distance
 act('useSug', () => { const x = curEx(), s = suggest(x); if (!s || !s.up) return; const last = lastSession(hKey(x)); x.sets.forEach((z, j) => { if (!z.done) { const was = n(z.w) || n(last.sets[j] && last.sets[j].w) || (s.w - s.step); z.w = String(Math.round((was + s.step) * 100) / 100); } }); buzz(15); save({ local: true }); rerender(); });
@@ -381,7 +382,10 @@ function saveLive(lv, at = Date.now()) {
     const top = lv.ex.map(x => { const best = x.sets.filter(z => z.done && n(z.w) > 0).sort((a, b) => n(b.w) * n(b.r) - n(a.w) * n(a.r))[0]; return best ? [String(exName(exFind(x.id || x.name)) || x.name), `${best.w} ${x.u === 'pl' ? 'pl' : 'kg'} × ${best.r}`] : null; }).filter(Boolean);
     const mus = [...new Set(lv.ex.filter(x => x.sets.some(z => z.done)).map(x => { const e = exFind(x.id || x.name); return e ? groupName(e.g) : ''; }).filter(Boolean))];
     const trend = Object.entries(db.wlog).sort(([a], [b]) => a.localeCompare(b)).flatMap(([, a]) => a.filter(z => z.day === lv.name && !z.pls).map(z => z.vol)).slice(-6);
-    V.done = { name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev, top, muscles: mus, trend };
+    // how the volume was made, per exercise (shown under "how is this counted?")
+    const br = lv.ex.filter(x => x.u !== 'pl' && x.sets.some(z => z.done && n(z.w) * n(z.r) > 0)).map(x => { const ds = x.sets.filter(z => z.done && n(z.w) * n(z.r) > 0); return [String(exName(exFind(x.id || x.name)) || x.name), ds.map(z => `${z.w}×${z.r}`).join(' · '), Math.round(ds.reduce((a, z) => a + n(z.w) * n(z.r), 0))]; });
+    V.selDay = null; // the next day in turn is shown first
+    V.done = { br, name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev, top, muscles: mus, trend };
     db.live = null; save(); restAlert(0); planReminders();
 }
 // a workout forgotten open (nothing done for 3 hours) ends by itself, on its own day and with its real time
@@ -405,10 +409,10 @@ route('done', {
     const party = !d.seen ? `<div class="confetti" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i class="${isGirlTheme() ? 'gh' : ''}" style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.12}s;--r:${(i * 71) % 360}deg;--c:var(--${['acc', 'acc2', 'c', 'f'][i % 4]})">${isGirlTheme() ? (i % 3 ? '♥' : '✦') : ''}</i>`).join('')}</div>` : ''; d.seen = true;
     return `${party}<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
 <div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:12px"><img class="mascot-win" src="./img/art/biceps-sm.webp" alt="" width="150" height="150"><h1>${db.profile.gender === 'f' ? L('برافو يا بطلة', 'أحسنتِ يا بطلة', 'Well done, champ') : L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
-<div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
+<div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم رفعتهم', 'كجم إجمالي', 'kg lifted'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
 ${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : liftName(pr.name))}</span><span class="p">${esc(pr.w)} ${unitT(pr.name)} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
 ${up != null ? `<div class="card tight"><div class="row" style="gap:12px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
-<div class="spacer"></div>${btn(db.profile.gender === 'f' ? L('صوّري تمرينك وشاركيه', 'صوّري تمرينكِ وشاركيه', 'Snap your workout and share') : L('صوّر تمرينك وشاركه', 'صوّر تمرينك وشاركه', 'Snap your workout and share'), 'snapDone', '', 'camera')}${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
+${d.vol ? `<button type="button" class="p xs center volhow" data-a="volHow">${L('الرقم ده بيتحسب إزاي؟', 'كيف يُحسب هذا الرقم؟', 'How is this counted?')}</button>` : ''}<div class="spacer"></div>${btn(db.profile.gender === 'f' ? L('صوّري تمرينك وشاركيه', 'صوّري تمرينكِ وشاركيه', 'Snap your workout and share') : L('صوّر تمرينك وشاركه', 'صوّر تمرينك وشاركه', 'Snap your workout and share'), 'snapDone', '', 'camera')}${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
   }
 });
 act('snapDone', () => { if (V.done) openSnap('workout', workoutData(V.done)); });
@@ -417,4 +421,59 @@ act('shareDone', () => {
   const text = `HMFit · ${d.name} · ${d.min} ${min}${d.vol ? ' · ' + fmt(d.vol) + ' ' + kgT() : ''}\nhttps://hm-fit.com/`;
   const stats = [[d.min, min], ...(d.vol ? [[fmt(d.vol), L('كجم حجم', 'كجم حجم', 'kg volume')]] : []), [d.sets, L('مجموعة', 'مجموعة', 'sets')]];
   cardSheet({ kicker: L('خلّصت تمريني', 'أنهيت تمريني', 'Workout done'), title: d.name, stats, note: pr ? `${L('رقم جديد: ', 'رقم جديد: ', 'New best: ')}${liftName(pr.name).replace(/ · .*/, '')} ${pr.w} ${unitT(pr.name)}` : '' }, text).catch(e => { report(e); shareText({ text }); });
+});
+
+// 1.1.0: delete a set during the workout. Swipe the row sideways (or long-press it), and "Undo" brings it back.
+// lifting the finger after a long press can send a click to the sheet that just opened and close it: swallow that one
+function eatClick() {
+  const no = e => { e.stopPropagation(); e.preventDefault(); }, off = () => setTimeout(() => window.removeEventListener('click', no, true), 60);
+  window.addEventListener('click', no, true); window.addEventListener('pointerup', off, { once: true, capture: true }); window.addEventListener('pointercancel', off, { once: true, capture: true });
+}
+function setSwipe(root) {
+  root.querySelectorAll('.setrow').forEach(row => {
+    const j = Number((row.querySelector('[data-j]') || {}).dataset ? row.querySelector('[data-j]').dataset.j : -1); if (j < 0) return;
+    let st = null, lp = null;
+    const reset = () => { clearTimeout(lp); lp = null; if (st && st.moving) { row.style.transition = 'transform .18s'; row.style.transform = ''; row.classList.remove('swdel'); } st = null; };
+    row.addEventListener('pointerdown', e => {
+      if (e.button > 0) return; st = { x: e.clientX, y: e.clientY, moving: false };
+      if (!e.target.closest('input,button')) lp = setTimeout(() => { lp = null; if (st && !st.moving) { st = null; buzz(25); eatClick(); askDelSet(j); } }, 550);
+    });
+    row.addEventListener('pointermove', e => {
+      if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.moving && Math.abs(dy) > 12) { reset(); return; }
+      if (!st.moving && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) { st.moving = true; clearTimeout(lp); lp = null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+      if (st.moving) { row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; row.classList.toggle('swdel', Math.abs(dx) > 80); }
+    });
+    row.addEventListener('pointerup', e => { if (st && st.moving && Math.abs(e.clientX - st.x) > 80) { st = null; clearTimeout(lp); delSet(j); return; } reset(); });
+    row.addEventListener('pointercancel', reset);
+    row.addEventListener('touchmove', e => { if (st && st.moving) e.preventDefault(); }, { passive: false });
+  });
+}
+function askDelSet(j) {
+  const x = curEx(), s0 = x.sets[j]; if (!s0) return;
+  confirmSheet(LF('تمسح المجموعة {0}؟', 'حذف المجموعة {0}؟', 'Delete set {0}?', [j + 1]), s0.done ? L('هتتشال من أوزانك المسجلة كمان.', 'ستُحذف من أوزانك المسجلة أيضًا.', 'It is removed from your logged weights too.') : L('تقدر ترجّعها على طول لو غيرت رأيك.', 'يمكنك إرجاعها فورًا إن غيرت رأيك.', 'You can bring it back right away.'), L('امسحها', 'احذفها', 'Delete'), L('لأ', 'لا', 'No'), () => delSet(j), true);
+}
+function delSet(j) {
+  const lv = db.live; if (!lv) return; const i = Math.min(lv.i, lv.ex.length - 1), x = lv.ex[i], s0 = x.sets[j]; if (!s0) return;
+  if (x.sets.length <= 1) { rerender(); toast(L('لازم تفضل مجموعة واحدة على الأقل', 'يجب أن تبقى مجموعة واحدة على الأقل', 'At least one set has to stay')); return; }
+  if (s0.done) { wUndo(hKey(x), s0.w, s0.r); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)]; }
+  x.sets.splice(j, 1); buzz(20); save({ local: !s0.done }); rerender();
+  undoBar(LF('المجموعة {0} اتمسحت', 'حُذفت المجموعة {0}', 'Set {0} deleted', [j + 1]), () => {
+    const L1 = db.live; if (!L1 || L1.ex[i] !== x) return; x.sets.splice(Math.min(j, x.sets.length), 0, s0);
+    if (s0.done) wAdd(hKey(x), s0.w, s0.r, s0.drop ? 'drop' : ''); save({ local: !s0.done }); rerender();
+  });
+}
+function undoBar(text, onUndo) {
+  document.querySelectorAll('.toast.undo').forEach(t => t.remove());
+  const d = document.createElement('div'); d.className = 'toast undo'; d.setAttribute('role', 'status');
+  d.innerHTML = `<span>${esc(text)}</span><button type="button">${L('رجّعها', 'تراجع', 'Undo')}</button>`;
+  let used = false; d.querySelector('button').onclick = () => { if (used) return; used = true; d.remove(); onUndo(); };
+  document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
+}
+
+// 1.1.0: the total weight lifted, explained per exercise (people found 2.5 tonnes hard to believe; it is the real sum)
+act('volHow', () => {
+  const d = V.done; if (!d) return; const kg = L('كجم', 'كجم', 'kg');
+  sheet(`<h2>${L('إجمالي اللي رفعته', 'إجمالي ما رفعته', 'Total weight lifted')}</h2><p class="p sm">${L('لكل مجموعة علّمت عليها: الوزن × العدّات، وبعدين بنجمعهم كلهم. يعني 4 مجموعات × 10 عدّات × 50 كيلو = 2,000 كيلو. الدمبل بيتحسب بالوزن اللي كتبته، وتمارين وزن الجسم والكارديو والتسخين والبلاطات مش بتتحسب.', 'لكل مجموعة أنجزتها: الوزن × التكرارات، ثم نجمعها كلها. مثلًا 4 مجموعات × 10 تكرارات × 50 كجم = 2,000 كجم. الدمبل يُحسب بالوزن الذي كتبته، ولا تُحسب تمارين وزن الجسم والكارديو والإحماء والبلاطات.', 'For each ticked set: weight × reps, then everything is added up. So 4 sets × 10 reps × 50 kg = 2,000 kg. Dumbbells count the weight you typed; bodyweight, cardio, warm-ups and plates are left out.')}</p>
+<div class="card flat">${(d.br || []).map(([nm, sets, v]) => `<div class="item" style="gap:8px"><span class="col grow" style="gap:2px;min-width:0"><span style="font-weight:600">${esc(nm)}</span><span class="p xs ltr" style="text-align:start">${esc(sets)}</span></span><b class="num ltr">${fmt(v)} ${kg}</b></div>`).join('')}<div class="item"><b class="grow">${L('المجموع', 'المجموع', 'Total')}</b><b class="num ltr">${fmt(d.vol)} ${kg}</b></div></div>`);
 });

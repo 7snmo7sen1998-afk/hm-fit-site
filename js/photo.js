@@ -10,11 +10,12 @@ import { STICKERS, stickersFor, filtersFor, FILTERS, progressOverlay, ANY, anyFo
 import { celebrate } from './fx.js';
 import { findFace, accHTML, makeupHTML, paintMakeup, ACCS } from './face.js';
 import { dateKey } from './store.js';
-import { nextDay } from './calc.js';
+import { nextDay, doneToday } from './calc.js';
 import { streak, weightSeries } from './calc.js';
 import { weekStart } from './i18n.js';
 import { isNative } from './billing.js';
 import { isPaid } from './ent.js';
+import { buzz } from './device.js';
 const W = 270, H = 480, K = 4; // stage size and export scale -> 1080 x 1920
 const P = () => V.ph || (V.ph = {});
 const girl = () => db.profile.gender === 'f' || document.documentElement.dataset.girl === '1';
@@ -43,7 +44,7 @@ function glamUI(p) {
       : p.fst === 'noface' ? L('ما لقيناش وش واضح، فالإكسسوار اتحط في النص. جرّبي صورة الوش فيها باين.', 'لم نجد وجهًا واضحًا، فوُضعت الإكسسوارات في المنتصف. جرّبي صورة يظهر فيها الوجه.', "We couldn't find a clear face, so they sit in the middle. Try a photo where your face shows.")
         : p.fst === 'engine' ? L('الموبايل ده مش بيدعم تتبّع الوش، فالإكسسوار اتحط في النص.', 'هذا الهاتف لا يدعم تتبّع الوجه، فوُضعت الإكسسوارات في المنتصف.', "This phone can't track faces, so they sit in the middle.") : '';
   const pol = (STICKERS.concat(ANY).find(x => x.id === p.st) || {}).pola ? `<p class="p xs">${L('الإكسسوار مش بيظهر مع ستيكر البولارويد.', 'لا تظهر الإكسسوارات مع ملصق البولارويد.', "Accessories don't show with the polaroid sticker.")}</p>` : '';
-  return `<p class="p xs">${st}</p>${pol}<div class="snaprow">${ACCS.map(([k, n]) => `<button type="button" class="chip ${(p.acc || []).includes(k) ? 'on' : ''}" aria-pressed="${(p.acc || []).includes(k)}" data-a="snapAcc" data-v="${k}">${L(...n)}</button>`).join('')}<button type="button" class="chip ${p.mk ? 'on' : ''}" aria-pressed="${!!p.mk}" data-a="snapMk">${L('ميكب خفيف ✦', 'مكياج خفيف ✦', 'Soft makeup ✦')}</button></div><p class="p xs">${L('من غير تنحيف ولا تغيير في ملامحك، لمسة حلوة بس.', 'بلا تنحيف ولا تغيير في ملامحك، لمسة جميلة فقط.', 'No slimming, no changes to your features, just a pretty touch.')}</p>`;
+  return `<p class="p xs">${st}</p>${pol}<label class="field">Soft Skin <input type="range" min="0" max="100" value="${Math.round((p.soft || 0) * 100)}" data-i="snapSoft" aria-label="Soft Skin"></label><div class="snaprow">${ACCS.map(([k, n]) => `<button type="button" class="chip ${(p.acc || []).includes(k) ? 'on' : ''}" aria-pressed="${(p.acc || []).includes(k)}" data-a="snapAcc" data-v="${k}">${L(...n)}</button>`).join('')}<button type="button" class="chip ${p.mk ? 'on' : ''}" aria-pressed="${!!p.mk}" data-a="snapMk">${L('ميكب خفيف ✦', 'مكياج خفيف ✦', 'Soft makeup ✦')}</button></div><p class="p xs">${L('من غير تنحيف ولا تغيير في ملامحك، لمسة حلوة بس.', 'بلا تنحيف ولا تغيير في ملامحك، لمسة جميلة فقط.', 'No slimming, no changes to your features, just a pretty touch.')}</p>`;
 }
 async function ensureFace() {
   const p = P(); if (!p.img || p.fst === 'busy') return; p.fst = 'busy'; const img = p.img;
@@ -54,7 +55,7 @@ async function ensureFace() {
 const pickList = () => P().mode === 'any' ? anyFor(girl()) : stickersFor(girl());
 // "snap anytime" from the home card: no workout numbers, only today's day name, the date and the streak
 export function anyData() {
-  const s = streak(weekStart()), now = new Date(), d = nextDay(), nm = d ? String(d.name || '') : '';
+  const s = streak(weekStart()), now = new Date(), d = doneToday() || nextDay(), nm = d ? String(d.name || '') : '';
   const split = nm.replace(/\s*[·:-].*$/, '').replace(/^(Sat|Sun|Mon|Tue|Wed|Thu|Fri)\w*\s*/i, '').replace(/\s+[A-D\d]$/i, '').trim(); // Push A -> Push
   const day = !split ? 'GYM DAY' : /^full/i.test(split) ? 'FULL BODY' : /day$/i.test(split) ? split.toUpperCase() : (/^(lower|legs?|quads|glutes?)/i.test(split) ? 'LEG DAY' : split.toUpperCase() + ' DAY');
   const first = (db.wdays || [])[0] || dateKey(); const n = Math.max(1, Math.round((Date.now() - new Date(first + 'T00:00:00').getTime()) / 864e5) + 1);
@@ -79,7 +80,7 @@ function stageHTML(forExport = false, photoURL = null) {
   const style = forExport ? '' : ` style="filter:${f.f === 'none' ? '' : f.f}${girl() ? softCSS(p.soft) : ''}"`;
   const wash = f.o && !forExport ? `<div class="fwash" style="background:${f.o[0]};mix-blend-mode:${f.o[1]}"></div>` : '';
   const pimg = `<img class="ph" src="${img}" alt=""${style}>`;
-  const face = !st.pola && girl() && p.geo ? `${p.mk && !forExport ? makeupHTML(p.geo) : ''}${accHTML(p.geo, p.acc)}` : '';
+  const ap = p.accPos || { x: 0, y: 0 }, face = !st.pola && girl() && p.geo ? `${p.mk && !forExport ? makeupHTML(p.geo) : ''}<div class="accd" style="position:absolute;inset:0;z-index:3;pointer-events:none;transform:translate(${ap.x}px,${ap.y}px)">${accHTML(p.geo, p.acc)}</div>` : '';
   const body = st.pola ? `<div class="polabg" style="position:absolute;inset:0"></div>${st.html(p.d).replace('{{PHOTO}}', pimg)}` : `${pimg}${wash}${face}<div class="stw" style="position:absolute;inset:0;z-index:4;transform:translate(${p.pos.x}px,${p.pos.y}px)">${st.html(p.d)}</div>`;
   return `<div class="pst">${body}${st.nologo ? '' : logo}</div>`;
 }
@@ -92,23 +93,61 @@ route('snap', {
     if (!p.img) return `${top}<div class="card" style="align-items:center;text-align:center;gap:12px"><span style="color:var(--acc)">${icon('camera', 40)}</span><h2>${p.mode === 'any' ? L('صوّر نفسك في الجيم', 'صوّر نفسك في الصالة', 'Snap yourself at the gym') : L('صوّر نفسك بعد التمرين', 'صوّر نفسك بعد التمرين', 'Take a photo after your workout')}</h2><p class="p sm">${p.mode === 'any' ? L('اسم يومك والتاريخ والستريك بتاعك هيتحطوا على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'سيُضاف اسم يومك والتاريخ وسلسلتك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your day, the date and your streak go on the photo as a sticker you pick, ready to share.') : L('أرقام تمرينك هتتحط على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'ستُضاف أرقام تمرينك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your workout numbers go on the photo as a sticker you pick, ready to share.')}</p>
 <div class="row" style="gap:8px;width:100%"><label class="btn" style="flex:1">${icon('camera', 18)}<span>${L('الكاميرا', 'الكاميرا', 'Camera')}</span><input type="file" accept="image/*" capture="user" class="sr" data-c="snapPick"></label><label class="btn ghost" style="flex:1">${icon('photo', 18)}<span>${L('من الصور', 'من الصور', 'Gallery')}</span><input type="file" accept="image/*" class="sr" data-c="snapPick"></label></div></div>`;
     const list = pickList(); const shown = p.all ? list : list.slice(0, 5);
-    const tabs = p.mode === 'progress' ? '' : seg([L('ستيكر', 'ملصق', 'Sticker'), L('فلتر', 'فلتر', 'Filter')].concat(girl() ? [L('✦ إكسسوار', '✦ إكسسوار', '✦ Glam')] : []), p.tab || 0, 'snapTab');
+    const tabs = p.mode === 'progress' ? '' : (girl() ? seg([L('ستيكر', 'ملصق', 'Sticker'), L('✦ إكسسوار', '✦ إكسسوار', '✦ Glam')], p.tab || 0, 'snapTab') : '');
     const pick = p.mode === 'progress' ? (p.first ? `<div class="row" style="gap:8px">${btn(L('يوم واحد', 'يوم واحد', 'Single'), 'snapBA', p.ba ? 'ghost sm' : 'sm', '', 'data-v="0" style="flex:1;width:auto"')}${btn(L('قبل وبعد', 'قبل وبعد', 'Before / after'), 'snapBA', p.ba ? 'sm' : 'ghost sm', '', 'data-v="1" style="flex:1;width:auto"')}</div>` : '') + `<p class="p xs center">${L('صور التقدم من غير فلاتر عشان المقارنة تفضل حقيقية.', 'صور التقدم بلا فلاتر لتبقى المقارنة حقيقية.', 'Progress photos stay unfiltered so the comparison is real.')}</p>`
-      : (p.tab || 0) === 0 ? `<div class="snaprow">${shown.map((s, i) => `<button type="button" class="chip ${(p.st || list[0].id) === s.id ? 'on' : ''}" data-a="snapSt" data-v="${s.id}">${i + 1}. ${esc(s.name)}</button>`).join('')}${p.all ? '' : `<button type="button" class="chip" data-a="snapAll">${L('شوف كمان', 'شاهد المزيد', 'See more')} +${list.length - 5}</button>`}</div><p class="p xs center">${L('اسحب الستيكر بصباعك عشان تحركه', 'اسحب الملصق بإصبعك لتحريكه', 'Drag the sticker to move it')}</p>`
-        : (p.tab || 0) === 2 ? glamUI(p)
-        : `<div class="snaprow">${filtersFor(girl()).map(f => `<button type="button" class="chip ${p.f === f.id ? 'on' : ''}" data-a="snapF" data-v="${f.id}">${L(...f.n)}</button>`).join('')}</div>${girl() ? `<label class="field">Soft Skin <input type="range" min="0" max="100" value="${Math.round(p.soft * 100)}" data-i="snapSoft" aria-label="Soft Skin"></label>` : ''}`;
-    return `${top}<div class="snapwrap"><div class="snapscale" id="snapStage">${stageHTML()}</div></div>${tabs}${pick}
+      : (p.tab || 0) === 0 ? `<div class="snaprow">${shown.map((s, i) => `<button type="button" class="chip ${(p.st || list[0].id) === s.id ? 'on' : ''}" data-a="snapSt" data-v="${s.id}">${i + 1}. ${esc(s.name)}</button>`).join('')}${p.all ? '' : `<button type="button" class="chip" data-a="snapAll">${L('شوف كمان', 'شاهد المزيد', 'See more')} +${list.length - 5}</button>`}</div><p class="p xs center">${L('اسحب الصورة يمين وشمال للفلاتر، ودوس مطوّل على الستيكر وحرّكه', 'اسحب الصورة يمينًا ويسارًا للفلاتر، واضغط مطولًا على الملصق وحرّكه', 'Swipe the photo for filters. Long-press the sticker to move it')}</p>`
+        : glamUI(p);
+    return `${top}<div class="snapwrap"><div class="snapscale" id="snapStage">${stageHTML()}</div>${p.mode === 'progress' ? '' : fdots()}<div class="fname" id="fname" aria-live="polite"></div>${p.mode !== 'progress' && !db.snapTip ? tipHTML() : ''}</div>${tabs}${pick}
 <div class="row" style="gap:8px">${btn(L('شارك', 'شارك', 'Share'), 'snapShare', '', 'share', 'style="flex:2;width:auto"')}${btn(L('احفظ', 'احفظ', 'Save'), 'snapSave', 'ghost', 'down', 'style="flex:1;width:auto"')}</div>
 <label class="p sm center" style="cursor:pointer;text-decoration:underline">${L('غيّر الصورة', 'غيّر الصورة', 'Change photo')}<input type="file" accept="image/*" class="sr" data-c="snapPick"></label>`;
   },
-  mount: root => { fit(root); drag(root); }
+  mount: root => { fit(root); gestures(root); }
 });
 function fit(root) { const w = root.querySelector('.snapwrap'), s = root.querySelector('.snapscale'); if (!w || !s) return; const k = Math.min(1.6, (w.clientWidth || 320) / W); s.style.transform = `scale(${k})`; w.style.height = Math.round(H * k) + 'px'; s.dataset.k = k; }
-function drag(root) {
-  const el = root.querySelector('.stw'); if (!el) return; const s = root.querySelector('.snapscale'); let st = null;
-  el.addEventListener('pointerdown', e => { st = { x: e.clientX, y: e.clientY, p: Object.assign({}, P().pos), k: Number(s.dataset.k) || 1 }; el.setPointerCapture && el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointermove', e => { if (!st) return; const p = P(); p.pos = { x: Math.max(-200, Math.min(200, st.p.x + (e.clientX - st.x) / st.k)), y: Math.max(-380, Math.min(380, st.p.y + (e.clientY - st.y) / st.k)) }; el.style.transform = `translate(${p.pos.x}px,${p.pos.y}px)`; });
-  const end = () => { st = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+// 1.1.0 Snapchat-style: swipe the photo left/right to change the filter; long-press the sticker (or the accessories) and drag it
+const fList = () => filtersFor(girl());
+const fdots = () => { const l = fList(), k = Math.max(0, l.findIndex(f => f.id === P().f)); return `<div class="fdots" aria-hidden="true">${l.map((f, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('')}</div>`; };
+const tipHTML = () => `<div class="snaptip" id="snapTip"><div><b>${icon('swap', 18)}</b><span>${L('اسحب يمين وشمال للفلاتر', 'اسحب يمينًا ويسارًا للفلاتر', 'Swipe for filters')}</span></div><div><b>☝︎</b><span>${L('دوس مطوّل على الستيكر وحرّكه', 'اضغط مطولًا على الملصق وحرّكه', 'Long-press the sticker to move it')}</span></div></div>`;
+function tipOff() { const t = document.getElementById('snapTip'); if (t) { t.classList.add('out'); setTimeout(() => t.remove(), 250); } if (!db.snapTip) { db.snapTip = 1; save({ local: true }); } }
+function flashName(txt) { const el = document.getElementById('fname'); if (!el) return; el.textContent = txt; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
+function setFilter(step) {
+  const p = P(), l = fList(), k = Math.max(0, l.findIndex(f => f.id === p.f)), f = l[(k + step + l.length) % l.length]; p.f = f.id;
+  const st = document.getElementById('snapStage'); if (st) st.innerHTML = stageHTML();
+  const d = document.querySelector('.snapwrap .fdots'); if (d) d.outerHTML = fdots();
+  flashName(L(...f.n)); buzz(8);
+}
+function gestures(root) {
+  const wrap = root.querySelector('.snapwrap'), s = root.querySelector('.snapscale'); if (!wrap || !s) return;
+  if (P().mode !== 'progress' && !db.snapTip) setTimeout(tipOff, 5000);
+  let g = null, lp = null;
+  const hitAcc = e => [...wrap.querySelectorAll('.accd svg.acc')].some(a => { const r = a.getBoundingClientRect(); return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8; });
+  // the sticker layer covers the whole photo, so look at what is really drawn under the finger (a frame-style sticker counts everywhere)
+  const hitSt = e => { const w = wrap.querySelector('.stw'); if (!w) return false; const f = wrap.getBoundingClientRect(), rs = [...w.querySelectorAll('*')].map(a => a.getBoundingClientRect()).filter(r => r.width > 4 && r.height > 4 && r.width * r.height < f.width * f.height * 0.6);
+    return !rs.length || rs.some(r => e.clientX >= r.left - 10 && e.clientX <= r.right + 10 && e.clientY >= r.top - 10 && e.clientY <= r.bottom + 10); };
+  wrap.addEventListener('pointerdown', e => {
+    if (e.button > 0 || P().mode === 'progress' && !e.target.closest('.stw')) { g = null; return; }
+    const st0 = hitSt(e), ac0 = hitAcc(e), kind = ac0 && (!st0 || P().tab === 1) ? 'acc' : st0 ? 'st' : '';
+    g = { x: e.clientX, y: e.clientY, kind, mode: '', k: Number(s.dataset.k) || 1, p0: Object.assign({}, kind === 'acc' ? (P().accPos || { x: 0, y: 0 }) : P().pos) };
+    clearTimeout(lp); if (kind) lp = setTimeout(() => { if (!g || g.mode) return; g.mode = 'drag'; const el = wrap.querySelector(kind === 'st' ? '.stw' : '.accd'); if (el) el.classList.add('lift'); buzz(15); tipOff(); }, 300);
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (g.mode === 'drag') {
+      const np = { x: Math.max(-200, Math.min(200, g.p0.x + dx / g.k)), y: Math.max(-380, Math.min(380, g.p0.y + dy / g.k)) };
+      if (g.kind === 'acc') { P().accPos = np; const el = wrap.querySelector('.accd'); if (el) el.style.transform = `translate(${np.x}px,${np.y}px)`; }
+      else { P().pos = np; const el = wrap.querySelector('.stw'); if (el) el.style.transform = `translate(${np.x}px,${np.y}px)`; }
+      return;
+    }
+    if (!g.mode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) { clearTimeout(lp); g.mode = Math.abs(dx) > Math.abs(dy) && P().mode !== 'progress' ? 'swipe' : 'none'; }
+    if (g.mode === 'swipe') { const st = wrap.querySelector('.snapscale img.ph'); if (st) st.style.opacity = String(Math.max(0.55, 1 - Math.abs(dx) / 400)); }
+  });
+  const end = e => {
+    clearTimeout(lp); if (!g) return; const m = g.mode, dx = (e && e.clientX != null ? e.clientX : g.x) - g.x; wrap.querySelectorAll('.lift').forEach(x => x.classList.remove('lift'));
+    const ph = wrap.querySelector('.snapscale img.ph'); if (ph) ph.style.opacity = '';
+    g = null; if (m === 'swipe' && Math.abs(dx) > 40) { tipOff(); setFilter(dx < 0 ? 1 : -1); }
+  };
+  wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', () => end(null));
+  wrap.addEventListener('touchmove', e => { if (g && (g.mode === 'drag' || g.mode === 'swipe')) e.preventDefault(); }, { passive: false });
 }
 act('snapPick', async el => { const f = el.files && el.files[0]; if (!f) return; try { const p = P(); p.img = await loadPhoto(f); p.geo = null; p.fst = ''; rerender(); if (p.tab === 2 || (p.acc || []).length || p.mk) ensureFace(); } catch (e) { toast(L('ما قدرناش نفتح الصورة', 'تعذر فتح الصورة', 'Could not open the photo')); } el.value = ''; });
 act('snapTab', el => { P().tab = Number(el.dataset.v); rerender(); });

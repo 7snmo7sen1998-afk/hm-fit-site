@@ -147,9 +147,9 @@ export const PROGRAMS = {
       ['Legs 2', [['n16', 3, '6-8'], ['e48', 3, '10'], ['e71', 3, '10'], ['e52', 3, '12'], ['e55', 3, '10'], ['e57', 4, '12-15']]]] },
   // Hassan's own program (owner accounts only, see ADMINS). Machines, 3 days. 4th item = note shown under the exercise.
   hassan: { free: true, admin: true, days: 3, ic: 'star', name: ['تمريني: أبر · لور · فل بادي', 'تمريني: علوي · سفلي · كامل', 'My Program: Upper · Lower · Full Body', 'My program: Upper · Lower · Full'], sub: ['3 أيام · أجهزة', '3 أيام · أجهزة', '3 days · machines'],
-    plan: [['Sat · Upper', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
-      ['Mon · Lower & Abs', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
-      ['Wed/Thu · Full Body', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
+    plan: [['Upper', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
+      ['Lower & Abs', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
+      ['Full Body', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
 };
 const mkEx = (id, sets, rep, note) => { const e = D.byId[id]; const x = { id, name: e ? exKey(e) : id, muscle: e ? e.g : '', sets: Array.from({ length: sets }, () => ({ w: '', r: '' })), rep }; if (note) x.note = note; return x; };
 export function programFrom(key, name) {
@@ -178,10 +178,13 @@ export const SPLITS = {
 };
 const BRO = { b_chest: ['Chest', ['chest', 'triceps']], b_back: ['Back', ['back', 'biceps', 'traps']], b_shoulders: ['Shoulders', ['shoulders', 'traps', 'abs']], b_arms: ['Arms', ['biceps', 'triceps', 'abs']] };
 // day and program names saved before 2.4.0 in Arabic -> English (the app shows them in English in every language)
-const OLD_DAY = { 'السبت · أبر': 'Sat · Upper', 'الاتنين · لور وبطن': 'Mon · Lower & Abs', 'الأربع/الخميس · فل بادي': 'Wed/Thu · Full Body' };
+// 1.1.0: the weekday is dropped from the name too (workouts go by turn, not by day of the week)
+const OLD_DAY = { 'السبت · أبر': 'Upper', 'الاتنين · لور وبطن': 'Lower & Abs', 'الأربع/الخميس · فل بادي': 'Full Body', 'Sat · Upper': 'Upper', 'Mon · Lower & Abs': 'Lower & Abs', 'Wed/Thu · Full Body': 'Full Body' };
 export function englishNames(p) {
   if (!p || !Array.isArray(p.days)) return false; let ch = false;
   p.days.forEach(d => { if (d && OLD_DAY[d.name]) { d.name = OLD_DAY[d.name]; ch = true; } });
+  if (db.wlog) Object.values(db.wlog).forEach(a => (a || []).forEach(z => { if (z && OLD_DAY[z.day]) { z.day = OLD_DAY[z.day]; ch = true; } })); // keeps "volume vs last time" working
+  if (db.live && OLD_DAY[db.live.name]) { db.live.name = OLD_DAY[db.live.name]; ch = true; }
   return ch;
 }
 export const splitsFor = (n, gender) => Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n) && (!SPLITS[k].women || gender === 'f'));
@@ -257,11 +260,22 @@ export function autoProgram(p, name) {
   return { id: uid36(), name, tpl: 'auto', startedAt: Date.now(), days: dd };
 }
 // which day is next: the one after the last finished day
+// Workouts go by turn, never by weekday (1.1.0): the day after the last one you finished is next, whatever today is.
+// Finishing a day today moves the turn on straight away, so the finished day never stays "next".
 export function nextDay(prog = db.program) {
   if (!prog || !prog.days || !prog.days.length) return null;
   const i = prog.days.findIndex(d => d.id === prog.lastDid);
-  if (prog.lastDate === dateKey() && i >= 0) return prog.days[i];
   return prog.days[(i + 1) % prog.days.length];
+}
+export function doneToday(prog = db.program) { // the day finished today, if any
+  if (!prog || !prog.days || prog.lastDate !== dateKey()) return null;
+  return prog.days.find(d => d.id === prog.lastDid) || null;
+}
+// the days in the order they come: the one whose turn it is first, the one just finished last
+export function turnOrder(prog = db.program) {
+  if (!prog || !prog.days || !prog.days.length) return [];
+  const k = Math.max(0, prog.days.indexOf(nextDay(prog)));
+  return prog.days.slice(k).concat(prog.days.slice(0, k));
 }
 // ---------- meal plans ----------
 const PROT_IDS = new Set(['greek_yogurt', 'quraish', 'cottage', 'white_cheese_lf', 'egg_white', 'whey', 'protein_milk', 'tuna_water']);

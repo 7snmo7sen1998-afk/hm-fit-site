@@ -1,9 +1,9 @@
 // HMFit v2 config. Everything you may need to change lives here.
 // 1.1.0: the name people see starts again at 1.1.0. VERSION keeps rising (2.5.0) so older installed apps still
 // see the update, and VERSION_CODE is the Play Store version code (version.json "code").
-export const VERSION = '2.5.2';
+export const VERSION = '2.5.3';
 export const VERSION_NAME = '1.1.0';
-export const VERSION_CODE = 20502;
+export const VERSION_CODE = 20503;
 // Web push (website only): Firebase console > Project settings > Cloud Messaging > Web Push certificates > key pair.
 // Empty = the website shows the inbox but doesn't offer notifications. The phone app doesn't need it.
 export const VAPID_KEY = '';

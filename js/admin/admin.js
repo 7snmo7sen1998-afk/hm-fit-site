@@ -19,7 +19,7 @@ function render() {
     return;
   }
   if (!S.owner && !S.perms.length) { app().innerHTML = `<main class="page" style="max-width:420px;margin:0 auto"><h1>مش مسموح</h1><p class="p">الحساب ${esc(S.user.email)} مش في فريق HMFit Admin.</p>${btn('خروج', 'logout', 'ghost')}</main>`; return; }
-  const unread = S.chats.filter(c => !c.resolved).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), pend = S.pendN || 0;
+  const unread = S.chats.filter(c => !isDone(c)).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), pend = S.pendN || 0;
   const badge = k => k === 'chats' && unread ? `<span class="badge">${unread}</span>` : k === 'pay' && pend ? `<span class="badge">${pend}</span>` : '';
   const nav = SECTIONS.filter(([k]) => can(k)).map(([k, ic, t]) => `<button class="${S.sec === k ? 'on' : ''}" data-a="sec" data-v="${k}">${icon(ic, 18)}<span>${t}</span>${badge(k)}</button>`).join('');
   const tabs = TABS.filter(k => k === 'more' || can(k)).map(k => { const s = SECTIONS.find(x => x[0] === k) || ['more', 'more', 'المزيد']; const on = k === 'more' ? !TABS.includes(S.sec) : S.sec === k; return `<button class="${on ? 'on' : ''}" data-a="${k === 'more' ? 'moreSheet' : 'sec'}" data-v="${k}" aria-label="${s[2]}">${icon(s[1], 22)}<span>${k === 'more' ? 'المزيد' : s[2]}</span>${badge(k)}</button>`; }).join('');
@@ -79,7 +79,8 @@ VIEWS.home = async () => {
   return `<h1>الرئيسية</h1><div class="grid">${card(us.length, 'كل الحسابات', 'users')}${card(act.length, 'مشتركين فعّالين', 'users')}${card(full, 'الباقة الكاملة')}${card(act.length - full, 'باقة التمارين')}${card(soon, 'بيخلصوا خلال 7 أيام', 'users')}${card(seen7, 'فتحوا التطبيق آخر 7 أيام')}${card(pr.size, 'طلبات دفع مستنية', 'pay')}${card(unread, 'رسايل مش مقروءة', 'chats')}</div>
 <p class="small">الأرقام من حسابات Firebase. فلوس جوجل بلاي وآب ستور بتظهر في Play Console وRevenueCat.</p>`;
 };
-// chats
+// chats. A resolved chat opens again by itself when the subscriber writes something new
+const isDone = c => !!c.resolved && !(Number(c.unreadAdmin) > 0);
 function listenChats() {
   fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); if (S.sec === 'chats' || S.sec === 'home') render(); else { const b = document.querySelector('nav [data-v="chats"]'); if (b) render(); } }, () => { });
 }
@@ -102,7 +103,8 @@ VIEWS.chats = async () => {
 A.openChat = el => {
   S.chat = el.dataset.v; S.msgs = []; S.vc.chats = null; if (S.unsub) S.unsub();
   S.unsub = fs.collection('chats').doc(S.chat).collection('messages').orderBy('at').limitToLast(200).onSnapshot(s => { S.msgs = s.docs.map(d => d.data()); render(); setTimeout(() => { const t = $('#thr'); if (t) t.scrollTop = t.scrollHeight; }, 30); });
-  fs.collection('chats').doc(S.chat).set({ unreadAdmin: 0 }, { merge: true });
+  const c0 = S.chats.find(x => x._id === S.chat) || {};
+  fs.collection('chats').doc(S.chat).set(c0.resolved && !isDone(c0) ? { unreadAdmin: 0, resolved: false } : { unreadAdmin: 0 }, { merge: true });
 };
 async function chatSend(text) {
   text = String(text || '').trim().slice(0, 2000); if (!text || !S.chat) return;
@@ -449,7 +451,7 @@ VIEWS.home = async () => {
   const [us, pr, rev] = await Promise.all([loadUsers(), fs.collection('payreq').where('status', '==', 'pending').limit(100).get().catch(() => ({ size: 0 })), can('money') ? revenue(startOf('month')) : Promise.resolve([])]);
   S.pendN = pr.size || 0;
   const act = us.filter(activeSub), t0 = startOf('day'), newT = us.filter(u => (u.firstSeen || 0) >= t0).length, new7 = us.filter(u => (u.firstSeen || 0) >= now() - 7 * D).length;
-  const unread = S.chats.filter(c => !c.resolved).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), risk = atRisk(us).length, soon = act.filter(u => u.subUntil < now() + 7 * D).length;
+  const unread = S.chats.filter(c => !isDone(c)).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), risk = atRisk(us).length, soon = act.filter(u => u.subUntil < now() + 7 * D).length;
   const card = (n, t, a, tone = '', sub = '') => `<button class="card kpi ${tone}" ${a ? (a[0] === '!' ? `data-a="${a.slice(1)}"` : `data-a="sec" data-v="${a}"`) : ''}><span class="num">${n}</span><span class="p">${t}</span>${sub ? `<span class="small">${sub}</span>` : ''}</button>`;
   const [sg, sl] = perDay(us, u => u.firstSeen || 0, 14);
   const srv = await serverOn();
@@ -503,7 +505,7 @@ A.uSelPage = () => { const us = uFilter((S.users || []).filter(u => !u.deleted))
 A.bulkClear = () => { S.usel = new Set(); render(); };
 A.uExport = async () => {
   const list = uFilter(await loadUsers()), cols = [['email', 'الإيميل'], ['name', 'الاسم'], ['plan', 'الباقة'], ['subUntil', 'لحد'], ['lang', 'اللغة'], ['food', 'الأكل'], ['gender', 'النوع'], ['country', 'الدولة'], ['appV', 'النسخة'], ['firstSeen', 'سجّل'], ['lastSeen', 'آخر دخول'], ['_id', 'UID']];
-  const cell = (u, k) => { let v = k === 'plan' ? PL[planOf(u)][0] : ['subUntil', 'firstSeen', 'lastSeen'].includes(k) ? (u[k] ? new Date(u[k]).toISOString().slice(0, 10) : '') : (u[k] == null ? '' : u[k]); v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const cell = (u, k) => { let v = k === 'plan' ? PL[planOf(u)][0] : ['subUntil', 'firstSeen', 'lastSeen'].includes(k) ? (u[k] ? new Date(u[k]).toISOString().slice(0, 10) : '') : (u[k] == null ? '' : u[k]); v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const csv = '\ufeff' + cols.map(c => c[1]).join(',') + '\n' + list.map(u => cols.map(c => cell(u, c[0])).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `hmfit-users-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   log('export', list.length + ' users'); toast('اتنزل ملف Excel فيه ' + list.length + ' حساب');
@@ -519,6 +521,7 @@ A.userOpen = async el => {
   const s = sheet(`<div class="uhead">${c && avOk(c) ? `<img src="${c.avatar}" alt="" class="uavbig">` : `<span class="uav big">${esc(String(u.name || u.email || '?').trim().charAt(0).toUpperCase())}</span>`}<div class="col grow" style="gap:2px;min-width:0"><h2 class="ell">${esc(u.name || u.email || id)}</h2><span class="small ltr ell">${esc(u.email || '')}</span><div class="row wrap" style="gap:6px">${tag(p[0] + (activeSub(u) ? ' لحد ' + day(u.subUntil) : ''), p[1])}${u.storeEvent ? tag('المتجر: ' + esc(u.storeEvent)) : ''}${u.deleted ? tag('ممسوح', 'lock') : ''}</div></div></div>
 <div class="facts">${fact('آخر دخول', ago(u.lastSeen))}${fact('سجّل', u.firstSeen ? day(u.firstSeen) : '')}${fact('النسخة', esc(u.appV || ''))}${fact('اللغة', LANGS[u.lang] || esc(u.lang || ''))}${fact('الأكل', FOODS[u.food] || esc(u.food || ''))}${fact('النوع', u.gender === 'f' ? 'بنت' : u.gender === 'm' ? 'شاب' : '')}${fact('الدولة', esc(u.country || ''))}${fact('الهدف', esc(u.goal || ''))}${fact('الوزن', u.weight ? esc(u.weight) + ' كجم' : '')}${fact('الطول', u.height ? esc(u.height) + ' سم' : '')}</div>
 ${pr && pr.exists ? `<div class="item small">آخر طلب دفع: ${esc(pr.data().price || '')} · ${esc(pr.data().status || '')} · ${day(pr.data().ts)}</div>` : ''}
+<div class="giftc"><h3>🎁 إهداء اشتراك</h3><p class="small">ببلاش ومن غير Blaze. أول ما يفتح التطبيق يظهرله إن عنده اشتراك هدية، ويتسجل في السجل.</p><div class="row wrap" style="gap:8px"><select id="gPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout">التمارين</option></select>${[7, 14, 30, 90].map(n => `<button class="chip ${n === 30 ? 'on' : ''}" data-gd="${n}">${n} يوم</button>`).join('')}</div><input id="gMsg" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)">${btn('اهديه الاشتراك', '', 'sm', 'spark', 'id="uGift" style="width:auto"')}</div>
 <h3>الاشتراك</h3><div class="row wrap" style="gap:8px"><select id="uPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout" ${u.plan === 'workout' ? 'selected' : ''}>التمارين</option></select>${[7, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">+${n} يوم</button>`).join('')}</div>
 <div class="row wrap" style="gap:8px">${btn('اقفل الاشتراك دلوقتي', '', 'ghost sm', '', 'id="uEnd" style="width:auto"')}${btn(u.blocked ? 'شيل الإيقاف' : 'وقّف الحساب', '', 'ghost sm', '', 'id="uBlock" style="width:auto"')}${c ? btn('افتح الشات', '', 'soft sm', 'chat', 'id="uChat" style="width:auto"') : ''}</div>
 ${can('notify') ? `<h3>ابعتله إشعار</h3><input id="uPt" class="input" maxlength="80" placeholder="العنوان"><textarea id="uPb" class="input" rows="2" maxlength="300" placeholder="الرسالة"></textarea>${btn('ابعت', '', 'soft sm', 'send', 'id="uPush" style="width:auto"')}${srv ? '' : blazeNote('الإشعار هيتبعت لما Blaze يتفعّل.')}` : ''}
@@ -528,6 +531,9 @@ ${S.owner ? `<div class="danger"><h3>مسح الحساب نهائيًا</h3><p c
   const ref = fs.collection('users').doc(id); const done = (m, up) => { toast(m); if (up) uPatch(id, up); closeSheet(); render(); };
   s.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const n = Number(b.dataset.add), plan = s.querySelector('#uPlan').value, up = { subUntil: Math.max(now(), u.subUntil || 0) + n * D, plan, blocked: false, actNote: now(), actBy: S.user.email };
     ref.set(up, { merge: true }).then(() => { log('give', u.email || id, plan + ' +' + n + 'd'); done('اتفعل ' + n + ' يوم', up); }).catch(e => toast(e.message)); });
+  let gd = 30; s.querySelectorAll('[data-gd]').forEach(b => b.onclick = () => { gd = Number(b.dataset.gd); s.querySelectorAll('[data-gd]').forEach(x => x.classList.toggle('on', x === b)); });
+  s.querySelector('#uGift').onclick = () => { const plan = s.querySelector('#gPlan').value, msg = s.querySelector('#gMsg').value.trim().slice(0, 120);
+    confirmSheet(`تهدي ${u.email || u.name || 'الحساب ده'} ${gd} يوم؟`, `الباقة ${planName(plan)}، وهيظهرله إنها هدية أول ما يفتح التطبيق.`, 'اهديه', 'لأ', () => giftTo([Object.assign({ _id: id }, u)], plan, gd, msg).then(() => { done('اتهدى ' + gd + ' يوم 🎁'); }).catch(e => toast(e.message))); };
   s.querySelector('#uEnd').onclick = () => ref.set({ subUntil: now() - 1000 }, { merge: true }).then(() => { log('stop', u.email || id); done('الاشتراك اتقفل', { subUntil: now() - 1000 }); }).catch(e => toast(e.message));
   s.querySelector('#uBlock').onclick = () => ref.set({ blocked: !u.blocked }, { merge: true }).then(() => { log(u.blocked ? 'unblock' : 'block', u.email || id); done(u.blocked ? 'الإيقاف اتشال' : 'الحساب اتوقف', { blocked: !u.blocked }); }).catch(e => toast(e.message));
   const oc = s.querySelector('#uChat'); if (oc) oc.onclick = () => { closeSheet(); S.sec = 'chats'; render(); A.openChat({ dataset: { v: id } }); };
@@ -553,6 +559,7 @@ async function delUsers(list) {
       const fb = await fs.collection('feedback').where('uid', '==', id).get().catch(() => ({ docs: [] })); for (const d of fb.docs) await d.ref.delete().catch(() => { });
       await fs.collection('payreq').doc(id).delete().catch(() => { });
       const tk = await fs.collection('pushTokens').where('uid', '==', id).get().catch(() => ({ docs: [] })); for (const d of tk.docs) await d.ref.delete().catch(() => { });
+      const ph = await fs.collection('users').doc(id).collection('photos').get().catch(() => ({ docs: [] })); for (const d of ph.docs) await d.ref.delete().catch(() => { });
       await fs.collection('users').doc(id).collection('data').doc('main').delete().catch(() => { });
       await fs.collection('users').doc(id).delete().catch(() => { });
       await fs.collection('delreq').doc(id).delete().catch(() => { });
@@ -563,8 +570,15 @@ async function delUsers(list) {
 }
 A.bulkDel = () => { const ids = [...(S.usel || [])], us = (S.users || []).filter(u => ids.includes(u._id)), paid = us.filter(activeSub).length;
   confirmSheet(`تمسح ${ids.length} حساب نهائيًا؟`, `${us.slice(0, 6).map(u => u.email || u._id).join('، ')}${ids.length > 6 ? ' …' : ''}${paid ? ` · منهم ${paid} مشترك فعّال!` : ''}. بياناتهم كلها هتتمسح ومش هترجع.`, 'امسحهم', 'لأ', () => { toast('بمسح…', 4000); delUsers(us.length ? us : ids.map(i => ({ _id: i }))).then(n => { toast('اتمسح ' + n + ' حساب'); render(); }); }, true); };
-A.bulkGive = () => { const ids = [...(S.usel || [])]; const s = sheet(`<h2>اشتراك لـ ${ids.length} حساب</h2><select id="bP" class="input"><option value="full">الكاملة</option><option value="workout">التمارين</option></select><div class="row wrap" style="gap:8px">${[7, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">+${n} يوم</button>`).join('')}</div>`);
-  s.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const n = Number(b.dataset.add), plan = s.querySelector('#bP').value; for (const id of ids) { const u = (S.users || []).find(x => x._id === id) || {}; const up = { subUntil: Math.max(now(), u.subUntil || 0) + n * D, plan, blocked: false, actNote: now(), actBy: S.user.email }; await fs.collection('users').doc(id).set(up, { merge: true }).catch(() => { }); uPatch(id, up); } log('give', ids.length + ' users', plan + ' +' + n + 'd'); closeSheet(); toast('اتفعل لـ ' + ids.length); S.usel = new Set(); render(); }); };
+A.bulkGive = () => { const ids = [...(S.usel || [])]; const s = sheet(`<h2>🎁 اشتراك هدية لـ ${ids.length} حساب</h2><p class="small">كل واحد هيظهرله إنها هدية أول ما يفتح التطبيق.</p><select id="bP" class="input"><option value="full">الكاملة</option><option value="workout">التمارين</option></select><input id="bM" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)"><div class="row wrap" style="gap:8px">${[7, 14, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">${n} يوم</button>`).join('')}</div>`);
+  s.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const n = Number(b.dataset.add), plan = s.querySelector('#bP').value, msg = s.querySelector('#bM').value.trim().slice(0, 120); toast('بفعّل…', 3000); await giftTo(ids.map(id => Object.assign({ _id: id }, (S.users || []).find(x => x._id === id) || {})), plan, n, msg); closeSheet(); toast('اتهدى لـ ' + ids.length + ' 🎁'); S.usel = new Set(); render(); }); };
+// 1.1.0: a gift subscription. Works on Spark (no Cloud Functions): the app sees users/{uid}.gift and shows a gift screen once.
+async function giftTo(list, plan, days, msg) {
+  for (const u of list) { const up = { subUntil: Math.max(now(), u.subUntil || 0) + days * D, plan, blocked: false, actNote: now(), actBy: S.user.email, gift: { plan, days, at: now(), msg: msg || '' } };
+    await fs.collection('users').doc(u._id).set(up, { merge: true }); uPatch(u._id, up); }
+  log('gift', list.length === 1 ? (list[0].email || list[0]._id) : list.length + ' users', planName(plan) + ' · ' + days + ' يوم' + (msg ? ' · ' + msg : ''));
+  if (await serverOn()) pushTo(list.map(u => u._id), 'اشتراك هدية 🎁', `اتفعّلك ${days} يوم في الباقة ${planName(plan)} هدية من HMFit. افتح التطبيق واستمتع!`).catch(() => { });
+}
 A.bulkPush = () => { const ids = [...(S.usel || [])]; const s = sheet(`<h2>إشعار لـ ${ids.length} حساب</h2><input id="bT" class="input" maxlength="80" placeholder="العنوان"><textarea id="bB" class="input" rows="3" maxlength="300" placeholder="الرسالة"></textarea>${btn('ابعت', '', '', 'send', 'id="bS"')}`);
   s.querySelector('#bS').onclick = () => { const t = s.querySelector('#bT').value.trim(), b = s.querySelector('#bB').value.trim(); if (!t || !b) return toast('اكتب العنوان والرسالة'); pushTo(ids, t, b).then(() => { log('push', ids.length + ' users', t); closeSheet(); toast('اتبعت'); }).catch(e => toast(e.message)); }; };
 A.winBack = () => { S.usel = new Set(atRisk((S.users || []).filter(u => !u.deleted)).map(u => u._id)); if (!S.usel.size) return toast('مفيش حد');
@@ -623,7 +637,7 @@ VIEWS.money = async () => {
 const CANNED0 = ['أهلًا! تحت أمرك، قولّي تفاصيل أكتر.', 'تمام، عدّلتلك الروتين، شوفه في تبويب تمرين.', 'ممتاز، كمّل كده والأسبوع الجاي نزوّد الوزن.', 'صورتك وصلت 💪 شكلك بيتحسن، كمّل.'];
 VIEWS.chats = async () => {
   if (!S.canned) { const c = await getDoc('admin').catch(() => ({})); S.canned = (c.canned && c.canned.length ? c.canned : CANNED0); }
-  const tab = S.ctabc || 'open', all = S.chats.filter(c => tab === 'done' ? c.resolved : !c.resolved);
+  const tab = S.ctabc || 'open', all = S.chats.filter(c => tab === 'done' ? isDone(c) : !isDone(c));
   const list = all.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="gap:10px;${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}">${chatAv(c, 40)}<span class="col grow" style="gap:1px;min-width:0"><b class="ell">${esc(c.name || c.email || c._id)}</b><span class="small ell">${esc(c.lastText || '')}</span></span><span class="col" style="align-items:flex-end;gap:3px"><span class="small">${ago(c.lastAt)}</span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</span></button>`).join('') || '<p class="p">مفيش محادثات هنا.</p>';
   let th = '';
   if (S.chat) {
@@ -633,7 +647,7 @@ VIEWS.chats = async () => {
 <div class="canned">${S.canned.map((q, i) => `<button class="chip" data-a="chatQuick" data-v="${i}">${esc(q.length > 34 ? q.slice(0, 34) + '…' : q)}</button>`).join('')}<button class="chip" data-a="cannedEdit" aria-label="عدّل الردود الجاهزة">${icon('edit', 14)}</button></div>
 <div class="row" style="gap:8px"><textarea id="rep" class="input" rows="2" placeholder="اكتب الرد" style="min-height:56px"></textarea>${btn('', 'chatSend', '', 'send', 'style="width:56px" aria-label="ابعت"')}</div></div>`;
   }
-  return `<h1>المحادثات</h1><div class="row" style="gap:6px">${[['open', 'مفتوحة'], ['done', 'اتحلت']].map(([k, t]) => `<button class="chip ${tab === k ? 'on' : ''}" data-a="chatTab" data-v="${k}">${t} (${S.chats.filter(c => k === 'done' ? c.resolved : !c.resolved).length})</button>`).join('')}</div><div class="chatw ${S.chat ? 'has' : ''}"><div class="card flat chatl">${list}</div>${th}</div>`;
+  return `<h1>المحادثات</h1><div class="row" style="gap:6px">${[['open', 'مفتوحة'], ['done', 'اتحلت']].map(([k, t]) => `<button class="chip ${tab === k ? 'on' : ''}" data-a="chatTab" data-v="${k}">${t} (${S.chats.filter(c => k === 'done' ? isDone(c) : !isDone(c)).length})</button>`).join('')}</div><div class="chatw ${S.chat ? 'has' : ''}"><div class="card flat chatl">${list}</div>${th}</div>`;
 };
 A.chatTab = el => { S.ctabc = el.dataset.v; render(); };
 A.chatBack = () => { S.chat = null; if (S.unsub) S.unsub(); S.unsub = null; render(); };
@@ -689,7 +703,7 @@ VIEWS.health = async () => {
 // ---------- audit log ----------
 VIEWS.audit = async () => {
   const q = await fs.collection('audit').orderBy('at', 'desc').limit(200).get().catch(() => ({ docs: [] })); const rows = q.docs.map(d => d.data()), who = [...new Set(rows.map(r => r.by))];
-  const W = { give: 'ادّى اشتراك', stop: 'قفل اشتراك', block: 'وقّف حساب', unblock: 'شال الإيقاف', delete: 'مسح حساب', push: 'بعت إشعار', 'pay-ok': 'فعّل دفع', 'pay-no': 'رفض دفع', 'code-new': 'عمل كود', 'code-del': 'مسح كود', export: 'نزّل Excel', banner: 'غيّر البانر', 'maint-on': 'قفل التطبيق للصيانة', 'maint-off': 'فتح التطبيق', prices: 'غيّر الأسعار', staff: 'غيّر الفريق', 'chat-done': 'قفل محادثة', 'chat-reopen': 'فتح محادثة', broadcast: 'بعت رسالة للكل' };
+  const W = { gift: 'هدى اشتراك 🎁', give: 'ادّى اشتراك', stop: 'قفل اشتراك', block: 'وقّف حساب', unblock: 'شال الإيقاف', delete: 'مسح حساب', push: 'بعت إشعار', 'pay-ok': 'فعّل دفع', 'pay-no': 'رفض دفع', 'code-new': 'عمل كود', 'code-del': 'مسح كود', export: 'نزّل Excel', banner: 'غيّر البانر', 'maint-on': 'قفل التطبيق للصيانة', 'maint-off': 'فتح التطبيق', prices: 'غيّر الأسعار', staff: 'غيّر الفريق', 'chat-done': 'قفل محادثة', 'chat-reopen': 'فتح محادثة', broadcast: 'بعت رسالة للكل' };
   const f = S.auf || '';
   return `<h1>سجل اللي اتعمل</h1><p class="small">كل حاجة الفريق بيعملها هنا بتتسجل: مين وإمتى وعلى مين.</p><div class="row wrap" style="gap:6px"><button class="chip ${!f ? 'on' : ''}" data-a="auF" data-v="">الكل</button>${who.map(w => `<button class="chip ${f === w ? 'on' : ''}" data-a="auF" data-v="${esc(w)}">${esc(String(w).split('@')[0])}</button>`).join('')}</div>
 <div class="card flat">${rows.filter(r => !f || r.by === f).map(r => `<div class="item"><span class="col grow" style="gap:1px"><b>${W[r.act] || esc(r.act)}</b><span class="small"><span class="ltr">${esc(r.target || '')}</span>${r.detail ? ' · ' + esc(r.detail) : ''}</span></span><span class="col" style="align-items:flex-end"><span class="small">${esc(String(r.by).split('@')[0])}</span><span class="small">${ago(r.at)}</span></span></div>`).join('') || '<p class="p">لسه مفيش حاجة.</p>'}</div>`;

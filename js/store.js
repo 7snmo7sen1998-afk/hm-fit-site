@@ -123,7 +123,7 @@ async function sync(s, uid) {
   } finally { syncing = false; }
 }
 const SUBKEY = 'hmfit_sub';
-const subPart = s => ({ subUntil: s.subUntil || 0, plan: s.plan || '', blocked: !!s.blocked });
+const subPart = s => ({ subUntil: s.subUntil || 0, plan: s.plan || '', blocked: !!s.blocked, gift: s.gift && s.gift.at ? { plan: s.gift.plan || '', days: Number(s.gift.days) || 0, at: Number(s.gift.at) || 0, msg: String(s.gift.msg || '').slice(0, 120) } : null });
 let unsub = null, retryT = null;
 function onUser(u) {
   if (unsub) { unsub(); unsub = null; } clearTimeout(retryT);

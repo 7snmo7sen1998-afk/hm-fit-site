@@ -1,5 +1,5 @@
 import { load, initFirebase, S, onChange, db, save, isAdmin } from './store.js';
-import { applyDir, L, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
+import { applyDir, L, LF, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
 import { refreshRemote, feat } from './remote.js';
 import { effectiveTheme, setStorePlan, GIRL_THEMES } from './ent.js';
 import { loadData } from './data.js';
@@ -10,7 +10,7 @@ import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './
 import { icon, esc, closeSheet, toast, gicon, isGirlTheme } from './ui.js';
 import { checkUpdate } from './update.js';
 import { maybeRate, firstUse } from './rate.js';
-import { proteinCelebrate } from './fx.js';
+import { proteinCelebrate, celebrate } from './fx.js';
 import { initWidget } from './widget.js';
 import { awake, initDevice } from './device.js';
 import { report, flushErrors } from './report.js';
@@ -107,6 +107,10 @@ function backButton() {
   if (window.__hmIntroReady) window.__hmIntroReady(); // the opening screen can leave now
   initPush(render, ping, toast); setTimeout(pushSync, 4000); // HMFit messages (admin broadcasts)
   { let sig = ''; onChange(() => { const k = [S.user && S.user.uid, lang(), db.profile.gender, db.profile.food, db.profile.onboarded, S.sub && S.sub.subUntil > Date.now()].join('|'); if (S.ready && k !== sig) { const first = !sig; sig = k; if (!first) pushSync(); } }); }
+  // 1.1.0: a gift subscription from HMFit Admin shows once, the first time the app sees it
+  onChange(() => { const g = S.sub && S.sub.gift; if (!S.ready || !g || !g.at || g.at <= (db.giftSeen || 0) || !(S.sub.subUntil > Date.now()) || ((feat('maint') || {}).on && !isAdmin())) return;
+    db.giftSeen = g.at; save({ local: true }); const pl = g.plan === 'workout' ? L('باقة التمارين', 'باقة التمارين', 'the workout plan') : L('الباقة الكاملة', 'الباقة الكاملة', 'the full plan');
+    setTimeout(() => { celebrate({ title: L('عندك اشتراك هدية 🎁', 'لديك اشتراك هدية 🎁', 'You got a gift subscription 🎁'), text: LF('{0} يوم في {1} هدية من HMFit. كل حاجة اتفتحتلك.', '{0} يومًا في {1} هدية من HMFit. فُتح لك كل شيء.', '{0} days of {1}, a gift from HMFit. Everything is unlocked.', [g.days, pl]) + (g.msg ? ' ' + g.msg : ''), art: 'subscribe' }); render(); }, 1200); });
   initDevice(to => { closeSheet(); if (to === 'train') V.trainTab = 0; go(to === 'log' && !db.live ? 'today' : to); });
   setTimeout(checkUpdate, 3000); // after the intro
   firstUse(); setTimeout(maybeRate, 9000);

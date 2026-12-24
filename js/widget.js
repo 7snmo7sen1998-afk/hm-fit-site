@@ -1,14 +1,14 @@
 // Feeds the Android home-screen widget (today's workout + calories left) and handles the long-press icon shortcuts.
 import { db, onChange, dateKey } from './store.js';
 import { L, LF } from './i18n.js';
-import { targets, eatenToday, nextDay } from './calc.js';
+import { targets, eatenToday, nextDay, doneToday } from './calc.js';
 import { widgetUpdate } from './device.js';
 import { isNative } from './billing.js';
 import { hasFull } from './ent.js';
 let t = null, last = '';
 function push() {
   t = null; const tg = hasFull() ? targets() : null; /* the daily number is in the full plan */ const e = eatenToday(); const d = nextDay();
-  const done = d && db.program && db.program.lastDid === d.id && db.program.lastDate === dateKey();
+  const done = !!doneToday();
   const data = {
     head: L('تمرين النهارده', 'تمرين اليوم', "Today's workout"),
     workout: d ? (done ? L('خلّصته ✓', 'أنهيته ✓', 'Done ✓') : d.name) : L('اختار روتين', 'اختر روتينًا', 'Pick a routine'),
