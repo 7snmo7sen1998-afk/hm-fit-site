@@ -1,6 +1,8 @@
 import { route } from '../core.js';
 import { unread } from '../push.js';
 import { cardioCard } from '../cardio.js';
+import { openSnap, anyData, sharesThisWeek } from '../photo.js';
+import { ANY } from '../stickers.js';
 import { db, S, dateKey } from '../store.js';
 import { L, LF, fmtDate, isEN, isArabic, weekStart, dayNames } from '../i18n.js';
 import { icon, esc, btn, num, ring, tag, bar, fmt, kicker, ibtn } from '../ui.js';
@@ -41,6 +43,17 @@ act('deloadLater', () => { snoozeDeload(); save(); rerender(); });
 act('deloadEnd', () => { db.deload = Object.assign({}, db.deload, { until: 0 }); save(); rerender(); });
 // Ramadan: on -> best training time; near Ramadan (about Feb 8 2027) -> suggestion to turn it on
 const RAMADAN = [[Date.UTC(2027, 0, 28), Date.UTC(2027, 2, 10)], [Date.UTC(2028, 0, 18), Date.UTC(2028, 1, 27)]];
+// 1.1.0 add-on: "HMFit Cam" — snap a gym photo any time with a sticker (day name, date, streak) and share it.
+// The little phone on the left plays 3 real stickers one after the other, so people see what they'll get.
+function snapCard() {
+  const g = db.profile.gender === 'f', a = anyData(), ids = g ? ['b_day', 'b_glow', 'b_logo'] : ['a_go', 'a_day', 'a_logo'];
+  const layers = ids.map((id, i) => { const st = ANY.find(x => x.id === id); return `<div class="sv sv${i + 1}">${st ? st.html(a) : ''}</div>`; }).join('');
+  const bg = g ? '<div class="ph sbg"></div>' : '<img class="ph" src="./img/art/biceps-sm.webp" alt="">';
+  const n = sharesThisWeek();
+  const foot = n ? LF('🔥 شاركت {0} صور الأسبوع ده', '🔥 شاركت {0} صور هذا الأسبوع', '🔥 {0} photos shared this week', [n]) : L('أول صورة ليك الأسبوع ده؟', 'ما رأيك بأول صورة هذا الأسبوع؟', 'Your first photo this week?');
+  return `<div class="card snapc"><div class="snapv" aria-hidden="true"><div class="snapph"><div class="pst">${bg}${layers}</div></div></div><div class="col grow" style="gap:6px;min-width:0"><span class="kicker"><b>${icon('camera', 13)}</b><span>HMFit Cam</span></span><h2>${L('صوّر تمرينك وشاركه', 'صوّر تمرينك وشاركه', 'Snap your workout, share it')}</h2><p class="p sm">${L('ستيكرات HMFit على صورتك في ثانية، لانستجرام وواتساب وتيك توك.', 'ملصقات HMFit على صورتك في ثانية، لإنستغرام وواتساب وتيك توك.', 'HMFit stickers on your photo in a second, for Instagram, WhatsApp and TikTok.')}</p>${btn(L('صوّر دلوقتي', 'صوّر الآن', 'Snap now'), 'snapAny', 'sm', 'camera', 'style="width:auto;align-self:flex-start"')}<span class="snapft"><i class="ad ig"></i><i class="ad wa"></i><i class="ad tt"></i><span class="p xs">${foot}</span></span></div></div>`;
+}
+act('snapAny', () => openSnap('any', anyData()));
 function ramadanCard() {
   const p = db.profile;
   if (p.ramadan) { const ift = iftarToday(); return `<div class="card tight"><div class="row top" style="gap:12px">${icon('moon', 20)}<div class="col grow" style="gap:2px"><span style="font-size:14px;font-weight:700">${LF('الفطار النهارده {0}', 'الإفطار اليوم {0}', 'Iftar today {0}', [ift])}${p.ramCity ? ' · ' + cityName(p.ramCity) : ''}</span><span class="p sm">${LF('بعد الفطار بساعتين ({0}) لو تمرينك تقيل، أو قبل الفطار بساعة تمرين خفيف. اشرب مية كويس من الفطار للسحور.', 'بعد الإفطار بساعتين ({0}) للتمرين الثقيل، أو قبل الإفطار بساعة لتمرين خفيف. اشرب الماء جيدًا بين الإفطار والسحور.', 'Two hours after iftar ({0}) for hard sessions, or a light one an hour before iftar. Drink well between iftar and suhoor.', [addMin(ift, 120)])}</span></div>${ibtn('gear', L('ميعاد الفطار', 'موعد الإفطار', 'Iftar time'), 'go', 'data-v="more"', 'sm')}</div></div>`; }
@@ -121,6 +134,6 @@ ${done ? `<div class="row">${tag(L('خلّصته النهارده', 'أنهيت�
     const al = alert ? `<div class="card tight"><div class="row" style="gap:12px"><span style="width:40px;height:40px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--acc)">${icon('scale', 20)}</span><div class="col grow" style="gap:2px"><span style="font-size:14px;font-weight:600">${alert[0]}</span><span class="p sm">${alert[1]}</span></div>${alert[2] ? `<button class="ibtn sm" data-a="go" data-v="${alert[3]}" aria-label="${alert[0]}">${icon('fwd', 16)}</button>` : ''}</div></div>` : '';
     const an = annc(); const anText = an && an.active && (!an.until || an.until > Date.now()) && an.text ? (an.text[lang()] || an.text.en || '') : '';
     const anCard = anText ? `<div class="card tight" style="border:1.5px solid var(--acc)"><div class="row top" style="gap:12px">${icon('bell', 18)}<span class="grow" style="font-size:14px;white-space:pre-wrap">${esc(anText)}</span></div></div>` : '';
-    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${anCard}${coachCard()}${ringCard}${wk}${cardioCard()}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
+    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${isPaid() ? '' : snapCard()}${anCard}${coachCard()}${ringCard}${isPaid() ? snapCard() : ''}${wk}${cardioCard()}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
   }
 });

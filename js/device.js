@@ -132,7 +132,7 @@ export async function shareText({ title = 'HMFit', text = '', url = '' }) {
   try {
     const Sh = P('Share'); if (Sh) return void await Sh.share({ title, text, url: url || undefined, dialogTitle: title });
     if (navigator.share) return void await navigator.share(url ? { title, text, url } : { title, text });
-  } catch (e) { if (/cancel|abort/i.test(String(e && (e.name + e.message)))) return; }
+  } catch (e) { if (/cancel|abort/i.test(String(e && (e.name + e.message)))) return false; }
   copied(all);
 }
 export async function shareImage(blob, text) {
@@ -144,7 +144,7 @@ export async function shareImage(blob, text) {
     }
     const f = new File([blob], 'hmfit.jpg', { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [f] })) return void await navigator.share({ files: [f], text });
-  } catch (e) { if (/cancel|abort/i.test(String(e && (e.name + e.message)))) return; }
+  } catch (e) { if (/cancel|abort/i.test(String(e && (e.name + e.message)))) return false; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hmfit.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(L('الصورة نزلت عندك', 'تم تنزيل الصورة', 'Image saved'));
 }

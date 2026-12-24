@@ -39,6 +39,24 @@ export const STICKERS = [
   { id: 'w_mirror', girl: 1, name: 'Mirror lights', html: d => `<div class="st w-mir">${Array.from({ length: 14 }, (_, i) => { const a = Math.PI + i * Math.PI / 13; return `<i style="left:${(121 + 112 * Math.cos(a) - 5).toFixed(1)}px;top:${(118 + 112 * Math.sin(a) - 5).toFixed(1)}px"></i>`; }).join('')}<div class="cap"><b>${e(d.title)}</b><span>${d.min} min ✦ ${d.prs} PRs</span></div></div>` },
   { id: 'w_script', girl: 1, name: 'She lifts', html: d => `<div class="st w-scr"><b>she lifts.</b><span>${e(d.title)} · ${d.min} min · ${n0(d.vol)} kg</span></div>` }
 ];
+// ---------- "snap anytime" (from the home card, 1.1.0 add-on): no workout numbers, only the day, the date and the streak ----------
+// a = { day: 'LEG DAY', split: 'Legs', n: days with HMFit, date: '24 DEC', weeks, time: '18:40', name }
+export const ANY = [
+  { id: 'a_day', girl: 0, name: 'Day name', html: a => `<div class="st a-day"><b>${e(a.day)}</b><span>${e(a.date)} · HMFIT</span></div>` },
+  { id: 'a_go', girl: 0, name: "Let's go", html: a => `<div class="st a-go"><i>LET'S</i><b>GO</b><span>${e(a.day)}</span></div>` },
+  { id: 'a_logo', girl: 0, nologo: 1, name: 'Streak', html: a => `<div class="st a-logo"><img src="./img/hmfit-mark.svg" alt=""><span class="dt">${e(a.date)}</span><span class="fl">🔥 WEEK ${a.weeks || 1}</span></div>` },
+  { id: 'a_dayn', girl: 0, name: 'Day N', html: a => `<div class="st a-dayn"><span>DAY</span><b>${a.n || 1}</b><i>BUILDING THE BEST VERSION</i></div>` },
+  { id: 'a_gym', girl: 0, name: 'Gym time', html: a => `<div class="st a-gym"><span class="c">${e(a.time)}</span><b>GYM TIME</b><span class="s">${e(a.day)}</span></div>` },
+  { id: 'a_tick', girl: 0, name: 'Ticket', html: a => `<div class="st a-tick"><div class="l"><span>ADMIT ONE</span><b>${e(a.day)}</b><span>${e(a.date)}</span></div><div class="r"><b>${a.weeks || 1}</b><span>WK</span></div></div>` },
+  { id: 'b_day', girl: 1, name: 'Day name', html: a => `<div class="st b-day">${BOW}<b>${e(a.day.toLowerCase())} ♡</b><span>${e(a.date)}</span></div>` },
+  { id: 'b_glow', girl: 1, name: 'Main character', html: a => `<div class="st b-glow"><b>main character energy</b><span>✦ ${e(a.date)} ✦</span></div>` },
+  { id: 'b_logo', girl: 1, nologo: 1, name: 'Streak hearts', html: a => `<div class="st b-logo"><img src="./img/hmfit-mark.svg" alt=""><span>${'♥'.repeat(Math.min(5, a.weeks || 1))} week ${a.weeks || 1}</span></div>` },
+  { id: 'b_dayn', girl: 1, pola: 1, name: 'Day N polaroid', html: a => `<div class="st w-pola"><div class="pw">{{PHOTO}}</div><div class="tx">Day ${a.n || 1} ♡</div><div class="tx2">${e(a.date)} · HMFit girl</div></div>` },
+  { id: 'b_era', girl: 1, name: 'Gym girl era', html: a => `<div class="st b-era"><span class="k">in my</span><b>gym girl era</b><i>✦</i></div>` },
+  { id: 'b_chips', girl: 1, name: 'Glow chips', html: a => `<div class="st w-chips"><span class="k1">♥ ${e(a.day.toLowerCase())}</span><span class="k2">✦ glow session</span><span class="k3">${e(a.date)}</span><span class="k4">week ${a.weeks || 1} ★</span></div>` }
+];
+export const TOP_ANY = { 0: ['a_day', 'a_go', 'a_logo', 'a_dayn', 'a_gym'], 1: ['b_day', 'b_glow', 'b_logo', 'b_dayn', 'b_era'] };
+export const anyFor = girl => { const all = ANY.filter(s => s.girl === (girl ? 1 : 0)); const top = TOP_ANY[girl ? 1 : 0]; return top.map(id => all.find(s => s.id === id)).concat(all.filter(s => !top.includes(s.id))); };
 // shown first; the rest go under "See more"
 export const TOP = { 0: ['g_glass', 'g_player', 'g_big', 'g_band', 'g_score'], 1: ['w_glow', 'w_heart', 'w_mag', 'w_holo', 'w_wing'] };
 export const stickersFor = girl => { const all = STICKERS.filter(s => s.girl === (girl ? 1 : 0)); const top = TOP[girl ? 1 : 0]; return top.map(id => all.find(s => s.id === id)).concat(all.filter(s => !top.includes(s.id))); };

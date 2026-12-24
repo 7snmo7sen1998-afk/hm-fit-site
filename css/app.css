@@ -358,3 +358,21 @@ button.hero:active{transform:scale(.985)}
 .cdmas{width:96px;height:auto;margin-top:-6px}.cdmas.run{animation:cdBob .55s ease-in-out infinite alternate}
 @keyframes cdBob{from{transform:translateY(0)}to{transform:translateY(-5px)}}
 @media (prefers-reduced-motion:reduce){.cdmas.run{animation:none}.cdring svg circle#cdArc{transition:none}}
+/* 1.1.0 add-on: HMFit Cam card on Today */
+.snapc{flex-direction:row;align-items:center;gap:16px;overflow:hidden;position:relative;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 60%),var(--s1)}
+[dir=rtl] .snapc{background:radial-gradient(120% 140% at 100% 0%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 60%),var(--s1)}
+.snapc h2{font-size:18px;line-height:1.3}
+.snapv{flex:0 0 104px;height:180px;border-radius:20px;padding:4px;background:linear-gradient(160deg,color-mix(in srgb,var(--acc) 70%,#fff),color-mix(in srgb,var(--acc) 40%,#000));box-shadow:0 14px 30px rgba(0,0,0,.35);transform:rotate(-4deg)}
+[dir=rtl] .snapv{transform:rotate(4deg)}
+.snapph{direction:ltr;width:96px;height:172px;border-radius:16px;overflow:hidden;position:relative}
+.snapph .pst{transform:scale(.3556);transform-origin:0 0;pointer-events:none}
+.snapph .sbg{background:linear-gradient(160deg,#FFC2DA,#D7B8FF 60%,#FFD2B8)}
+.snapph .sv{position:absolute;inset:0;opacity:0;animation:svCycle 9s infinite}
+.snapph .sv2{animation-delay:3s}.snapph .sv3{animation-delay:6s}
+@keyframes svCycle{0%{opacity:0;transform:scale(.96)}4%,30%{opacity:1;transform:scale(1)}36%,100%{opacity:0}}
+.snapft{display:flex;align-items:center;gap:4px;margin-top:2px}
+.snapft .ad{width:14px;height:14px;border-radius:5px;display:inline-block;flex:0 0 14px}
+.snapft .ig{background:linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)}.snapft .wa{background:#25D366}.snapft .tt{background:#111;box-shadow:inset 2px 0 #25F4EE,inset -2px 0 #FE2C55}
+.snapft .p{margin-inline-start:6px}
+[data-girl="1"] .snapv{background:var(--grad)}
+@media (prefers-reduced-motion:reduce){.snapph .sv{animation:none}.snapph .sv1{opacity:1}}

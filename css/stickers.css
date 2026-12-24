@@ -141,3 +141,43 @@
 .pst .w-scr{left:0;right:0;bottom:34px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
 .pst .w-scr b{font-family:'Baloo Bhaijaan 2';font-weight:800;font-size:54px;line-height:1;color:#fff;letter-spacing:-.02em;text-shadow:0 4px 20px rgba(255,79,154,.7)}.pst .w-scr span{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#FFD3E4}
 .pst .fwash{position:absolute;inset:0;z-index:2;pointer-events:none}
+/* ---- snap anytime (no workout numbers) ---- */
+.pst .a-day{left:0;right:0;bottom:34px;text-align:center;font-family:'Barlow Condensed',sans-serif;display:flex;flex-direction:column;align-items:center;gap:2px}
+.pst .a-day b{font-size:64px;line-height:.86;font-weight:700;letter-spacing:.01em;color:transparent;-webkit-text-stroke:2px #C8F542;text-shadow:0 0 18px rgba(200,245,66,.35)}
+.pst .a-day span{font-size:14px;letter-spacing:.32em;color:#fff;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:999px}
+.pst .a-go{left:18px;bottom:28px;font-family:'Barlow Condensed',sans-serif;display:flex;flex-direction:column;line-height:.82;text-shadow:0 4px 18px rgba(0,0,0,.55)}
+.pst .a-go i{font-style:normal;font-size:34px;font-weight:700;color:#fff;letter-spacing:.06em}
+.pst .a-go b{font-size:110px;font-weight:700;color:#C8F542;margin-top:-4px}
+.pst .a-go span{margin-top:6px;align-self:flex-start;font-size:15px;font-weight:700;letter-spacing:.14em;background:#C8F542;color:#10140F;padding:4px 10px;border-radius:6px;line-height:1.2}
+.pst .a-logo{right:16px;bottom:22px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-family:'Barlow Condensed',sans-serif}
+.pst .a-logo img{width:96px;height:auto;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
+.pst .a-logo .dt{font-size:16px;letter-spacing:.2em;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.pst .a-logo .fl{font-size:16px;font-weight:700;letter-spacing:.06em;background:linear-gradient(90deg,#FF4A2A,#FF8A3D);color:#fff;padding:4px 12px;border-radius:999px;box-shadow:0 6px 16px rgba(255,74,42,.45)}
+.pst .a-dayn{left:0;right:0;top:110px;display:flex;flex-direction:column;align-items:center;font-family:'Barlow Condensed',sans-serif;text-shadow:0 4px 20px rgba(0,0,0,.55)}
+.pst .a-dayn span{font-size:26px;letter-spacing:.5em;font-weight:700;color:#fff;margin-inline-start:.5em}
+.pst .a-dayn b{font-size:150px;line-height:.85;font-weight:700;color:#C8F542}
+.pst .a-dayn i{font-style:normal;font-size:12px;letter-spacing:.24em;color:#fff;margin-top:6px}
+.pst .a-gym{left:16px;right:16px;bottom:22px;display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(10,12,11,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(200,245,66,.5);border-radius:16px;padding:10px 12px;font-family:'Barlow Condensed',sans-serif}
+.pst .a-gym .c{font-size:46px;line-height:1;font-weight:700;color:#C8F542;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.pst .a-gym b{font-size:22px;letter-spacing:.3em;color:#fff}
+.pst .a-gym .s{font-size:12px;letter-spacing:.2em;color:#cfd6d2}
+.pst .a-tick{left:22px;right:22px;bottom:26px;display:flex;background:#C8F542;color:#10140F;border-radius:12px;font-family:'Barlow Condensed',sans-serif;transform:rotate(-4deg);box-shadow:0 12px 28px rgba(0,0,0,.45);-webkit-mask:radial-gradient(circle 9px at 72% 0,transparent 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at 72% 100%,transparent 98%,#000) bottom/100% 51% no-repeat;mask:radial-gradient(circle 9px at 72% 0,transparent 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at 72% 100%,transparent 98%,#000) bottom/100% 51% no-repeat}
+.pst .a-tick .l{flex:0 0 72%;padding:10px 14px;display:flex;flex-direction:column;border-inline-end:2px dashed rgba(16,20,15,.45)}
+.pst .a-tick .l span{font-size:12px;letter-spacing:.24em;font-weight:700}
+.pst .a-tick .l b{font-size:34px;line-height:1;font-weight:700}
+.pst .a-tick .r{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pst .a-tick .r b{font-size:38px;line-height:.9;font-weight:700}.pst .a-tick .r span{font-size:12px;letter-spacing:.2em;font-weight:700}
+.pst .b-day{left:0;right:0;bottom:36px;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:'Baloo Bhaijaan 2'}
+.pst .b-day .bow{width:84px;margin-bottom:-6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.pst .b-day b{font-size:46px;line-height:1;font-weight:800;color:#fff;text-shadow:0 0 1px #FF4F9A,0 4px 18px rgba(255,79,154,.8)}
+.pst .b-day span{font-size:13px;letter-spacing:.2em;color:#fff;background:rgba(255,79,154,.75);padding:3px 12px;border-radius:999px}
+.pst .b-glow{left:20px;right:20px;top:46%;text-align:center;display:flex;flex-direction:column;gap:6px;font-family:'Baloo Bhaijaan 2'}
+.pst .b-glow b{font-size:40px;line-height:1;font-weight:800;background:linear-gradient(90deg,#FFD1E3,#fff,#E7D4FF);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 12px rgba(255,79,154,.7))}
+.pst .b-glow span{font-size:14px;color:#fff;letter-spacing:.14em;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.pst .b-logo{left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.82);border-radius:22px;padding:12px 20px 10px;box-shadow:0 10px 26px rgba(255,79,154,.35);font-family:'Baloo Bhaijaan 2'}
+.pst .b-logo img{width:92px;height:auto;filter:brightness(0) saturate(100%) invert(26%) sepia(68%) saturate(2400%) hue-rotate(312deg)}
+.pst .b-logo span{font-size:15px;color:#E0407F;font-weight:700;white-space:nowrap}
+.pst .b-era{left:0;right:0;top:64px;display:flex;flex-direction:column;align-items:center;font-family:'Baloo Bhaijaan 2';text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.pst .b-era .k{font-size:20px;color:#fff;letter-spacing:.08em}
+.pst .b-era b{font-size:44px;line-height:1;font-weight:800;color:#FFB3D1}
+.pst .b-era i{font-style:normal;font-size:22px;color:#fff;margin-top:2px}
