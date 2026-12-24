@@ -1,6 +1,7 @@
 // Local data + Firebase sync. Same storage as the old app (localStorage 'hmfit_v4',
 // Firestore users/{uid} + users/{uid}/data/main {db: JSON string, u}), so old accounts keep their data.
-import { FB_CONFIG, ADMINS, APPCHECK_KEY } from './config.js';
+import { FB_CONFIG, ADMINS, APPCHECK_KEY, VERSION_NAME, VERSION_CODE } from './config.js';
+const country = () => { try { const r = (Intl.DateTimeFormat().resolvedOptions().timeZone || ''); const m = { 'Africa/Cairo': 'EG', 'Asia/Riyadh': 'SA', 'Asia/Dubai': 'AE', 'Asia/Kuwait': 'KW', 'Asia/Qatar': 'QA', 'Asia/Bahrain': 'BH', 'Asia/Muscat': 'OM', 'Asia/Amman': 'JO', 'Asia/Baghdad': 'IQ', 'Africa/Casablanca': 'MA', 'Africa/Algiers': 'DZ', 'Africa/Tunis': 'TN', 'Africa/Tripoli': 'LY', 'Asia/Beirut': 'LB', 'Europe/London': 'GB', 'Europe/Berlin': 'DE', 'America/New_York': 'US', 'America/Chicago': 'US', 'America/Los_Angeles': 'US' }; return m[r] || (String(navigator.language || '').split('-')[1] || '').toUpperCase().slice(0, 2); } catch (e) { return ''; } };
 export const LS_KEY = 'hmfit_v4';
 const uid36 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const dateKey = t => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -57,7 +58,8 @@ export function pushCloud() {
   const u = db._u || Date.now(), uid = S.user.uid; const p = db.profile; pushU = Math.max(pushU, u);
   return userRef().collection('data').doc('main').set({ db: cloudSnap(), updatedAt: Date.now(), u }, { merge: true })
     .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: String(p.dname || S.user.displayName || '').slice(0, 80), region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',
-      theme: p.theme || 'night_lime', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now() }, { merge: true }))
+      theme: p.theme || 'night_lime', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now(),
+      firstSeen: db.first || (db.first = Date.now()), gender: p.gender || '', appV: VERSION_NAME + '/' + VERSION_CODE, country: country() }, { merge: true })) // 1.1.0: for the admin (new users, app versions, filters)
     .then(() => { if (S.user && S.user.uid === uid && db._uid === uid) { db._su = Math.max(db._su || 0, u); store(); } return true; }).catch(() => false);
 }
 export function flush() { if (cloudT) { clearTimeout(cloudT); cloudT = null; pushCloud(); } }
@@ -77,6 +79,7 @@ export function mergeDB(a, b) {
   out.body = byKey(a.body, b.body, 'ts').sort((x, y) => (x.ts || 0) - (y.ts || 0)); addPhotos(out, b.body);
   out.meas = byKey(a.meas, b.meas, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); out.myFoods = byKey(a.myFoods, b.myFoods, 'id');
   out.cardio = Object.assign({}, b.cardio); Object.entries(a.cardio || {}).forEach(([k, l]) => { out.cardio[k] = byKey(l, (b.cardio || {})[k], 't'); }); // 1.1.0
+  if (a.first || b.first) out.first = Math.min(a.first || Infinity, b.first || Infinity);
   out.program = a.program || b.program || null;
   return out;
 }

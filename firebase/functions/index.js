@@ -61,6 +61,7 @@ exports.redeemGift = onCall({ region: REGION }, async (req) => {
     const g = await t.get(gRef);
     if (!g.exists) throw new HttpsError('not-found', 'code not found');
     const gd = g.data();
+    if (gd.expiresAt && gd.expiresAt < Date.now()) throw new HttpsError('failed-precondition', 'code expired');
     const max = Math.max(1, Number(gd.maxUses) || 1), used = Number(gd.used) || (gd.usedBy ? 1 : 0);
     if (used >= max) throw new HttpsError('already-exists', 'code already used');
     const usedList = gd.usedList || (gd.usedBy ? [gd.usedBy] : []);
@@ -100,6 +101,7 @@ exports.rcWebhook = onRequest({ region: REGION, secrets: [RC_WEBHOOK_AUTH] }, as
     up.subUntil = Math.min(Date.now(), exp || Date.now());
   } // CANCELLATION keeps access until expiration; BILLING_ISSUE keeps the grace period RevenueCat sends
   await ref.set(up, { merge: true });
+  if (T) await admin.firestore().collection('revenue').add({ uid, type: T, amount: Number(e.price_in_purchased_currency) || 0, cur: clean(e.currency, 5) || 'USD', usd: Number(e.price) || 0, store: clean(e.store, 20), product: clean(e.product_id, 60), at: Date.now() }).catch(() => { }); // HMFit Admin > الفلوس
   res.status(200).send('ok');
 });
 
@@ -114,6 +116,7 @@ const BIG = { region: REGION, timeoutSeconds: 540, memory: '512MiB' };
 function bMatch(b, me) { // same rules as js/push.js (app) and nfMatch (admin)
   const a = b.aud || {};
   if (a.uid) return !!me.uid && me.uid === a.uid;
+  if (a.uids) return !!me.uid && a.uids.includes(me.uid); // a message from Admin to some chosen users
   const m = b.msg && b.msg[me.lang]; if (!m || !(m.t || m.b)) return false;
   if (a.gender && a.gender !== me.gender) return false;
   const w = a.who || 'all';
@@ -127,7 +130,7 @@ function bText(b, me) { const m = (b.msg && b.msg[me.lang]) || {}; const f = me.
 async function buildInbox() {
   const fs = admin.firestore();
   const q = await fs.collection('broadcasts').where('status', '==', 'sent').get();
-  const items = q.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(b => !(b.aud && b.aud.uid))
+  const items = q.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(b => !(b.aud && (b.aud.uid || b.aud.uids)))
     .sort((x, y) => (y.sentAt || 0) - (x.sentAt || 0)).slice(0, 30)
     .map(b => ({ id: b.id, msg: b.msg || {}, aud: { who: (b.aud && b.aud.who) || 'all', gender: (b.aud && b.aud.gender) || '' }, route: b.route || '', sentAt: b.sentAt || 0 }));
   await fs.collection('config').doc('inbox').set({ items, at: Date.now() });
@@ -142,8 +145,8 @@ async function sendBroadcast(id) {
   });
   if (!b) return;
   try {
-    const test = !!(b.aud && b.aud.uid), tokens = [];
-    let q = fs.collection('pushTokens'); if (test) q = q.where('uid', '==', b.aud.uid);
+    const test = !!(b.aud && (b.aud.uid || b.aud.uids)), tokens = [];
+    let q = fs.collection('pushTokens'); if (b.aud && b.aud.uid) q = q.where('uid', '==', b.aud.uid);
     let last = null;
     for (;;) { // page through every device
       let p = q.orderBy(admin.firestore.FieldPath.documentId()).limit(1000); if (last) p = p.startAfter(last);
@@ -188,6 +191,8 @@ exports.broadcastSend = onDocumentCreated(Object.assign({ document: 'broadcasts/
 });
 exports.broadcastTimer = onSchedule(Object.assign({ schedule: 'every 5 minutes', timeZone: 'Africa/Cairo' }, BIG), async () => {
   const fs = admin.firestore();
+  await fs.collection('config').doc('server').set({ alive: Date.now() }, { merge: true }); // HMFit Admin shows "needs Blaze" until this heartbeat exists
+  const dq = await fs.collection('deleteQueue').limit(50).get(); for (const d of dq.docs) await deleteUser(d.id).catch(() => { }); // retry anything left
   const q = await fs.collection('broadcasts').where('status', 'in', ['queued', 'sending']).get();
   for (const d of q.docs) {
     const b = d.data();
@@ -197,5 +202,47 @@ exports.broadcastTimer = onSchedule(Object.assign({ schedule: 'every 5 minutes',
 });
 exports.broadcastGone = onDocumentDeleted({ document: 'broadcasts/{id}', region: REGION }, async (ev) => {
   const b = ev.data && ev.data.data();
-  if (b && b.status === 'sent' && !(b.aud && b.aud.uid)) await buildInbox(); // a deleted message leaves the in-app inbox too
+  if (b && b.status === 'sent' && !(b.aud && (b.aud.uid || b.aud.uids))) await buildInbox(); // a deleted message leaves the in-app inbox too
+});
+
+
+// ===== HMFit Admin 1.1.0 =====
+// 1) Full account delete. Admin writes deleteQueue/{uid}; this removes the Google sign-in and everything left in Firestore.
+//    Only the owners (OWNER_EMAILS) can write deleteQueue (see the rules). The timer above retries anything that failed.
+const OWNER_EMAILS = defineString('OWNER_EMAILS', { default: 'hmohsen282@gmail.com,7snmo7sen1998@gmail.com' });
+async function deleteUser(uid) {
+  const fs = admin.firestore(), q = await fs.collection('deleteQueue').doc(uid).get(); if (!q.exists) return;
+  const by = String(q.data().by || '').toLowerCase(); if (!OWNER_EMAILS.value().toLowerCase().split(',').map(x => x.trim()).includes(by)) { await q.ref.delete(); return; }
+  try { await admin.auth().deleteUser(uid); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+  await fs.recursiveDelete(fs.collection('users').doc(uid));
+  await fs.recursiveDelete(fs.collection('chats').doc(uid));
+  for (const col of ['feedback', 'pushTokens']) { const s = await fs.collection(col).where('uid', '==', uid).get(); for (const d of s.docs) await d.ref.delete(); }
+  for (const col of ['payreq', 'delreq']) await fs.collection(col).doc(uid).delete().catch(() => { });
+  await fs.collection('audit').add({ by, act: 'delete-done', target: q.data().email || uid, detail: 'sign-in and data removed', at: Date.now() });
+  await q.ref.delete();
+}
+exports.adminDeleteUser = onDocumentCreated(Object.assign({ document: 'deleteQueue/{uid}' }, BIG), async (ev) => { await deleteUser(ev.params.uid); });
+
+// 2) Alerts to the owner/staff phones that turned them on in HMFit Admin > الإعدادات (adminTokens/{id}).
+async function adminPush(title, body, url) {
+  const fs = admin.firestore(), s = await fs.collection('adminTokens').get(); if (s.empty) return;
+  const msgs = s.docs.map(d => ({ token: d.data().token, data: { title: clean(title, 80), body: clean(body, 200), url, bid: 'adm' + Date.now() }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } }));
+  const r = await admin.messaging().sendEach(msgs);
+  const bad = []; r.responses.forEach((x, i) => { const c = x.error && x.error.code; if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') bad.push(s.docs[i].ref); });
+  for (const b of bad) await b.delete().catch(() => { });
+}
+const ADM = 'https://hm-fit.com/admin.html#';
+exports.adminAlertPay = onDocumentCreated({ document: 'payreq/{id}', region: REGION }, async (ev) => { const d = ev.data && ev.data.data(); if (d) await adminPush('طلب دفع جديد 💳', `${clean(d.email, 80)} · ${clean(d.price, 10)}`, ADM + 'pay'); });
+exports.adminAlertChat = onDocumentCreated({ document: 'chats/{uid}/messages/{msgId}', region: REGION }, async (ev) => {
+  const m = ev.data && ev.data.data(); if (!m || m.from !== 'user') return;
+  const c = (await admin.firestore().collection('chats').doc(ev.params.uid).get()).data() || {};
+  await adminPush('رسالة للكوتش 💬', `${clean(c.name || c.email, 40)}: ${m.img ? '📷 صورة' : clean(m.text, 120)}`, ADM + 'chats');
+});
+exports.adminAlertError = onDocumentCreated({ document: 'errors/{id}', region: REGION }, async (ev) => {
+  const e = ev.data && ev.data.data(); if (!e) return;
+  const fs = admin.firestore(), key = clean(String(e.msg || '').slice(0, 60), 60), ref = fs.collection('config').doc('server');
+  const seen = ((await ref.get()).data() || {}).errSeen || {};
+  if (seen[key] && seen[key] > Date.now() - 6 * 3600e3) return; // one alert per kind of error every 6 hours
+  await ref.set({ errSeen: Object.assign({}, Object.fromEntries(Object.entries(seen).filter(([, t]) => t > Date.now() - 86400e3)), { [key]: Date.now() }) }, { merge: true });
+  await adminPush('عطل في التطبيق ⚠️', `${key} · نسخة ${clean(e.v, 12)}`, ADM + 'health');
 });

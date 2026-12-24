@@ -14,6 +14,7 @@ import { nextDay } from './calc.js';
 import { streak, weightSeries } from './calc.js';
 import { weekStart } from './i18n.js';
 import { isNative } from './billing.js';
+import { isPaid } from './ent.js';
 const W = 270, H = 480, K = 4; // stage size and export scale -> 1080 x 1920
 const P = () => V.ph || (V.ph = {});
 const girl = () => db.profile.gender === 'f' || document.documentElement.dataset.girl === '1';
@@ -171,7 +172,7 @@ async function saveTemp(blob) {
 act('snapShare', () => {
   const native = isNative() && window.Capacitor.Plugins.HMNative && window.Capacitor.Plugins.HMNative.shareTo;
   sheet(`<h2>${L('شارك صورتك', 'شارك صورتك', 'Share your photo')}</h2>${native ? `<div class="sharegrid">${SHARE.map(([k, t, , , sub]) => `<button type="button" class="shbtn sh-${k}" data-a="snapTo" data-v="${k}"><b>${t}</b>${sub ? `<small>${sub()}</small>` : ''}</button>`).join('')}</div>` : ''}
-${btn(native ? L('تطبيقات تانية', 'تطبيقات أخرى', 'Other apps') : L('شارك', 'شارك', 'Share'), 'snapTo', native ? 'ghost' : '', 'share', 'data-v="any"')}${btn(L('احفظ في الصور', 'احفظ في الصور', 'Save to photos'), 'snapSave', 'ghost', 'down')}
+${btn(native ? L('تطبيقات تانية', 'تطبيقات أخرى', 'Other apps') : L('شارك', 'شارك', 'Share'), 'snapTo', native ? 'ghost' : '', 'share', 'data-v="any"')}${btn(L('احفظ في الصور', 'احفظ في الصور', 'Save to photos'), 'snapSave', 'ghost', 'down')}${btn(isPaid() ? L('ابعتها للكوتش', 'أرسلها للمدرب', 'Send to the coach') : L('ابعتها للكوتش · للمشتركين', 'أرسلها للمدرب · للمشتركين', 'Send to the coach · subscribers'), 'snapCoach', 'ghost', isPaid() ? 'chat' : 'lock')}
 ${P().mode === 'progress' ? `<p class="p xs">${L('صور التقدم بتفضل على موبايلك بس، ومش بتترفع في أي مكان غير لو انت شاركتها.', 'تبقى صور التقدم على هاتفك فقط، ولا تُرفع إلا إذا شاركتها.', 'Progress photos stay on your phone unless you share them.')}</p>` : ''}`);
 });
 act('snapTo', async el => {
@@ -182,6 +183,21 @@ act('snapTo', async el => {
       if (r && r.ok) { closeSheet(); shared(); return; } toast(LF('{0} مش متسطب، اختار تطبيق تاني', '{0} غير مثبت، اختر تطبيقًا آخر', '{0} is not installed. Pick another app.', [t[1]]), 2600); }
     const { shareImage } = await import('./device.js'); const ok = await shareImage(blob, caption()); closeSheet(); if (ok !== false) shared();
   } catch (e) { toast(L('ما قدرناش نجهز الصورة', 'تعذر تجهيز الصورة', 'Could not prepare the photo')); }
+});
+// 1.1.0 add-on: send the finished photo to the coach chat (paid plans; a small JPEG, like the profile photo)
+async function small(blob, maxW = 720) {
+  const i = await loadImg(URL.createObjectURL(blob)); const sc = Math.min(1, maxW / i.width), c = document.createElement('canvas'); c.width = Math.round(i.width * sc); c.height = Math.round(i.height * sc); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+  for (const q of [0.72, 0.6, 0.5, 0.4]) { const d = c.toDataURL('image/jpeg', q); if (d.length <= 280000) return d; }
+  return null;
+}
+act('snapCoach', async el => {
+  if (!isPaid()) { closeSheet(); toast(L('الكوتش للمشتركين. اشترك وابعتله صورك.', 'المدرب للمشتركين. اشترك وأرسل له صورك.', 'The coach is for subscribers. Subscribe to send your photos.'), 3200); return go('plans'); }
+  if (!S.user) { closeSheet(); return go('signin'); }
+  el.disabled = true; toast(L('بنبعت الصورة للكوتش…', 'جارٍ إرسال الصورة للمدرب…', 'Sending to the coach…'), 1500);
+  try { const blob = await render1080(); const img = await small(blob); if (!img) throw new Error('big');
+    const { sendChatImage } = await import('./screens/body.js'); await sendChatImage(img);
+    closeSheet(); toast(L('الصورة وصلت للكوتش ✓ هيرد عليك في الشات', 'وصلت الصورة للمدرب ✓ سيرد عليك في المحادثة', 'Sent to the coach ✓ The reply comes in the chat'), 3200); shared();
+  } catch (e) { el.disabled = false; toast(L('ما اتبعتتش، جرّب تاني', 'لم تُرسل، حاول مجددًا', 'Not sent. Try again.')); }
 });
 act('snapSave', async () => {
   try { const blob = await render1080(); const F = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;

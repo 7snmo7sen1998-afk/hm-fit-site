@@ -1,6 +1,6 @@
-import { load, initFirebase, S, onChange, db, save } from './store.js';
+import { load, initFirebase, S, onChange, db, save, isAdmin } from './store.js';
 import { applyDir, L, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
-import { refreshRemote } from './remote.js';
+import { refreshRemote, feat } from './remote.js';
 import { effectiveTheme, setStorePlan, GIRL_THEMES } from './ent.js';
 import { loadData } from './data.js';
 import { englishNames, fixTimes } from './calc.js';
@@ -45,6 +45,9 @@ function render() {
   if (!db.profile.onboarded && !['start', 'welcome', 'lang', 'region', 'about', 'number', 'signin', 'sample', 'plans', 'ex', 'legal', 'health'].includes(key)) { go('start', true); return; }
   if (db.profile.langPicked && !db.profile.healthOk && !['start', 'lang', 'health', 'legal'].includes(key)) { go('health', true); return; } // health note once, also for people who had the app before 2.2.0
   if (!key) { go(db.profile.onboarded ? 'today' : 'start', true); return; }
+  { const mt = feat('maint'); if (mt && mt.on && !isAdmin()) { // 1.1.0 add-on: the admin can put the app in maintenance (Admin > التحكم في التطبيق)
+    const t = (mt.text && (mt.text[lang()] || mt.text.en)) || L('بنحسّن التطبيق دلوقتي، ارجع بعد شوية.', 'نحسّن التطبيق الآن، عد بعد قليل.', "We're improving the app right now. Please come back soon.");
+    app.innerHTML = `<main class="page" style="min-height:100vh;justify-content:center;text-align:center;align-items:center;gap:14px"><img src="./img/art/coach-sm.webp" alt="" width="160" height="160"><h1>${L('صيانة سريعة', 'صيانة سريعة', 'Quick maintenance')}</h1><p class="p" style="max-width:320px;white-space:pre-wrap">${esc(t)}</p></main>`; if (window.__hmIntroReady) window.__hmIntroReady(); return; } }
   const r = R[key];
   if (key !== 'feedback') V._prevView = key + (rest.length ? '/' + rest.join('/') : ''); // sent with a note, so the admin knows which screen it was about
   let html = '';

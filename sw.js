@@ -1,5 +1,5 @@
 // HMFit v2 service worker (website only; the store apps load files from the app bundle).
-const CACHE = 'hmfit-1.1.0-2';
+const CACHE = 'hmfit-1.1.0-3';
 const CORE = ['./', './index.html', './css/app.css', './css/stickers.css', './manifest.webmanifest', './img/logo.svg', './js/intro.js', './img/intro-mascot.webp', './img/hmfit-mark.svg', './img/intro-tagline.svg', './img/coach-avatar.webp',
   './js/boot.js', './js/app.js', './js/core.js', './js/config.js', './js/store.js', './js/i18n.js', './js/ent.js', './js/billing.js', './js/data.js', './js/media.js', './js/calc.js', './js/ui.js',
   './js/screens/onboarding.js', './img/bust.webp', './js/screens/today.js', './js/screens/train.js', './js/screens/food.js', './js/screens/body.js', './js/screens/more.js',
@@ -25,10 +25,11 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { const j = e.data ? e.data.json() : {}; d = j.data || j; } catch (x) { d = {}; }
   const title = d.title || 'HMFit';
-  e.waitUntil(self.registration.showNotification(title, { body: d.body || '', icon: './img/icon-192.png', badge: './img/badge-72.png', tag: d.bid || 'hmfit', data: { route: d.route || 'inbox' }, dir: 'auto' }));
+  e.waitUntil(self.registration.showNotification(title, { body: d.body || '', icon: './img/icon-192.png', badge: './img/badge-72.png', tag: d.bid || 'hmfit', data: { route: d.route || 'inbox', url: d.url || '' }, dir: 'auto' }));
 });
 self.addEventListener('notificationclick', e => {
-  e.notification.close(); const route = (e.notification.data && e.notification.data.route) || 'inbox';
+  e.notification.close(); const route = (e.notification.data && e.notification.data.route) || 'inbox', url = e.notification.data && e.notification.data.url;
+  if (url) { e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { const c = cs.find(x => x.url.includes('admin.html')); if (c) { c.postMessage({ hmAdmin: url }); return c.focus(); } return self.clients.openWindow(url); })); return; } // HMFit Admin alerts
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     const c = cs.find(x => x.url.startsWith(self.registration.scope));
     if (c) { c.postMessage({ hmPush: 1, route }); return c.focus(); }

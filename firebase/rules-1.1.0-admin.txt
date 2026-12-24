@@ -1,0 +1,39 @@
+// ===== HMFit 1.1.0: HMFit Admin + "send photo to coach": changes to the LIVE Firestore rules =====
+// Laptop session: merge these into the live rules (keep every limit you kept last time, e.g. the text lengths in chats).
+
+// 1) chats/{uid}/messages/{msgId}: the subscriber may attach one small photo ("img") to a message.
+//    In the subscriber's "allow create" of messages, change keys().hasOnly(['from', 'text', 'at']) to
+//    keys().hasOnly(['from', 'text', 'at', 'img']) and add this condition next to it:
+        && (!('img' in request.resource.data) || (request.resource.data.img is string
+            && request.resource.data.img.size() <= 300000
+            && request.resource.data.img.matches('^data:image/(jpeg|png|webp);base64,.*')))
+//    (the text check stays as it is; the app sends the text "📷" with a photo, so text.size() > 0 still holds)
+
+// 2) chats/{uid}: the admin's update already allows any field (can('chats')), so "resolved" needs no change.
+
+// 3) users/{uid}: the app now also writes firstSeen, gender, appV, country on the user's own summary doc.
+//    If the live rule limits which keys a user may write (hasOnly / affectedKeys), add these 4 keys to that list.
+
+// 4) config/{doc}: canned coach replies live in config/admin. Add to the write rule of config:
+//      || (doc == 'admin' && can('chats'))
+
+// 5) New collections (inside match /databases/{database}/documents):
+    match /audit/{id} {            // who did what in HMFit Admin
+      allow create: if isStaff() || isAdmin();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+    match /revenue/{id} {          // money events: web payments (from Admin) and store events (Cloud Function)
+      allow create: if can('pay');
+      allow read: if can('money') || can('home');
+      allow update, delete: if isAdmin();
+    }
+    match /adminTokens/{id} {      // phones of the team that turned on alerts in HMFit Admin
+      allow create, update: if (isStaff() || isAdmin()) && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['token', 'email', 'at', 'ua']);
+      allow delete: if isAdmin() || (signedIn() && resource.data.email == request.auth.token.email);
+      allow read: if false;
+    }
+    match /deleteQueue/{uid} {     // full account delete, done by the Cloud Function adminDeleteUser (owners only)
+      allow create, read, delete: if isAdmin();
+    }
