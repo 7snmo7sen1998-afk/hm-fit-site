@@ -2,6 +2,8 @@
 // 1080 x 1920 (4x). Guys: 10 styles, girls: 15 styles; the first 5 of each are shown first, the rest under "See more".
 // d = { title, min, vol, prs, weeks, name, date, lifts:[[name, text, pr]], muscles:[...], trend:[vol...], up, done, goal }
 const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// a long day name gets smaller letters and wraps to two lines, so it stays inside the frame
+const long = t => { const k = String(t || '').length; return k > 13 ? ` style="font-size:${k > 26 ? 17 : k > 19 ? 20 : 24}px;line-height:1.15"` : ''; };
 const n0 = v => Number(v || 0).toLocaleString('en-US');
 const tons = v => (Number(v || 0) / 1000).toFixed(1);
 const kgs = v => { const x = Math.round(Number(v || 0)); return x >= 10000 ? (x / 1000).toFixed(1) + 'K' : x.toLocaleString('en-US'); }; // 1.1.0: kg everywhere, not tonnes
@@ -31,13 +33,13 @@ export const STICKERS = [
   { id: 'w_wing', girl: 1, name: 'Butterfly', html: d => `<div class="st w-wing">${WING}<div class="tx"><b>${e(d.title)}</b><span>${d.min} min · ${kgs(d.vol)} kg</span></div></div>` },
   { id: 'w_pola', girl: 1, pola: 1, name: 'Polaroid', html: d => `<div class="st w-pola"><div class="pw">{{PHOTO}}</div><div class="tx">${e(d.title)} ♥ ${d.min} min</div>${lifts(d)[0] ? `<div class="tx2">${e(lifts(d)[0][0])} ${e(lifts(d)[0][1])}${lifts(d)[0][2] ? ' ✦ new PR' : ''}</div>` : ''}</div>` },
   { id: 'w_chips', girl: 1, name: 'Chips', html: d => `<div class="st w-chips"><span class="k1">♥ ${d.min} min</span><span class="k2">✦ ${kgs(d.vol)} kg lifted</span><span class="k3">${e(d.title)}</span>${d.prs ? `<span class="k4">${d.prs} PRs ★</span>` : ''}</div>` },
-  { id: 'w_gold', girl: 1, name: 'Gold frame', html: d => `<div class="st w-gold"><i class="c a">✦</i><i class="c b">✦</i><i class="c d">✦</i><i class="c e">✦</i><div class="cap"><b>${e(d.title)}</b><span>${d.min} min · ${n0(d.vol)} kg</span></div></div>` },
+  { id: 'w_gold', girl: 1, name: 'Gold frame', html: d => `<div class="st w-gold"><i class="c a">✦</i><i class="c b">✦</i><i class="c d">✦</i><i class="c e">✦</i><div class="cap"><b${long(d.title)}>${e(d.title)}</b><span>${d.min} min · ${n0(d.vol)} kg</span></div></div>` },
   { id: 'w_flower', girl: 1, name: 'Week flower', html: d => `<div class="st w-flower">${flower(d.done || 1, d.goal || 3)}<span>${d.done || 1} / ${d.goal || 3} ♥</span></div>` },
   { id: 'w_bub', girl: 1, name: 'I did it', html: d => `<div class="st w-bub"><div class="b">I did it! ♥<small>${d.min} min · ${d.prs} PRs</small></div><i class="h1">♥</i><i class="h2">♥</i><div class="stamp">${e(d.date)}</div></div>` },
   { id: 'w_spark', girl: 1, name: 'Sparkle badge', html: d => `<div class="st w-spark"><div class="c"><span>WEEK</span><b>${d.weeks || 1}</b><span>♥ STREAK ♥</span></div><i class="s1">✦</i><i class="s2">✦</i><i class="s3">♥</i><div class="cap">Well done, queen</div></div>` },
   { id: 'w_rib', girl: 1, name: 'Ribbon', html: d => `<div class="st w-rib"><div class="rb"><b>${e(d.title)} ✦</b></div><div class="sub">${d.min} min · ${n0(d.vol)} kg · ${d.prs} PRs</div></div>` },
   { id: 'w_selfcare', girl: 1, name: 'Self-care receipt', html: d => `<div class="st w-rc"><div class="h">♥ SELF-CARE RECEIPT ♥</div><div class="l"><span>${e(d.title)}</span><span>${d.min} min</span></div><div class="l"><span>Weights lifted</span><span>${n0(d.vol)} kg</span></div><div class="l"><span>New PRs</span><span>${d.prs}</span></div><div class="l"><span>Excuses</span><span>0</span></div><div class="d"></div><div class="l b"><span>TOTAL</span><span>Priceless ✦</span></div></div>` },
-  { id: 'w_mirror', girl: 1, name: 'Mirror lights', html: d => `<div class="st w-mir">${Array.from({ length: 14 }, (_, i) => { const a = Math.PI + i * Math.PI / 13; return `<i style="left:${(121 + 112 * Math.cos(a) - 5).toFixed(1)}px;top:${(118 + 112 * Math.sin(a) - 5).toFixed(1)}px"></i>`; }).join('')}<div class="cap"><b>${e(d.title)}</b><span>${d.min} min ✦ ${d.prs} PRs</span></div></div>` },
+  { id: 'w_mirror', girl: 1, name: 'Mirror lights', html: d => `<div class="st w-mir">${Array.from({ length: 14 }, (_, i) => { const a = Math.PI + i * Math.PI / 13; return `<i style="left:${(121 + 112 * Math.cos(a) - 5).toFixed(1)}px;top:${(118 + 112 * Math.sin(a) - 5).toFixed(1)}px"></i>`; }).join('')}<div class="cap"><b${long(d.title)}>${e(d.title)}</b><span>${d.min} min ✦ ${d.prs} PRs</span></div></div>` },
   { id: 'w_script', girl: 1, name: 'She lifts', html: d => `<div class="st w-scr"><b>she lifts.</b><span>${e(d.title)} · ${d.min} min · ${n0(d.vol)} kg</span></div>` }
 ];
 // ---------- "snap anytime" (from the home card, 1.1.0 add-on): no workout numbers, only the day, the date and the streak ----------

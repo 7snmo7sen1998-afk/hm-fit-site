@@ -6,14 +6,14 @@ import { ANY } from '../stickers.js';
 import { db, S, dateKey } from '../store.js';
 import { L, LF, fmtDate, isEN, isArabic, weekStart, dayNames } from '../i18n.js';
 import { icon, esc, btn, num, ring, tag, bar, fmt, kicker, ibtn } from '../ui.js';
-import { streak, targets, eatenToday, burnedToday, nextDay, doneToday, weightSeries, deloadDue, deloadOn, startDeload, snoozeDeload } from '../calc.js';
+import { streak, targets, eatenToday, burnedToday, nextDay, doneToday, weightSeries, deloadDue, deloadOn, startDeload, snoozeDeload, targetChange, seenTarget } from '../calc.js';
 import { act, go, rerender, V } from '../core.js';
 import { save } from '../store.js';
 import { emptyState } from '../fx.js';
 import { cu } from '../motion.js';
 import { iftarToday, cityName } from '../ramadan.js';
 import { toast } from '../ui.js';
-import { hasFull, isPaid } from '../ent.js';
+import { hasFood, hasWorkout, isPaid } from '../ent.js';
 import { AI } from '../config.js';
 import { hero } from '../ui.js';
 import { exFind, exName } from '../data.js';
@@ -62,15 +62,15 @@ function ramadanCard() {
 }
 export const addMin = (hm, m) => { const [h, mi] = String(hm).split(':').map(Number); const t = ((h || 0) * 60 + (mi || 0) + m + 1440) % 1440; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 act('ramHide', () => { db.profile.ramHide = true; save(); rerender(); });
-act('ramOpen', () => { if (!hasFull()) return go('plans'); go('more'); setTimeout(() => { const b = document.querySelector('[data-a="ramTog"]'); if (b) b.scrollIntoView({ block: 'center' }); }, 300); });
-// ---------- smart coach (AI) showcase: food photo = full plan, body check = both paid plans ----------
+act('ramOpen', () => { if (!hasFood()) return go('plans'); go('more'); setTimeout(() => { const b = document.querySelector('[data-a="ramTog"]'); if (b) b.scrollIntoView({ block: 'center' }); }, 300); });
+// ---------- smart coach (AI) showcase: food photo = food or full plan, body check = workout or full plan ----------
 // The AI runs later on Firebase Cloud Functions (config.js AI endpoints). Until then subscribers get a short "coming soon".
 export function coachCard() {
-  const soon = !AI.photoEndpoint && !AI.bodyEndpoint; const paid = isPaid(), full = hasFull();
-  const tile = (ic, t, s, need, a) => `<button type="button" class="card tight grow" data-a="${a}" style="cursor:pointer;color:var(--text);text-align:start;gap:6px;background:var(--s2)"><span style="color:var(--acc)">${icon(ic, 22)}</span><span style="font-size:14px;font-weight:700">${t}</span><span class="p xs" style="line-height:1.5">${s}</span>${need ? tag(need, 'lock', 'lock') : ''}</button>`;
-  const foodNeed = full ? '' : L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan');
-  const bodyNeed = paid ? '' : L('أي باقة', 'أي باقة', 'Any plan');
-  const ex = (k, h, body) => `<div class="col" style="gap:4px;padding:12px;border-radius:var(--r-sm);border:1px dashed var(--line)"><span class="p xs" style="color:var(--acc);font-weight:700">${k}</span><span style="font-size:13px;font-weight:600">${h}</span>${body}</div>`;
+  const soon = !AI.photoEndpoint && !AI.bodyEndpoint; const paid = isPaid(), eats = hasFood(), trains = hasWorkout();
+  const tile = (ic, t, s, need, a) => `<button type="button" class="card tight grow" data-a="${a}" style="cursor:pointer;color:var(--text);text-align:start;gap:6px;background:var(--s2)"><span style="color:var(--accT)">${icon(ic, 22)}</span><span style="font-size:14px;font-weight:700">${t}</span><span class="p xs" style="line-height:1.5">${s}</span>${need ? tag(need, 'lock', 'lock') : ''}</button>`;
+  const foodNeed = eats ? '' : L('باقة الأكل', 'باقة الطعام', 'Food plan');
+  const bodyNeed = trains ? '' : L('باقة التمارين', 'باقة التمارين', 'Workout plan');
+  const ex = (k, h, body) => `<div class="col" style="gap:4px;padding:12px;border-radius:var(--r-sm);border:1px dashed var(--line)"><span class="p xs" style="color:var(--accT);font-weight:700">${k}</span><span style="font-size:13px;font-weight:600">${h}</span>${body}</div>`;
   const macro = (t, v, c) => `<span class="col" style="gap:2px;align-items:center;flex:1"><span class="num ltr" style="font-size:16px;color:${c}">${v}</span><span class="p xs">${t}</span></span>`;
   const sampleFood = ex(L('مثال على نتيجة صورة أكل', 'مثال على نتيجة صورة طعام', 'Example food photo result'), L('صدر فراخ مشوي 150 جم، كوباية رز، وطبق سلطة', 'صدر دجاج مشوي 150 جم، كوب أرز، وطبق سلطة', 'Grilled chicken breast 150 g, a cup of rice, a side salad'),
     `<div class="row" style="gap:4px">${macro(L('سعر', 'سعرة', 'kcal'), '≈520', 'var(--text)')}${macro(L('بروتين', 'بروتين', 'Protein'), '52 ' + L('جم', 'جم', 'g'), 'var(--p)')}${macro(L('كارب', 'كربوهيدرات', 'Carbs'), '50 ' + L('جم', 'جم', 'g'), 'var(--c)')}${macro(L('دهون', 'دهون', 'Fat'), '10 ' + L('جم', 'جم', 'g'), 'var(--f)')}</div>`);
@@ -89,11 +89,11 @@ const artImgFixed = () => `<img class="art-img" src="./img/art/coach-sm.webp" al
 act('coachFold', () => { db.profile.coachMin = !db.profile.coachMin; save(); rerender(); });
 const coachSoonToast = () => toast(L('الكوتش الذكي بيتجهز، وهيشتغل عندك أول ما يجهز', 'المدرب الذكي قيد التجهيز، وسيعمل لديك فور جاهزيته', 'The smart coach is being set up and will turn on for you when ready'), 3200);
 act('coachSoon', coachSoonToast);
-act('coachFood', () => { if (!hasFull()) return go('plans'); if (!AI.photoEndpoint) return coachSoonToast(); V.logMode = 1; go('logfood'); });
-act('coachBody', () => { if (!isPaid()) return go('plans'); coachSoonToast(); });
+act('coachFood', () => { if (!hasFood()) return go('plans'); if (!AI.photoEndpoint) return coachSoonToast(); V.logMode = 1; go('logfood'); });
+act('coachBody', () => { if (!hasWorkout()) return go('plans'); if (!AI.bodyEndpoint) return coachSoonToast(); go('bodycheck'); });
 // free users: the daily number stays visible but locked (food is in the full plan)
 function lockedNumber() {
-  return `<button type="button" class="card tight" data-a="go" data-v="plans" style="cursor:pointer;color:var(--text);text-align:start"><div class="row" style="gap:12px"><span style="opacity:.45">${ring(0.72, 1, 64, `<span style="color:var(--muted)">${icon('lock', 18)}</span>`, 'var(--muted)')}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقمك اليومي: سعرات وبروتين', 'رقمك اليومي: سعرات وبروتين', 'Your daily calories and protein')}</span><span class="p sm">${L('محسوب على وزنك وطولك وهدفك، ومعاه نظام أكل كامل.', 'محسوب على وزنك وطولك وهدفك، ومعه نظام طعام كامل.', 'Worked out from your weight, height and goal, with a full meal plan.')}</span></span>${tag(L('الباقة الكاملة', 'الباقة الكاملة', 'Full plan'), 'lock', 'lock')}</div></button>`;
+  return `<button type="button" class="card tight" data-a="go" data-v="plans" style="cursor:pointer;color:var(--text);text-align:start"><div class="row" style="gap:12px"><span style="opacity:.45">${ring(0.72, 1, 64, `<span style="color:var(--muted)">${icon('lock', 18)}</span>`, 'var(--muted)')}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقمك اليومي: سعرات وبروتين', 'رقمك اليومي: سعرات وبروتين', 'Your daily calories and protein')}</span><span class="p sm">${L('محسوب على وزنك وطولك وهدفك، ومعاه نظام أكل كامل.', 'محسوب على وزنك وطولك وهدفك، ومعه نظام طعام كامل.', 'Worked out from your weight, height and goal, with a full meal plan.')}</span></span>${tag(L('باقة الأكل', 'باقة الطعام', 'Food plan'), 'lock', 'lock')}</div></button>`;
 }
 function greet() {
   const h = new Date().getHours(); const name = (db.profile.dname || (S.user && S.user.displayName) || '').split(' ')[0];
@@ -125,12 +125,24 @@ function workoutCard() {
   return `<button type="button" class="card cardioc wkc" data-a="startDay" data-v="${d.id}" aria-label="${esc(lv ? L('كمّل التمرين', 'تابع التمرين', 'Resume workout') : L('ابدأ ', 'ابدأ ', 'Start ') + d.name)}"><img src="./img/art/${dayArt(d)}-sm.webp" alt="" width="120" height="155" loading="lazy"><span class="col grow" style="gap:4px;min-width:0"><span class="kicker"><b>01</b><span>${kick}</span></span><b class="ct num"><bdi>${head}</bdi></b><span class="p sm">${empty ? L('اليوم ده فاضي، دوس وضيف تمارينه', 'هذا اليوم فارغ، اضغط وأضف تمارينه', 'This day is empty. Tap to add exercises') : sub}</span>${list}${doneLine}</span><span class="cgo">${icon('play', 20)}</span></button>`;
 }
 const NO_ROUTINE = () => `<div class="card">${kicker(L('تمرين النهارده', 'تمرين اليوم', "Today's workout"), '01')}${emptyState('onboarding', L('لسه ما عملتش روتين', 'لم تنشئ روتينًا بعد', 'No routine yet'), (isPaid() ? L('ابني روتينك بنفسك أو اختار برنامج جاهز من تمرين.', 'ابنِ روتينك بنفسك أو اختر برنامجًا جاهزًا من التمرين.', 'Build your own routine or pick a ready program in Train.') : L('ابني روتينك ببلاش: اختار أيامك والتقسيمة، وضيف تمارين كل عضلة.', 'ابنِ روتينك مجانًا: اختر أيامك والتقسيم، وأضف تمارين كل عضلة.', 'Build your routine for free: pick your days and split, then add exercises for each muscle.')), btn(L('ابني روتينك', 'ابنِ روتينك', 'Build your routine'), 'newRoutine', '', 'plus'))}</div>`;
+// full plan: the daily number is not the one seen last time, so say what it was, what it is and why
+const FIELD = { goal: () => L('الهدف', 'الهدف', 'goal'), days: () => L('أيام التمرين', 'أيام التمرين', 'training days'), gender: () => L('النوع', 'النوع', 'gender'), height: () => L('الطول', 'الطول', 'height'), age: () => L('السن', 'العمر', 'age'), weight: () => L('الوزن', 'الوزن', 'weight'), pace: () => L('السرعة', 'السرعة', 'speed') };
+export function targetCard() {
+  const c = hasFood() ? targetChange() : null; if (!c) return '';
+  const g = L('جم بروتين', 'جم بروتين', 'g protein'), k = L('سعر', 'سعرة', 'kcal');
+  const why = [c.fields.length ? LF('السبب إن بياناتك اتغيّرت: {0}.', 'السبب أن بياناتك تغيّرت: {0}.', 'Your details changed: {0}.', [c.fields.map(f => FIELD[f]()).join(L('، ', '، ', ', '))]) : '',
+    c.rule ? L('حدّثنا طريقة الحساب عشان تبقى أدق وأأمن.', 'حدّثنا طريقة الحساب لتكون أدق وأكثر أمانًا.', 'We updated the calculation to be more accurate and safer.') : '',
+    c.dropped ? L('والتعديل القديم للسعرات اتلغى لأنه كان محسوب على بيانات قديمة.', 'وأُلغي التعديل القديم للسعرات لأنه كان محسوبًا على بيانات قديمة.', 'The earlier calorie change was dropped because it was made for older details.') : ''].filter(Boolean).join(' ');
+  return `<div class="card" style="border:1.5px solid var(--acc)"><div class="row" style="gap:8px">${icon('flame', 20)}<h2 style="font-size:16px">${L('رقمك اليومي اتغيّر', 'تغيّر رقمك اليومي', 'Your daily number changed')}</h2></div>
+<p class="p">${LF('دلوقتي {0} {1} و{2} {3}.', 'الآن {0} {1} و{2} {3}.', 'Now {0} {1} and {2} {3}.', [fmt(c.to.k), k, c.to.p, g])}</p><p class="p sm">${LF('كان {0} {1} و{2} {3}.', 'كان {0} {1} و{2} {3}.', 'It was {0} {1} and {2} {3}.', [fmt(c.from.k), k, c.from.p, g])} ${why}</p>${btn(L('تمام', 'حسنًا', 'OK'), 'tgtOk', 'sm')}</div>`;
+}
+act('tgtOk', () => { seenTarget(); save(); rerender(); });
 route('today', {
   tab: 0, render: () => {
     const t = targets(); const e = eatenToday(); const burned = burnedToday();
     const macro = (nm, v, m, c) => `<div class="col grow" style="gap:8px"><div class="row between p sm"><span>${nm}</span><span class="num ltr" style="color:var(--text);font-size:12px">${fmt(v)}/${fmt(m)}</span></div>${bar(v, m, c, 6)}</div>`;
     let ringCard = '';
-    if (!hasFull()) ringCard = lockedNumber();
+    if (!hasFood()) ringCard = lockedNumber();
     else if (t) {
       const left = Math.max(0, t.kcal - e.k); // the goal already counts the training days (targets), so the burned calories are not added again
       const inner = `${num(cu(left, fmt(left)), 34)}<span class="p sm">${L('فاضلك', 'المتبقي', 'left')}</span>`;
@@ -140,15 +152,15 @@ route('today', {
 <div class="col" style="gap:2px"><span class="p sm">${L('حرقت في التمرين', 'حرقت في التمرين', 'Burned')}</span>${num(fmt(burned), 22, 'var(--acc2)')}${burned ? `<span class="p xs">${L('محسوبة أصلًا في هدفك', 'محسوبة ضمن هدفك', 'Already counted in your goal')}</span>` : ''}</div></div></div>
 <div class="row" style="gap:12px">${macro(L('بروتين', 'بروتين', 'Protein'), e.p, t.protein, 'var(--p)')}${macro(L('كارب', 'كربوهيدرات', 'Carbs'), e.c, t.carbs, 'var(--c)')}${macro(L('دهون', 'دهون', 'Fat'), e.f, t.fat, 'var(--f)')}</div>
 ${btn(L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'soft sm', 'plus', 'data-v="logfood"')}</div>`;
-    } else ringCard = `<div class="card"><h2>${L('احسب رقمك اليومي', 'احسب رقمك اليومي', 'Get your daily number')}</h2><p class="p">${L('اكتب وزنك وطولك ونحسبلك السعرات والبروتين.', 'أدخل وزنك وطولك لنحسب السعرات والبروتين.', 'Add your weight and height to get calories and protein.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', '', '', 'data-v="settings/profile"')}</div>`;
+    } else ringCard = `<div class="card"><h2>${L('احسب رقمك اليومي', 'احسب رقمك اليومي', 'Get your daily number')}</h2><p class="p">${L('محتاجين النوع والوزن والطول والسن عشان نحسب رقمك.', 'نحتاج النوع والوزن والطول والعمر لحساب رقمك.', 'We need your gender, weight, height and age to work out your number.')}</p>${btn(L('اكتب أرقامك', 'أدخل أرقامك', 'Add your numbers'), 'go', '', '', 'data-v="settings/profile"')}</div>`;
     const wk = workoutCard();
     const ws = weightSeries(); const lastW = ws.length ? ws[ws.length - 1].ts || 0 : 0; const days = lastW ? Math.floor((Date.now() - lastW) / 86400000) : 99;
     const alert = days >= 7 ? [L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), L('اتوزن الصبح قبل الفطار عشان الرقم يبقى مظبوط.', 'تَوزّن صباحًا قبل الفطور ليكون الرقم دقيقًا.', 'Before breakfast, for an accurate trend.'), 'go', 'body']
       : days === 6 ? [L('بكرة يوم الوزن', 'غدًا يوم الوزن', 'Weigh-in tomorrow'), L('اتوزن الصبح قبل الفطار عشان الرقم يبقى مظبوط.', 'تَوزّن صباحًا قبل الفطور ليكون الرقم دقيقًا.', 'Before breakfast, for an accurate trend.'), '', '']
         : null;
-    const al = alert ? `<div class="card tight"><div class="row" style="gap:12px"><span style="width:40px;height:40px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--acc)">${icon('scale', 20)}</span><div class="col grow" style="gap:2px"><span style="font-size:14px;font-weight:600">${alert[0]}</span><span class="p sm">${alert[1]}</span></div>${alert[2] ? `<button class="ibtn sm" data-a="go" data-v="${alert[3]}" aria-label="${alert[0]}">${icon('fwd', 16)}</button>` : ''}</div></div>` : '';
+    const al = alert ? `<div class="card tight"><div class="row" style="gap:12px"><span style="width:40px;height:40px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--accT)">${icon('scale', 20)}</span><div class="col grow" style="gap:2px"><span style="font-size:14px;font-weight:600">${alert[0]}</span><span class="p sm">${alert[1]}</span></div>${alert[2] ? `<button class="ibtn sm" data-a="go" data-v="${alert[3]}" aria-label="${alert[0]}">${icon('fwd', 16)}</button>` : ''}</div></div>` : '';
     const an = annc(); const anText = an && an.active && (!an.until || an.until > Date.now()) && (!an.from || an.from <= Date.now()) && an.text ? (an.text[lang()] || an.text.en || '') : '';
     const anCard = anText ? `<div class="card tight" style="border:1.5px solid var(--acc)"><div class="row top" style="gap:12px">${icon('bell', 18)}<span class="grow" style="font-size:14px;white-space:pre-wrap">${esc(anText)}</span></div>${an.route ? btn(an.btn && an.btn[lang()] ? esc(an.btn[lang()]) : L('افتح', 'افتح', 'Open'), 'go', 'sm', '', `data-v="${esc(an.route)}" style="width:auto;align-self:flex-start"`) : ''}</div>` : '';
-    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${isPaid() ? '' : snapCard()}${anCard}${coachCard()}${ringCard}${isPaid() ? snapCard() : ''}${wk}${cardioCard()}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
+    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${isPaid() ? '' : snapCard()}${anCard}${coachCard()}${targetCard()}${ringCard}${isPaid() ? snapCard() : ''}${wk}${cardioCard()}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
   }
 });

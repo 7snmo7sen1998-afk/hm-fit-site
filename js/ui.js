@@ -57,9 +57,10 @@ export const gicon = (name, size = 22) => GI[name] ? `<svg width="${size}" heigh
 export function heartRing(v, m, size, inner, col) {
   const pct = Math.max(0, Math.min(1, m ? v / m : 0)); const sw = Math.max(7, Math.round(size / 11));
   const d = 'M50 90C22 70 6 52 6 33 6 18 17 8 30 8c9 0 16 5 20 13 4-8 11-13 20-13 13 0 24 10 24 25 0 19-16 37-44 57z';
+  const half = ['M50 90C22 70 6 52 6 33 6 18 17 8 30 8c9 0 16 5 20 13', 'M50 90C78 70 94 52 94 33 94 18 83 8 70 8c-9 0-16 5-20 13']; // the two sides fill up together from the tip, so it always looks like a heart
   return `<div class="hring" style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="-4 -2 108 102" aria-hidden="true">
 <path d="${d}" fill="none" stroke="var(--s2)" stroke-width="${sw * 100 / size}" stroke-linejoin="round"/>
-<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw * 100 / size}" stroke-linecap="${pct ? 'round' : 'butt'}" stroke-linejoin="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 * (1 - pct)}" data-rp="${pct}" data-rc="100"/></svg>
+${half.map(h => `<path d="${h}" fill="none" stroke="${col}" stroke-width="${sw * 100 / size}" stroke-linecap="${pct ? 'round' : 'butt'}" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="${100 * (1 - pct)}" data-rp="${pct}" data-rc="100"/>`).join('')}</svg>
 <div style="position:absolute;inset:0;padding-bottom:${Math.round(size * .1)}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">${inner}</div></div>`;
 }
 export function ring(v, m, size = 128, inner = '', col = 'var(--acc)') {
@@ -102,7 +103,7 @@ export function bodymap(primary = [], secondary = [], w = 300, labels = ['', '']
         `<rect x="${ox + 45}" y="112" width="30" height="20" rx="9" ${f('glutes')}/>`,
         `<rect x="${ox + 44}" y="134" width="15" height="34" rx="7" ${f('hams')}/><rect x="${ox + 61}" y="134" width="15" height="34" rx="7" ${f('hams')}/>`);
     }
-    g.push(`<rect x="${ox + 19}" y="95" width="10" height="32" rx="5" fill="${n}"/><rect x="${ox + 91}" y="95" width="10" height="32" rx="5" fill="${n}"/>`,
+    g.push(`<rect x="${ox + 19}" y="95" width="10" height="32" rx="5" ${f('fore')}/><rect x="${ox + 91}" y="95" width="10" height="32" rx="5" ${f('fore')}/>`,
       `<rect x="${ox + 46}" y="172" width="11" height="36" rx="5" ${f('calves')}/><rect x="${ox + 63}" y="172" width="11" height="36" rx="5" ${f('calves')}/>`);
     return g.join('');
   };
@@ -138,6 +139,7 @@ export function confirmSheet(title, text, okLabel, cancelLabel, onOk, danger = f
 const ART_W = {"chest":[370,794],"back":[289,620],"shoulders":[280,600],"traps":[280,600],"biceps":[280,600],"triceps":[280,600],"quads":[306,657],"hamstrings":[280,600],"glutes":[361,774],"calves":[280,600],"adductors":[292,626],"abs":[282,604],"cardio":[324,695],"onboarding":[280,600],"nutrition":[280,600],"progress":[280,600],"subscribe":[280,600],"coach":[339,727]}; // [small, big] widths, small is 420px tall, big 900px
 export const ART = Object.keys(ART_W);
 export function artImg(name, eager = false, h = 168) {
+  if (name === 'mobility') name = 'adductors'; // stretching has no picture of its own yet
   const w = ART_W[name]; if (!w) return '';
   const shown = Math.round(h * w[0] / 420); // css px width at this height
   return `<img class="art-img" src="./img/art/${name}-sm.webp" srcset="./img/art/${name}-sm.webp ${w[0]}w, ./img/art/${name}.webp ${w[1]}w" sizes="${shown}px" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" alt="">`;

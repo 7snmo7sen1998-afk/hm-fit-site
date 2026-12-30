@@ -1,6 +1,7 @@
 // HMFit admin (website only). Owner = ADMINS in config.js (full access). Assistants = staff/{email} {perms:[section keys]}.
 // Everything here writes to Firestore; the app reads config/* on start, so no code change or app update is needed.
-import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT, PRICE_V, VAPID_KEY } from '../config.js';
+import { extendSub, staffMay, safeImg } from './sub.js';
+import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT, OFFER_DEFAULT, PRICE_V, VAPID_KEY } from '../config.js';
 import { icon, esc, btn, tag, fmt, toast, sheet, closeSheet, confirmSheet, toggle } from '../ui.js';
 const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['money', 'chart', 'الفلوس والتقارير'], ['notify', 'bell', 'الإشعارات'], ['offers', 'trophy', 'الأكواد والعروض'], ['control', 'gear', 'التحكم في التطبيق'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'spark', 'التسويق'], ['notes', 'send', 'الملاحظات'], ['health', 'info', 'صحة التطبيق'], ['audit', 'book', 'سجل اللي اتعمل'], ['settings', 'gear', 'الإعدادات']];
 const S = { user: null, owner: false, perms: [], sec: (() => { try { return localStorage.getItem('hmadm_sec') || 'home'; } catch (e) { return 'home'; } })(), vc: {}, run: 0, light: (() => { try { return localStorage.getItem('hmadm_light') === '1'; } catch (e) { return false; } })(), users: null, chats: [], chat: null, unsub: null, lang: 'eg', base: {}, pack: null };
@@ -8,7 +9,9 @@ const $ = s => document.querySelector(s); const app = () => $('#adm');
 let fs;
 const D = 86400000, now = () => Date.now();
 const day = t => t ? new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-const planName = p => ({ full: 'الكاملة', workout: 'التمارين' })[p] || 'الكاملة';
+const planName = p => ({ full: 'الكاملة', workout: 'التمارين', food: 'الأكل' })[p] || 'الكاملة';
+const realPlan = p => (p === 'workout' || p === 'food' ? p : 'full');
+const PLAN_OPTS = sel => ['full', 'workout', 'food'].map(p => `<option value="${p}" ${p === sel ? 'selected' : ''}>${planName(p)}</option>`).join('');
 const activeSub = u => u.subUntil && u.subUntil > now() && !u.blocked;
 const can = k => S.owner || S.perms.includes(k);
 const A = {};
@@ -38,7 +41,9 @@ const TABS = ['home', 'chats', 'users', 'pay', 'more'];
 A.sec = el => { const v = el.dataset.v; if (S.sec !== v) window.scrollTo(0, 0); S.sec = v; try { localStorage.setItem('hmadm_sec', v); } catch (e) { } closeSheet(); render(); };
 A.moreSheet = () => sheet(`<h2>كل الأقسام</h2><div class="amore">${SECTIONS.filter(([k]) => can(k) && !TABS.includes(k)).map(([k, ic, t]) => `<button data-a="sec" data-v="${k}" class="${S.sec === k ? 'on' : ''}">${icon(ic, 22)}<span>${t}</span></button>`).join('')}</div><button class="btn ghost" data-a="logout">${icon('logout', 18)}<span>خروج (${esc(S.user.email)})</span></button>`);
 A.login = () => { const p = new firebase.auth.GoogleAuthProvider(); firebase.auth().signInWithPopup(p).catch(e => { if (/popup|operation-not-supported/i.test(e.code || '')) firebase.auth().signInWithRedirect(p); else toast('الدخول ما نفعش: ' + (e.code || e.message)); }); };
-A.logout = () => { closeSheet(); firebase.auth().signOut(); };
+// nothing about the users stays on this device after signing out: the saved list and Firestore's own copy
+function forget() { try { localStorage.removeItem(UKEY); } catch (e) { } S.users = null; S.uAt = 0; S.uFull = 0; S.chats = []; S.msgs = []; S.vc = {}; }
+A.logout = async () => { closeSheet(); if (S.unsub) S.unsub(); await firebase.auth().signOut(); forget(); try { await fs.terminate(); await fs.clearPersistence(); } catch (e) { } location.reload(); };
 A.themeTog = () => { S.light = !S.light; try { localStorage.setItem('hmadm_light', S.light ? '1' : ''); } catch (e) { } document.documentElement.dataset.admlight = S.light ? '1' : ''; document.querySelector('meta[name=theme-color]').content = S.light ? '#F4F6F3' : '#0F1211'; };
 // ---------- users index (1.1.0 admin): kept on this device and refreshed with small "what changed" reads ----------
 // The first open reads every user once (summary docs only); after that only users seen or changed by the store since the
@@ -70,36 +75,15 @@ const uPatch = (id, up) => { uLoadLocal(); const u = (S.users || []).find(x => x
 const uDrop = ids => { S.users = (S.users || []).filter(u => !ids.includes(u._id)); uSave(); S.vc = {}; };
 // ---------------- views ----------------
 const VIEWS = {};
-VIEWS.home = async () => {
-  const [us, pr] = await Promise.all([loadUsers(true), fs.collection('payreq').where('status', '==', 'pending').limit(100).get()]);
-  const act = us.filter(activeSub); const full = act.filter(u => u.plan !== 'workout').length;
-  const soon = act.filter(u => u.subUntil < now() + 7 * D).length; const seen7 = us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length;
-  const unread = S.chats.reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0);
-  const card = (n, t, a) => `<button class="card" ${a ? `data-a="sec" data-v="${a}"` : ''} style="cursor:${a ? 'pointer' : 'default'};color:var(--text);text-align:start"><span class="num" style="font-size:34px">${fmt(n)}</span><span class="p">${t}</span></button>`;
-  return `<h1>الرئيسية</h1><div class="grid">${card(us.length, 'كل الحسابات', 'users')}${card(act.length, 'مشتركين فعّالين', 'users')}${card(full, 'الباقة الكاملة')}${card(act.length - full, 'باقة التمارين')}${card(soon, 'بيخلصوا خلال 7 أيام', 'users')}${card(seen7, 'فتحوا التطبيق آخر 7 أيام')}${card(pr.size, 'طلبات دفع مستنية', 'pay')}${card(unread, 'رسايل مش مقروءة', 'chats')}</div>
-<p class="small">الأرقام من حسابات Firebase. فلوس جوجل بلاي وآب ستور بتظهر في Play Console وRevenueCat.</p>`;
-};
 // chats. A resolved chat opens again by itself when the subscriber writes something new
 const isDone = c => !!c.resolved && !(Number(c.unreadAdmin) > 0);
 function listenChats() {
   fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); if (S.sec === 'chats' || S.sec === 'home') render(); else { const b = document.querySelector('nav [data-v="chats"]'); if (b) render(); } }, () => { });
 }
 // 1.1.0: the subscriber's profile photo (small JPEG in chats/{uid}.avatar); tap to see it big
-const avOk = c => c && typeof c.avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.avatar);
+const avOk = c => !!(c && safeImg(c.avatar));
 const chatAv = (c, sz) => avOk(c) ? `<img src="${c.avatar}" alt="" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;border-radius:999px;object-fit:cover;flex-shrink:0">` : `<span style="width:${sz}px;height:${sz}px;border-radius:999px;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0">${esc(String(c.name || c.email || '?').trim().charAt(0))}</span>`;
 A.avatarBig = el => { const c = S.chats.find(x => x._id === el.dataset.v); if (!avOk(c)) return; sheet(`<h2>${esc(c.name || c.email || '')}</h2><img src="${c.avatar}" alt="" style="width:100%;max-width:420px;border-radius:18px;display:block;margin:0 auto">`); };
-VIEWS.chats = async () => {
-  const list = S.chats.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="gap:10px;${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}">${chatAv(c, 36)}<span class="col grow" style="gap:1px"><b>${esc(c.name || c.email || c._id)}</b><span class="small">${esc(c.lastText || '')}</span></span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</button>`).join('') || '<p class="p">مفيش محادثات لسه.</p>';
-  let th = '<p class="p">اختار محادثة.</p>';
-  if (S.chat) {
-    const c = S.chats.find(x => x._id === S.chat) || {}; const msgs = S.msgs || [];
-    const quick = ['أهلًا! تحت أمرك، قولّي تفاصيل أكتر.', 'تمام، عدّلتلك الروتين، شوفه في تبويب تمرين.', 'ممتاز، كمّل كده والأسبوع الجاي نزوّد الوزن.'];
-    th = `<div class="row" style="gap:10px">${avOk(c) ? `<button type="button" data-a="avatarBig" data-v="${S.chat}" style="background:none;border:none;padding:0;cursor:zoom-in" aria-label="كبّر الصورة">${chatAv(c, 48)}</button>` : chatAv(c, 48)}<h2 class="grow">${esc(c.name || c.email || '')}</h2><button class="chip" data-a="userOpen" data-v="${S.chat}">بيانات المشترك</button></div><div class="thread" id="thr">${msgs.map(m => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${esc(m.text)}<div class="small">${day(m.at)}</div></div>`).join('')}</div>
-<div class="row wrap" style="gap:6px">${quick.map(q => `<button class="chip" data-a="chatQuick" data-v="${esc(q)}">${esc(q.slice(0, 28))}…</button>`).join('')}</div>
-<div class="row" style="gap:8px"><textarea id="rep" class="input" rows="2" placeholder="اكتب الرد" style="min-height:60px"></textarea>${btn('ابعت', 'chatSend', '', 'send', 'style="width:auto"')}</div>`;
-  }
-  return `<h1>المحادثات</h1><p class="small">الشات للمشتركين بفلوس بس (أي باقة). الرد بيوصل للمشترك جوه التطبيق.</p><div class="row top" style="gap:14px;align-items:stretch"><div class="card flat" style="width:300px;flex-shrink:0;max-height:70vh;overflow:auto">${list}</div><div class="card grow">${th}</div></div>`;
-};
 A.openChat = el => {
   S.chat = el.dataset.v; S.msgs = []; S.vc.chats = null; if (S.unsub) S.unsub();
   S.unsub = fs.collection('chats').doc(S.chat).collection('messages').orderBy('at').limitToLast(200).onSnapshot(s => { S.msgs = s.docs.map(d => d.data()); render(); setTimeout(() => { const t = $('#thr'); if (t) t.scrollTop = t.scrollHeight; }, 30); });
@@ -113,67 +97,9 @@ async function chatSend(text) {
   await c.set({ lastAt: t, lastText: text.slice(0, 120), unreadUser: firebase.firestore.FieldValue.increment(1), unreadAdmin: 0 }, { merge: true });
 }
 A.chatSend = () => { const r = $('#rep'); chatSend(r.value).then(() => { r.value = ''; }).catch(e => toast('ما اتبعتش: ' + e.message)); };
-A.chatQuick = el => { const r = $('#rep'); if (r) r.value = el.dataset.v; };
 // users
-VIEWS.users = async () => {
-  const us = await loadUsers(); const q = (S.uq || '').toLowerCase(); const f = S.uf || 'all';
-  const filt = us.filter(u => (!q || String(u.email || '').toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q)) &&
-    (f === 'all' || (f === 'active' && activeSub(u)) || (f === 'soon' && activeSub(u) && u.subUntil < now() + 7 * D) || (f === 'expired' && u.subUntil && u.subUntil < now()) || (f === 'blocked' && u.blocked) || (f === 'free' && !activeSub(u))))
-    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 300);
-  const fl = [['all', 'الكل'], ['active', 'مشتركين'], ['soon', 'بيخلصوا قريب'], ['expired', 'خلصوا'], ['free', 'مجاني'], ['blocked', 'موقوفين']];
-  return `<div class="row"><h1 class="grow">المشتركين</h1>${btn('تحديث', 'usersReload', 'ghost xs', 'refresh')}</div>
-<div class="row wrap" style="gap:8px"><input class="input" id="uq" placeholder="دوّر بالإيميل أو الاسم" value="${esc(S.uq || '')}" style="max-width:340px">${btn('دوّر', 'usersFind', 'soft xs', 'search')}${fl.map(([k, t]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="usersFilter" data-v="${k}">${t}</button>`).join('')}</div>
-<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الاسم والإيميل</th><th>الباقة</th><th>لحد</th><th>اللغة/الأكل</th><th>آخر ظهور</th><th></th></tr></thead><tbody>
-${filt.map(u => `<tr><td><b>${esc(u.name || '—')}</b><div class="small ltr">${esc(u.email || u._id)}</div></td><td>${u.blocked ? tag('موقوف', 'lock') : activeSub(u) ? tag(planName(u.plan), 'acc') : tag('مجاني')}</td><td>${day(u.subUntil)}</td><td class="small">${esc(u.lang || u.region || '')} / ${esc(u.food || '')}</td><td class="small">${day(u.lastSeen)}</td><td>${btn('افتح', 'userOpen', 'soft xs', '', `data-v="${u._id}"`)}</td></tr>`).join('')}</tbody></table></div><p class="small">بيظهر أول 300 نتيجة.</p>`;
-};
-A.usersReload = () => { S.users = null; render(); };
-A.usersFind = () => { S.uq = $('#uq').value.trim(); render(); };
-A.usersFilter = el => { S.uf = el.dataset.v; render(); };
-A.userOpen = async el => {
-  const id = el.dataset.v; const d = await fs.collection('users').doc(id).get(); const u = Object.assign({ _id: id }, d.data() || {});
-  const s = sheet(`<h2>${esc(u.name || u.email || id)}</h2><p class="small ltr">${esc(u.email || '')} · ${esc(id)}</p>
-<div class="card tight"><div class="row wrap" style="gap:8px">${u.blocked ? tag('موقوف', 'lock') : activeSub(u) ? tag(planName(u.plan) + ' لحد ' + day(u.subUntil), 'acc') : tag('مجاني')}${u.storeEvent ? tag('المتجر: ' + esc(u.storeEvent)) : ''}</div><p class="small">الوزن ${esc(u.weight || '—')} · الطول ${esc(u.height || '—')} · الهدف ${esc(u.goal || '—')} · آخر ظهور ${day(u.lastSeen)}</p></div>
-<h2>اديله اشتراك</h2><div class="row wrap" style="gap:8px"><select id="uPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout" ${u.plan === 'workout' ? 'selected' : ''}>التمارين</option></select>${[7, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">+${n} يوم</button>`).join('')}</div>
-<div class="row wrap" style="gap:8px">${btn('اقفل الاشتراك دلوقتي', '', 'ghost sm', '', 'id="uEnd" style="width:auto"')}${btn(u.blocked ? 'شيل الإيقاف' : 'وقّف الحساب', '', 'ghost sm', '', 'id="uBlock" style="width:auto"')}</div>
-<label class="field">ملاحظة داخلية<textarea id="uNote" class="input">${esc(u.adminNote || '')}</textarea></label>${btn('احفظ الملاحظة', '', 'soft sm', '', 'id="uNoteSave"')}
-<p class="small">اشتراكات المتجر بتتجدد لوحدها من جوجل بلاي. اللي بتديه هنا بيتحسب فوق أي اشتراك.</p>`);
-  const ref = fs.collection('users').doc(id); const done = m => { toast(m); S.users = null; closeSheet(); render(); };
-  s.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const n = Number(b.dataset.add); const plan = s.querySelector('#uPlan').value;
-    ref.set({ subUntil: Math.max(now(), u.subUntil || 0) + n * D, plan, blocked: false, actNote: now(), actBy: S.user.email }, { merge: true }).then(() => done('اتفعل ' + n + ' يوم')).catch(e => toast(e.message)); });
-  s.querySelector('#uEnd').onclick = () => ref.set({ subUntil: now() - 1000 }, { merge: true }).then(() => done('الاشتراك اتقفل')).catch(e => toast(e.message));
-  s.querySelector('#uBlock').onclick = () => ref.set({ blocked: !u.blocked }, { merge: true }).then(() => done(u.blocked ? 'الإيقاف اتشال' : 'الحساب اتوقف')).catch(e => toast(e.message));
-  s.querySelector('#uNoteSave').onclick = () => ref.set({ adminNote: s.querySelector('#uNote').value.slice(0, 1000) }, { merge: true }).then(() => toast('اتحفظت')).catch(e => toast(e.message));
-};
 // manual payments (website, Egypt) — the store apps never show these
-VIEWS.pay = async () => {
-  const q = await fs.collection('payreq').orderBy('ts', 'desc').limit(80).get().catch(() => fs.collection('payreq').limit(80).get());
-  const rows = q.docs.map(d => Object.assign({ _id: d.id }, d.data()));
-  const PN = { m: 'شهري', q: '3 شهور', y: 'سنوي' }; const MT = { vf: 'فودافون كاش', ip: 'إنستاباي', pp: 'PayPal', manual: 'يدوي' };
-  return `<h1>المدفوعات</h1><p class="small">طلبات الدفع اليدوي القديمة من الموقع (فودافون كاش). اشتراكات جوجل بلاي بتتفعّل لوحدها ومش محتاجة موافقة.</p>
-<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>المشترك</th><th>الباقة</th><th>المبلغ</th><th>الطريقة والمرجع</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody>
-${rows.map(o => `<tr><td class="ltr">${esc(o.email || o._id)}</td><td>${PN[o.plan] || esc(o.plan || '')}</td><td>${esc(o.price != null ? o.price : '')} ${o.region === 'eg' ? 'ج' : '$'}</td><td class="small">${MT[o.method] || esc(o.method || '')} · ${esc(o.ref || '')}</td><td class="small">${day(o.ts)}</td><td>${o.status === 'pending' ? tag('مستني', 'acc') : o.status === 'done' ? tag('اتفعل') : tag(esc(o.status || ''), 'lock')}</td>
-<td>${o.status === 'pending' ? `<div class="row" style="gap:6px">${btn('فعّل', 'payOk', 'xs', '', `data-v="${o._id}"`)}${btn('ارفض', 'payNo', 'ghost xs', '', `data-v="${o._id}"`)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="7">مفيش طلبات.</td></tr>'}</tbody></table></div>`;
-};
-A.payOk = el => {
-  const pid = el.dataset.v;
-  fs.collection('payreq').doc(pid).get().then(d => { const o = d.data() || {}; const days = o.plan === 'y' ? 365 : o.plan === 'q' ? 90 : 30;
-    confirmSheet('تفعيل ' + (o.email || '') + '؟', `هيتضاف ${days} يوم على الباقة الكاملة.`, 'فعّل', 'لأ', async () => {
-      const uref = fs.collection('users').doc(pid); const u = (await uref.get()).data() || {};
-      await uref.set({ subUntil: Math.max(now(), u.subUntil || 0) + days * D, plan: 'full', blocked: false, actNote: now(), actBy: S.user.email }, { merge: true });
-      await fs.collection('payreq').doc(pid).set({ status: 'done', by: S.user.email, doneAt: now() }, { merge: true }); toast('اتفعل'); render(); }); });
-};
-A.payNo = el => { const r = prompt('سبب الرفض (بيظهر للمشترك)') || ''; fs.collection('payreq').doc(el.dataset.v).set({ status: 'rejected', reason: r.slice(0, 200), by: S.user.email, doneAt: now() }, { merge: true }).then(() => { toast('اترفض'); render(); }); };
 // gift codes + store offers note
-VIEWS.offers = async () => {
-  const q = await fs.collection('giftCodes').limit(200).get(); const rows = q.docs.map(d => Object.assign({ _id: d.id }, d.data()));
-  return `<h1>العروض والأكواد</h1>
-<div class="card"><h2>أسعار وعروض المتجر</h2><p class="p">السعر والخصومات والعروض الموسمية بتتعمل من Google Play Console (Monetize > Subscriptions > Offers) ومن App Store Connect، وبتظهر في التطبيق لوحدها بعملة كل بلد. التطبيق مش فيه أسعار مكتوبة.</p></div>
-<div class="card"><h2>كود هدية جديد</h2><p class="small">المشترك بيكتبه في التطبيق وبيتضافله الأيام (بيشتغل بعد رفع Cloud Functions).</p><div class="row wrap" style="gap:8px"><input class="input" id="gCode" placeholder="مثلا GYM-ALEX-01" style="max-width:220px" class="ltr"><select id="gDays" class="input" style="width:auto"><option>7</option><option selected>30</option><option>90</option><option>365</option></select><select id="gPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout">التمارين</option></select><input class="input" id="gUses" type="number" value="1" min="1" style="width:90px" title="عدد مرات الاستخدام">${btn('اعمل الكود', 'giftNew', 'sm', 'plus', 'style="width:auto"')}</div></div>
-<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الكود</th><th>الأيام</th><th>الباقة</th><th>اتستخدم</th><th></th></tr></thead><tbody>${rows.map(g => `<tr><td class="ltr"><b>${esc(g._id)}</b></td><td>${esc(g.days)}</td><td>${planName(g.plan)}</td><td>${esc(g.used || (g.usedBy ? 1 : 0))} / ${esc(g.maxUses || 1)}</td><td>${btn('امسح', 'giftDel', 'ghost xs', '', `data-v="${esc(g._id)}"`)}</td></tr>`).join('') || '<tr><td colspan="5">مفيش أكواد.</td></tr>'}</tbody></table></div>`;
-};
-A.giftNew = () => { const code = $('#gCode').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (code.length < 4) return toast('الكود قصير');
-  fs.collection('giftCodes').doc(code).set({ days: Number($('#gDays').value), plan: $('#gPlan').value, maxUses: Math.max(1, Number($('#gUses').value) || 1), used: 0, usedBy: null, createdAt: now(), by: S.user.email }).then(() => { toast('اتعمل'); render(); }).catch(e => toast(e.message)); };
-A.giftDel = el => confirmSheet('تمسح الكود؟', el.dataset.v, 'امسح', 'لأ', () => fs.collection('giftCodes').doc(el.dataset.v).delete().then(render), true);
 // content: exercises (hide, names, descriptions, media status) and foods (values, hide)
 async function getDoc(id) { const d = await fs.collection('config').doc(id).get(); return d.exists ? d.data() : {}; }
 VIEWS.content = async () => {
@@ -184,17 +110,23 @@ VIEWS.content = async () => {
   const exRows = ex.items.filter(e => !S.cq || (e.n.eg + e.n.ar + e.n.en + e.id).toLowerCase().includes(S.cq.toLowerCase())).map(e => { const m = man[e.id];
     return `<tr><td class="ltr">${e.id}</td><td><b>${esc(e.n.eg)}</b><div class="small">${esc(e.n.en)}</div></td><td>${m ? tag(m.kind === 'video' ? 'فيديو' : 'صورة', 'acc') + (m.v ? ` <span class="small">${esc(m.v)}</span>` : '') : tag('مفيش', 'lock')}</td><td>${toggle(!hid.has(e.id), 'exHide', 'ظاهر', `data-v="${e.id}"`)}</td><td>${btn('عدّل الشرح', 'exEdit', 'soft xs', '', `data-v="${e.id}"`)}</td></tr>`; }).join('');
   const foodRows = foods.filter(f => !S.cq || (f.n.eg + f.n.en + f.id).toLowerCase().includes(S.cq.toLowerCase())).map(f => { const v = Object.assign({}, f, fo[f.id] || {});
-    return `<tr><td><b>${esc(f.n.eg)}</b><div class="small">${esc(f.n.en)} · ${esc(f.ed.join(', '))}</div></td><td>${esc(f.g)}</td>${['k', 'p', 'c', 'f'].map(k => `<td><input type="number" step="0.1" value="${v[k]}" data-food="${f.id}" data-k="${k}" style="width:76px"></td>`).join('')}<td class="small">${esc(f.src || '')}</td><td>${toggle(!fh.has(f.id), 'foodHide', 'ظاهر', `data-v="${f.id}"`)}</td></tr>`; }).join('');
+    return `<tr><td><b>${esc(f.n.eg)}</b><div class="small">${esc(f.n.en)} · ${esc(f.ed.join(', '))}</div></td><td>${esc(f.g)}</td>${['k', 'p', 'c', 'fi', 'f'].map(k => `<td><input type="number" step="0.1" value="${v[k]}" data-food="${f.id}" data-k="${k}" style="width:76px"></td>`).join('')}<td class="small">${esc(f.src || '')}</td><td>${toggle(!fh.has(f.id), 'foodHide', 'ظاهر', `data-v="${f.id}"`)}</td></tr>`; }).join('');
   return `<h1>المحتوى</h1><div class="row wrap" style="gap:8px"><button class="chip ${t === 'ex' ? 'on' : ''}" data-a="ctab" data-v="ex">التمارين (${ex.items.length})</button><button class="chip ${t === 'food' ? 'on' : ''}" data-a="ctab" data-v="food">الأكل (${foods.length})</button><input class="input" id="cq" placeholder="دوّر" value="${esc(S.cq || '')}" style="max-width:240px">${btn('دوّر', 'cFind', 'soft xs', 'search')}</div>
 ${t === 'ex' ? `<p class="small">الفيديو بيتغيّر بالبرومت بتاع "بدّل فيديوهات" على اللاب. هنا تخفي تمرين أو تعدّل شرحه بأي لغة.</p><div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الرقم</th><th>التمرين</th><th>الميديا</th><th>ظاهر</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>`
-      : `<p class="small">القيم لكل 100 جم. اللي فيه "estimate" تقديري ومحتاج مراجعة. التعديل بيوصل للتطبيق لما يفتح.</p>${btn('احفظ قيم الأكل', 'foodSave', 'sm', 'check', 'style="width:auto"')}<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الصنف</th><th>المجموعة</th><th>سعرات</th><th>بروتين</th><th>كارب</th><th>دهون</th><th>المصدر</th><th>ظاهر</th></tr></thead><tbody>${foodRows}</tbody></table></div>`}`;
+      : `<p class="small">القيم لكل 100 جم. اللي فيه "estimate" تقديري ومحتاج مراجعة. التعديل بيوصل للتطبيق لما يفتح.</p>${btn('احفظ قيم الأكل', 'foodSave', 'sm', 'check', 'style="width:auto"')}<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الصنف</th><th>المجموعة</th><th>سعرات</th><th>بروتين</th><th>كارب (بالألياف)</th><th>ألياف</th><th>دهون</th><th>المصدر</th><th>ظاهر</th></tr></thead><tbody>${foodRows}</tbody></table></div>`}`;
 };
 A.ctab = el => { S.ctab = el.dataset.v; render(); };
 A.cFind = () => { S.cq = $('#cq').value.trim(); render(); };
-const setContent = up => fs.collection('config').doc('content').set(up, { merge: true }).then(() => toast('اتحفظ')).catch(e => toast(e.message));
-A.exHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ exHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }).then(render); };
-A.foodHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ foodsHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }).then(render); };
-A.foodSave = () => { const up = {}; document.querySelectorAll('[data-food]').forEach(i => { const f = S.foods.find(x => x.id === i.dataset.food); const v = Number(i.value); if (f && isFinite(v) && v !== f[i.dataset.k]) { (up[f.id] = up[f.id] || {})[i.dataset.k] = v; } }); setContent({ foods: up }); };
+const setContent = (up, act, target, detail) => fs.collection('config').doc('content').set(up, { merge: true }).then(() => { toast('اتحفظ'); log(act, target, detail); }).catch(e => toast(e.message));
+A.exHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ exHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }, on ? 'ex-hide' : 'ex-show', id).then(render); };
+A.foodHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ foodsHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }, on ? 'food-hide' : 'food-show', id).then(render); };
+// B32: a value typed back to the original (or left empty) removes the old edit instead of leaving it there
+A.foodSave = () => {
+  const up = {}, was = (S.content && S.content.foods) || {}, seen = [];
+  document.querySelectorAll('[data-food]').forEach(i => { const f = S.foods.find(x => x.id === i.dataset.food), k = i.dataset.k; if (!f) return; const old = was[f.id] && was[f.id][k] != null ? was[f.id][k] : null, v = i.value.trim() === '' ? f[k] : Number(i.value); if (!isFinite(v) || v < 0 || v === (old != null ? old : f[k])) return;
+    (up[f.id] = up[f.id] || {})[k] = v === f[k] ? firebase.firestore.FieldValue.delete() : v; seen.push(`${f.id}.${k}: ${old != null ? old : f[k]} > ${v}`); });
+  if (!seen.length) return toast('مفيش تغيير'); setContent({ foods: up }, 'food-edit', seen.length + ' قيمة', seen.join(' · ')).then(render);
+};
 A.exEdit = async el => {
   const id = el.dataset.v; const L = S.lang || 'eg'; const base = await fetch(`./data/ex-desc-${L}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const over = ((S.content.desc || {})[L] || {})[id]; const d = Object.assign({ equip: '', setup: '', move: '', cues: [], avoid: [] }, base[id] || {}, over || {});
@@ -204,7 +136,7 @@ ${[['equip', 'الأدوات'], ['setup', 'وضع البداية'], ['move', 'ا
 <label class="field">اعمل كده (كل سطر نقطة)<textarea class="input" data-k="cues">${esc((d.cues || []).join('\n'))}</textarea></label><label class="field">ابعد عن (كل سطر نقطة)<textarea class="input" data-k="avoid">${esc((d.avoid || []).join('\n'))}</textarea></label>${btn('احفظ', '', '', 'check', 'id="exSave"')}`);
   s.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { S.lang = b.dataset.l; A.exEdit(el); });
   s.querySelector('#exSave').onclick = () => { const g = k => s.querySelector(`[data-k="${k}"]`).value; const v = { equip: g('equip'), setup: g('setup'), move: g('move'), cues: g('cues').split('\n').map(x => x.trim()).filter(Boolean), avoid: g('avoid').split('\n').map(x => x.trim()).filter(Boolean) };
-    setContent({ desc: { [L]: { [id]: v } } }).then(() => { closeSheet(); }); };
+    setContent({ desc: { [L]: { [id]: v } } }, 'ex-edit', id, L).then(() => { closeSheet(); }); };
 };
 // texts & languages
 async function loadLangList() { const d = await getDoc('langs'); const base = [{ code: 'en', name: 'English', dir: 'ltr' }, { code: 'ar', name: 'العربية', dir: 'rtl' }, { code: 'eg', name: 'المصري', dir: 'rtl' }]; const list = base.concat((d.list || []).filter(x => !base.find(b => b.code === x.code))); (d.list || []).forEach(x => { const b = list.find(y => y.code === x.code); Object.assign(b, x); }); S.langList = list; return list; }
@@ -231,7 +163,7 @@ A.tSave = () => {
   document.querySelectorAll('[data-key]').forEach(i => { const k = i.dataset.key; const b = S.base.t && S.base.t[k]; const o = S.over.t && S.over.t[k]; if (i.value !== (o != null ? o : (b || ''))) t[k] = i.value; });
   const tfe = {}; document.querySelectorAll('[data-fkey]').forEach(i => { const k = i.dataset.fkey; const v0 = (S.over.t && S.over.t[k] != null) ? S.over.t[k] : ((S.base.t || {})[k] || ''); const was = (S.over.tfe && S.over.tfe[k] != null) ? S.over.tfe[k] : ((S.base.tf || {})[v0] || ''); if (i.value !== was) tfe[k] = i.value; });
   const n = Object.keys(t).length + Object.keys(tfe).length; if (!n) return toast('مفيش تغيير');
-  fs.collection('config').doc('lang_' + L).set(Object.keys(tfe).length ? { t, tfe } : { t }, { merge: true }).then(() => { toast('اتحفظ ' + n + ' نص'); render(); }).catch(e => toast(e.message));
+  fs.collection('config').doc('lang_' + L).set(Object.keys(tfe).length ? { t, tfe } : { t }, { merge: true }).then(() => { toast('اتحفظ ' + n + ' نص'); log('texts', L, n + ' نص'); render(); }).catch(e => toast(e.message));
 };
 A.tNew = () => {
   const s = sheet(`<h2>لغة جديدة</h2><p class="p">اكتب كود اللغة (fr فرنساوي، es إسباني، pt برتغالي، tr تركي، hi هندي، id إندونيسي، de ألماني، ru روسي) واسمها بلغتها.</p>
@@ -240,9 +172,9 @@ A.tNew = () => {
   s.querySelector('#nlOk').onclick = async () => { const code = s.querySelector('#nlC').value.trim().toLowerCase().replace(/[^a-z-]/g, ''); const name = s.querySelector('#nlN').value.trim(); if (!code || !name) return toast('اكتب الكود والاسم');
     const cur = await getDoc('langs'); const list = (cur.list || []).filter(x => x.code !== code).concat({ code, name, dir: s.querySelector('#nlD').value, locale: code, enabled: false });
     await fs.collection('config').doc('langs').set({ list }, { merge: true }); await fs.collection('config').doc('lang_' + code).set({ name, dir: s.querySelector('#nlD').value, locale: code }, { merge: true });
-    closeSheet(); S.tl = code; render(); };
+    log('lang-new', code, name); closeSheet(); S.tl = code; render(); };
 };
-A.tEnable = async el => { const code = el.dataset.v; const cur = await getDoc('langs'); const list = (cur.list || []).map(x => x.code === code ? Object.assign({}, x, { enabled: !el.classList.contains('on') }) : x); await fs.collection('config').doc('langs').set({ list }, { merge: true }); render(); };
+A.tEnable = async el => { const code = el.dataset.v; const cur = await getDoc('langs'); const list = (cur.list || []).map(x => x.code === code ? Object.assign({}, x, { enabled: !el.classList.contains('on') }) : x); await fs.collection('config').doc('langs').set({ list }, { merge: true }); log(el.classList.contains('on') ? 'lang-off' : 'lang-on', code); render(); };
 A.tExport = async () => {
   const L = S.tl || 'eg'; const en = await fetch('./lang/en.json').then(r => r.json()); const ex = await fetch('./data/exercises.json').then(r => r.json()); const foods = await fetch('./data/foods.json').then(r => r.json());
   const t = {}; Object.keys(en.t).forEach(k => { t[k] = (S.over.t && S.over.t[k]) || (S.base.t && S.base.t[k]) || ''; });
@@ -253,7 +185,7 @@ A.tExport = async () => {
 A.tImport = () => {
   const s = sheet(`<h2>ارفع ترجمة</h2><p class="p">اختار ملف JSON فيه {"t": {...}} زي اللي بينزل من "نزّل ملف للترجمة".</p><input type="file" accept=".json,application/json" id="tf" class="input">${btn('ارفع', '', '', 'up', 'id="tfOk"')}`);
   s.querySelector('#tfOk').onclick = async () => { const f = s.querySelector('#tf').files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const t = j.t || j; const clean = {}; Object.entries(t).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) clean[k] = v.slice(0, 2000); });
-    await fs.collection('config').doc('lang_' + (S.tl || 'eg')).set({ t: clean }, { merge: true }); closeSheet(); toast('اترفع ' + Object.keys(clean).length + ' نص'); render(); } catch (e) { toast('الملف مش مظبوط: ' + e.message); } };
+    await fs.collection('config').doc('lang_' + (S.tl || 'eg')).set({ t: clean }, { merge: true }); log('texts', S.tl || 'eg', Object.keys(clean).length + ' نص من ملف'); closeSheet(); toast('اترفع ' + Object.keys(clean).length + ' نص'); render(); } catch (e) { toast('الملف مش مظبوط: ' + e.message); } };
 };
 // errors: automatic reports from the app (js/report.js), the same fault from many people shown once
 const phone = ua => { const a = /Android ([\d.]+)(?:; ([^;)]+))?/.exec(ua || ''); if (a) return 'أندرويد ' + a[1] + (a[2] && a[2] !== 'K' ? ' · ' + a[2].replace(/ Build.*/, '') : ''); const i = /OS (\d+[_\d]*) like Mac/.exec(ua || ''); return i ? 'آيفون ' + i[1].replace(/_/g, '.') : /Windows/.test(ua || '') ? 'ويندوز' : /Mac/.test(ua || '') ? 'ماك' : 'جهاز تاني'; };
@@ -265,9 +197,9 @@ VIEWS.errors = async () => {
 <div class="card"><h2>مشاكل كتبها المشتركين (${nb.length})</h2>${nb.map(o => `<div class="item"><span class="col grow" style="gap:2px"><span>${esc(o.text || '')}</span><span class="small">${esc(o.name || '')} · ${esc(o.email || '')} · ${day(o.ts)} · ${esc(o.v || '')} · ${esc(phone(o.ua))}</span></span>${btn('اتحلت', 'bugDone', 'soft xs', 'check', `data-v="${esc(o._id)}"`)}</div>`).join('') || '<p class="p">مفيش مشاكل جديدة.</p>'}</div>
 <div class="card"><h2>أعطال أوتوماتيك (${S.errG.length})</h2>${S.errG.map((g, i) => `<div class="item"><span class="col grow" style="gap:3px;min-width:0"><b class="ltr" style="word-break:break-word">${esc(g.msg)}</b><span class="small">${g.ids.length} مرة · ${g.who.size} مشترك · آخر مرة ${day(g.o.ts)} · نسخة ${esc(g.o.v || '؟')} · شاشة ${esc(g.o.view || '؟')}</span><span class="small">${esc([...g.ph].slice(0, 4).join('، '))}</span><span class="small ltr" style="word-break:break-word">${esc(g.o.src || '')}${g.o.line ? ':' + g.o.line : ''}${g.trail ? ' · ' + esc(g.trail) : ''}</span><span class="small ltr" style="word-break:break-word">${esc([...g.who].slice(0, 5).map(u => mail[u] || u).join(', '))}</span></span>${btn('انسخ', 'errCopy', 'ghost xs', '', `data-v="${i}"`)}${btn('اتحل، امسحه', 'errDel', 'soft xs', 'check', `data-v="${i}"`)}</div>`).join('') || '<p class="p">مفيش أعطال. تمام كده.</p>'}</div>`;
 };
-A.bugDone = el => fs.collection('feedback').doc(el.dataset.v).update({ status: 'done' }).then(render).catch(e => toast(e.message));
+A.bugDone = el => fs.collection('feedback').doc(el.dataset.v).update({ status: 'done' }).then(() => { log('note-done', el.dataset.v); render(); }).catch(e => toast(e.message));
 A.errCopy = el => { const g = S.errG[el.dataset.v]; navigator.clipboard.writeText(`${g.msg}\n${g.o.src}:${g.o.line}\nscreen: ${g.o.view} | ${g.o.v} | x${g.ids.length}\nsteps: ${g.trail}\n${[...g.ph].join(', ')}`).then(() => toast('اتنسخ')); };
-A.errDel = el => { const g = S.errG[el.dataset.v]; confirmSheet('العطل ده اتحل؟', 'هيتمسح من القائمة، ولو حصل تاني هيرجع يظهر.', 'امسحه', 'لأ', async () => { for (let i = 0; i < g.ids.length; i += 400) { const b = fs.batch(); g.ids.slice(i, i + 400).forEach(id => b.delete(fs.collection('errors').doc(id))); await b.commit(); } render(); }, true); };
+A.errDel = el => { const g = S.errG[el.dataset.v]; confirmSheet('العطل ده اتحل؟', 'هيتمسح من القائمة، ولو حصل تاني هيرجع يظهر.', 'امسحه', 'لأ', async () => { for (let i = 0; i < g.ids.length; i += 400) { const b = fs.batch(); g.ids.slice(i, i + 400).forEach(id => b.delete(fs.collection('errors').doc(id))); await b.commit(); } log('errors-clear', g.ids.length, g.msg); render(); }, true); };
 // notes: everything people sent from "Send a note" (with app version, phone and screen) + account deletion requests
 VIEWS.notes = async () => {
   const q = await fs.collection('feedback').limit(300).get().catch(() => ({ docs: [] }));
@@ -286,7 +218,7 @@ A.delPurge = el => { const uid = el.dataset.v; confirmSheet('تمسح باقي �
     await fs.collection('chats').doc(uid).delete().catch(() => { });
     const fb = await fs.collection('feedback').where('uid', '==', uid).get().catch(() => ({ docs: [] })); for (const d of fb.docs) await d.ref.delete().catch(() => { });
     await fs.collection('users').doc(uid).delete().catch(() => { });
-    await fs.collection('delreq').doc(uid).delete(); toast('اتمسح'); render();
+    await fs.collection('delreq').doc(uid).delete(); log('purge', uid); toast('اتمسح'); render();
   } catch (e) { toast(e.message); }
 }, true); };
 // marketing: announcement + reviews + feedback
@@ -294,7 +226,7 @@ A.delPurge = el => { const uid = el.dataset.v; confirmSheet('تمسح باقي �
 // broadcasts/{id} = { msg: { eg: {t, b, tf, bf}, ar: {...}, en: {t, b} }, aud: { who, gender, uid }, route, sendAt, status, by, createdAt }
 // The Cloud Function "broadcastSend" sends it (now, or at sendAt) and fills sent / failed / total / sentAt.
 const NL = [['eg', 'مصري', 'rtl'], ['ar', 'عربي فصحى', 'rtl'], ['en', 'English', 'ltr']];
-const WHO = [['all', 'الكل'], ['paid', 'كل المشتركين'], ['full', 'الباقة الكاملة'], ['workout', 'باقة التمارين'], ['free', 'المجاني']];
+const WHO = [['all', 'الكل'], ['paid', 'كل المشتركين'], ['full', 'الباقة الكاملة'], ['workout', 'باقة التمارين'], ['food', 'باقة الأكل'], ['free', 'المجاني']];
 const GEN = [['', 'الكل'], ['m', 'الشباب'], ['f', 'البنات']];
 const ROUTES_N = [['', 'صندوق الرسايل'], ['plans', 'الباقات'], ['train', 'التمرين'], ['food', 'الأكل'], ['body', 'جسمي'], ['coach', 'شات الكوتش'], ['today', 'الرئيسية']];
 const ST = { queued: ['مستني', ''], sending: ['بيتبعت', 'acc'], sent: ['اتبعت', 'acc'], cancelled: ['اتلغى', ''], failed: ['ما اتبعتش', 'lock'] };
@@ -303,7 +235,7 @@ function nfMatch(b, me) { // same rules as js/push.js and the Cloud Function
   const a = b.aud || {}; if (a.uid) return me.uid === a.uid; if (a.uids) return a.uids.includes(me.uid);
   const m = b.msg && b.msg[me.lang]; if (!m || !(m.t || m.b)) return false;
   if (a.gender && a.gender !== me.gender) return false;
-  const w = a.who || 'all'; if (w === 'paid' && me.plan === 'free') return false; if (w === 'free' && me.plan !== 'free') return false; if ((w === 'full' || w === 'workout') && me.plan !== w) return false;
+  const w = a.who || 'all'; if (w === 'paid' && me.plan === 'free') return false; if (w === 'free' && me.plan !== 'free') return false; if (['full', 'workout', 'food'].includes(w) && me.plan !== w) return false;
   return true;
 }
 const audText = a => { const w = (WHO.find(x => x[0] === (a.who || 'all')) || [0, 'الكل'])[1], g = a.gender ? (GEN.find(x => x[0] === a.gender) || [0, ''])[1] : ''; return g ? ((a.who || 'all') === 'all' ? 'كل ' + g : `${w} من ${g}`) : (w === 'الكل' ? 'كل اللي عندهم التطبيق' : w); };
@@ -354,7 +286,7 @@ A.nfCount = async el => {
   try {
     const [toks, us] = await Promise.all([fs.collection('pushTokens').limit(20000).get(), loadUsers()]);
     const um = {}; us.forEach(u => { um[u._id] = u; }); const b = nfDoc(false); let n = 0; const by = { android: 0, ios: 0, web: 0 }, miss = {};
-    toks.docs.forEach(d => { const t = d.data(), u = t.uid && um[t.uid]; const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender || '', plan: u && activeSub(u) ? (u.plan === 'workout' ? 'workout' : 'full') : 'free' };
+    toks.docs.forEach(d => { const t = d.data(), u = t.uid && um[t.uid]; const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender || '', plan: u && activeSub(u) ? realPlan(u.plan) : 'free' };
       if (nfMatch(b, me)) { n++; by[t.plat] = (by[t.plat] || 0) + 1; } else if (!nfFilled(me.lang)) miss[me.lang] = (miss[me.lang] || 0) + 1; });
     const ms = Object.entries(miss).map(([k, v]) => `${fmt(v)} لغتهم ${(NL.find(x => x[0] === k) || [0, k])[1]} وانت ما كتبتش بيها`).join('، ');
     S.nfCnt = `هتوصل لحوالي <b>${fmt(n)}</b> جهاز (أندرويد ${fmt(by.android)}، آيفون ${fmt(by.ios)}، الموقع ${fmt(by.web)}) من ${fmt(toks.size)} جهاز مفعّل الإشعارات.${ms ? '<br>' + ms + '.' : ''}`;
@@ -377,8 +309,8 @@ A.nfSend = () => {
 A.nfDup = async el => { const o = (await fs.collection('broadcasts').doc(el.dataset.v).get()).data() || {}; const f = nfBlank();
   NL.forEach(([k]) => { const m = (o.msg || {})[k]; if (m) Object.assign(f[k], { t: m.t || '', b: m.b || '' }, k === 'en' ? {} : { tf: m.tf || '', bf: m.bf || '' }); });
   if (o.aud && !o.aud.uid) { f.who = o.aud.who || 'all'; f.gender = o.aud.gender || ''; } f.route = o.route || ''; S.nf = f; S.nfCnt = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-A.nfCancel = el => confirmSheet('تلغي الرسالة دي؟', 'مش هتتبعت.', 'الغي', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).update({ status: 'cancelled' }).then(render).catch(e => toast(e.message)));
-A.nfDel = el => confirmSheet('تمسحها من السجل؟', 'اللي وصلهم الإشعار مش هيتأثروا، بس هتختفي من رسايل HMFit جوه التطبيق مع أول تحديث للصندوق.', 'امسح', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).delete().then(render).catch(e => toast(e.message)));
+A.nfCancel = el => confirmSheet('تلغي الرسالة دي؟', 'مش هتتبعت.', 'الغي', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).update({ status: 'cancelled' }).then(() => { log('broadcast-stop', el.dataset.v); render(); }).catch(e => toast(e.message)));
+A.nfDel = el => confirmSheet('تمسحها من السجل؟', 'اللي وصلهم الإشعار مش هيتأثروا، بس هتختفي من رسايل HMFit جوه التطبيق مع أول تحديث للصندوق.', 'امسح', 'لأ', () => fs.collection('broadcasts').doc(el.dataset.v).delete().then(() => { log('broadcast-del', el.dataset.v); render(); }).catch(e => toast(e.message)));
 VIEWS.marketing = async () => {
   const an = await getDoc('annc'); const list = await loadLangList();
   const rv = await fs.collection('reviews').orderBy('ts', 'desc').limit(50).get().catch(() => ({ docs: [] }));
@@ -389,41 +321,54 @@ VIEWS.marketing = async () => {
 <div class="card"><h2>بوسترات الجيم بكود</h2><p class="p">لكل جيم كود هدية من "العروض والأكواد" (مثلا GYM-ALEX)، والبوستر عليه الكود ولينك التطبيق. البوستر نفسه بنعمله سوا لما نجهز الإطلاق.</p></div>`;
 };
 A.anTog = el => { el.classList.toggle('on'); };
-A.anSave = () => { const text = {}; document.querySelectorAll('[data-an]').forEach(t => { if (t.value.trim()) text[t.dataset.an] = t.value.trim().slice(0, 400); }); const u = $('#anUntil').value;
-  fs.collection('config').doc('annc').set({ active: document.querySelector('[data-a="anTog"]').classList.contains('on'), text, until: u ? new Date(u + 'T23:59:59').getTime() : 0, at: now() }).then(() => toast('اتحفظ')).catch(e => toast(e.message)); };
-A.rvTog = el => fs.collection('reviews').doc(el.dataset.v).set({ show: !el.classList.contains('on') }, { merge: true }).then(render);
+A.rvTog = el => fs.collection('reviews').doc(el.dataset.v).set({ show: !el.classList.contains('on') }, { merge: true }).then(() => { log('review', el.dataset.v, el.classList.contains('on') ? 'اتخفى' : 'ظهر'); render(); }).catch(e => toast(e.message));
 // settings: feature switches + team
 VIEWS.settings = async () => {
   const f = await getDoc('features'); const staff = S.owner ? (await fs.collection('staff').get().catch(() => ({ docs: [] }))).docs : [];
   const sw = (k, t, d, def) => `<div class="item"><span class="col grow" style="gap:1px"><b>${t}</b><span class="small">${d}</span></span>${toggle(f[k] != null ? !!f[k] : def, 'featTog', t, `data-v="${k}"`)}</div>`;
   return `<h1>الإعدادات</h1><div class="card flat">${sw('coachChat', 'شات الكوتش', 'المشتركين بفلوس يكلّموك من التطبيق', true)}${sw('photo', 'تصوير الأكل', 'محتاج خدمة الذكاء الاصطناعي تتوصل الأول', true)}${sw('barcode', 'الباركود', 'من Open Food Facts', true)}</div>
-${pricesCard(f.prices && f.prices.v === PRICE_V ? f.prices : {}, !!(f.prices && f.prices.v !== PRICE_V))}
+${pricesCard(f.prices && f.prices.v === PRICE_V ? f.prices : {}, !!(f.prices && f.prices.v !== PRICE_V), f.offer === true)}
 <div class="card"><h2>الثيمات</h2><p class="p">ليل وليمون ببلاش، ورمل وزيتون وحديد والهوية الحالية مع أي باقة.</p></div>
 ${S.owner ? `<div class="card"><h2>فريق الإدارة</h2><p class="small">ضيف إيميل مساعد واختار الأقسام اللي يشوفها. انت دايمًا ليك كل الصلاحيات.</p>
 ${staff.map(d => `<div class="item"><span class="grow ltr">${esc(d.id)}</span><span class="small">${esc((d.data().perms || []).map(p => (SECTIONS.find(s => s[0] === p) || [0, 0, p])[2]).join('، '))}</span>${btn('امسح', 'staffDel', 'ghost xs', '', `data-v="${esc(d.id)}"`)}</div>`).join('')}
 <div class="row wrap" style="gap:8px"><input class="input ltr" id="stE" placeholder="email@gmail.com" style="max-width:260px">${SECTIONS.filter(s => s[0] !== 'settings').map(([k, , t]) => `<label class="chip"><input type="checkbox" data-perm="${k}" ${['chats', 'users'].includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}${btn('ضيف', 'staffAdd', 'sm', 'plus', 'style="width:auto"')}</div></div>` : ''}`;
 };
-// list prices the app shows when the store price is not loaded (website). The store charges what is set in Play Console.
-function pricesCard(cur, stale) {
-  const cell = (c, pl, per) => { const v = cur[c] && cur[c][pl] && cur[c][pl][per]; const d = (PRICE_DEFAULT[c][pl] || {})[per];
-    return `<td><input class="input ltr" style="width:90px;height:36px" inputmode="decimal" data-pr="${c}.${pl}.${per}" value="${esc(v != null ? v : (d != null ? d : ''))}" placeholder="—"></td>`; };
-  const row = (c, pl, t, pers) => `<tr><td><b>${t}</b> <span class="small">${c === 'EGP' ? 'جنيه' : 'دولار'}</span></td>${['m', 'q', 'y'].map(per => pers.includes(per) ? cell(c, pl, per) : '<td class="small">—</td>').join('')}</tr>`;
-  return `<div class="card"><h2>الأسعار</h2><p class="small">دي الأسعار اللي بتظهر في صفحة الباقات على الموقع، ولحد ما سعر المتجر يحمّل. المتجر بياخد السعر اللي انت حاطه في Google Play Console، فخلّيهم زي بعض. سيب الخانة فاضية عشان ما يظهرش سعر. الجنيه للي أكلهم أو لغتهم مصري، والدولار للباقي.</p>
+// list prices the app shows when the store price is not loaded (website). The store charges what is set per country in Play Console / App Store Connect.
+const PGROUP = { EGP: ['مصر', 'جنيه'], SAR: ['السعودية', 'ريال'], AED: ['الإمارات', 'درهم'], QAR: ['قطر', 'ريال قطري'], ARAB: ['باقي الدول العربية', 'دولار'], USD: ['باقي العالم', 'دولار'] };
+const PLANS3 = ['full', 'workout', 'food'], PERS = ['m', 'q', 'y'];
+function pricesCard(cur, stale, offer) {
+  const cell = (c, pl, per) => { const v = cur[c] && cur[c][pl] && cur[c][pl][per], d = PRICE_DEFAULT[c][pl][per];
+    return `<td><input class="input ltr" style="width:90px;height:36px" inputmode="decimal" aria-label="${PGROUP[c][0]} ${planName(pl)}" data-pr="${c}.${pl}.${per}" value="${esc(v != null ? v : d)}" placeholder="—"></td>`; };
+  const table = c => `<details ${c === 'EGP' ? 'open' : ''}><summary style="cursor:pointer;padding:8px 0"><b>${PGROUP[c][0]}</b> <span class="small">${PGROUP[c][1]}</span></summary><div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${PLANS3.map(pl => `<tr><td><b>${planName(pl)}</b></td>${PERS.map(per => cell(c, pl, per)).join('')}</tr>`).join('')}</table></div></details>`;
+  return `<div class="card"><h2>الأسعار</h2><p class="small">دي الأسعار اللي بتظهر في صفحة الباقات على الموقع، وفي التطبيق لحد ما سعر المتجر يحمّل. اللي بيتدفع هو السعر اللي انت حاطه لكل دولة في Google Play Console وApp Store Connect، فخلّيهم زي بعض. الخانة الفاضية معناها السعر ما يظهرش.</p>
 ${stale ? '<p class="small" style="color:var(--warn,#f5a524)">كان فيه أسعار متسجّلة قبل كده بالنظام القديم، والتطبيق مبقاش بياخدها. اللي قدامك دلوقتي هي الأسعار الجديدة. لو عاوز تغيّر حاجة غيّرها واحفظ.</p>' : ''}
-<div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${row('EGP', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('EGP', 'workout', 'التمارين', ['m', 'q', 'y'])}${row('USD', 'full', 'الكاملة', ['m', 'q', 'y'])}${row('USD', 'workout', 'التمارين', ['m', 'q', 'y'])}</table></div>
-${btn('احفظ الأسعار', 'pricesSave', 'sm', 'check', 'style="width:auto"')}</div>`;
+${Object.keys(PGROUP).map(table).join('')}
+${btn('احفظ الأسعار', 'pricesSave', 'sm', 'check', 'style="width:auto"')}
+<div class="item"><span class="col grow" style="gap:1px"><b>عرض الإطلاق على الموقع (مصر بس)</b><span class="small">بيظهر على الموقع بس: ${PLANS3.map(pl => planName(pl) + ' ' + PERS.map(p => OFFER_DEFAULT.EGP[pl][p]).join('/')).join(' · ')}. الخصم الفعلي بيتعمل من المتجر، فشغّله لما العرض يبقى شغال هناك، واقفله من الاتنين مع بعض (المتفق عليه: 31 مايو).</span></span>${toggle(offer, 'featTog', 'عرض الإطلاق', 'data-v="offer"')}</div></div>`;
 }
 A.pricesSave = () => {
-  const out = { v: PRICE_V, EGP: { full: {}, workout: {} }, USD: { full: {}, workout: {} } };
+  const out = { v: PRICE_V }; for (const c of Object.keys(PGROUP)) { out[c] = {}; for (const pl of PLANS3) out[c][pl] = {}; }
   for (const el of document.querySelectorAll('[data-pr]')) { const [c, pl, per] = el.dataset.pr.split('.'); const t = el.value.trim().replace(/,/g, ''); if (t && !(Number(t) > 0)) return toast('رقم غلط: ' + t); out[c][pl][per] = t ? Number(t) : ''; }
-  fs.collection('config').doc('features').set({ prices: out }, { merge: true }).then(() => { toast('الأسعار اتحفظت'); render(); }).catch(e => toast(e.message));
+  fs.collection('config').doc('features').set({ prices: out }, { merge: true }).then(() => { toast('الأسعار اتحفظت'); log('prices', '', Object.keys(PGROUP).map(c => c + ' ' + PLANS3.map(p => PERS.map(x => out[c][p][x] === '' ? '-' : out[c][p][x]).join('/')).join(' ')).join(' · ').slice(0, 480)); render(); }).catch(e => toast(e.message));
 };
-A.featTog = el => { const on = !el.classList.contains('on'); fs.collection('config').doc('features').set({ [el.dataset.v]: on }, { merge: true }).then(render); };
+A.featTog = el => { const on = !el.classList.contains('on'); fs.collection('config').doc('features').set({ [el.dataset.v]: on }, { merge: true }).then(() => { log(on ? 'feat-on' : 'feat-off', el.dataset.v); render(); }).catch(e => toast(e.message)); };
 A.staffAdd = () => { const e = $('#stE').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return toast('إيميل غلط'); const perms = [...document.querySelectorAll('[data-perm]:checked')].map(x => x.dataset.perm);
-  fs.collection('staff').doc(e).set({ perms, by: S.user.email, at: now() }).then(render).catch(x => toast(x.message)); };
-A.staffDel = el => confirmSheet('تشيل ' + el.dataset.v + '؟', 'مش هيقدر يدخل لوحة الإدارة.', 'شيله', 'لأ', () => fs.collection('staff').doc(el.dataset.v).delete().then(render), true);
+  fs.collection('staff').doc(e).set({ perms, by: S.user.email, at: now() }).then(() => { log('staff', e, perms.join('، ')); render(); }).catch(x => toast(x.message)); };
+A.staffDel = el => confirmSheet('تشيل ' + el.dataset.v + '؟', 'مش هيقدر يدخل لوحة الإدارة.', 'شيله', 'لأ', () => fs.collection('staff').doc(el.dataset.v).delete().then(() => { log('staff-del', el.dataset.v); render(); }).catch(e => toast(e.message)), true);
 // ================= HMFit Admin 1.1.0: faster, simpler, everything in one place =================
-const log = (act, target = '', detail = '') => fs.collection('audit').add({ by: S.user.email, act, target: String(target).slice(0, 200), detail: String(detail).slice(0, 300), at: now() }).catch(() => { });
+const log = (act, target = '', detail = '') => fs.collection('audit').add({ by: S.user.email, act, target: String(target).slice(0, 200), detail: String(detail).slice(0, 300), at: now() }).then(() => true, e => { toast('اتعمل، بس ما اتسجلش في السجل: ' + (e.code || e.message), 5000); return false; });
+// add days to an account from its live copy, inside a transaction, so two people pressing together count once each
+async function grant(uid, plan, days, extra, req) {
+  if (!staffMay(S.user.uid, uid, days, S.owner)) throw new Error(S.user.uid === uid ? 'مش هينفع تدي اشتراك لنفسك' : 'عدد الأيام أكبر من المسموح');
+  const ref = fs.collection('users').doc(uid);
+  const up = await fs.runTransaction(async t => {
+    if (req) { const q = await t.get(req); if ((q.data() || {}).status !== 'pending') throw new Error('الطلب ده اتعمل قبل كده'); }
+    const d = await t.get(ref), x = Object.assign(extendSub(d.data() || {}, plan, days, now()), { blocked: false, actNote: now(), actBy: S.user.email }, extra || {});
+    t.set(ref, x, { merge: true }); if (req) t.set(req, { status: 'done', by: S.user.email, doneAt: now() }, { merge: true }); return x;
+  });
+  uPatch(uid, up); return up;
+}
+const kept = (plan, up) => up.plan !== plan ? ' (بقى على الباقة الكاملة)' : '';
 async function serverOn() { // the Cloud Functions write a heartbeat every 5 minutes once they are deployed (needs Blaze)
   if (S.srvAt && now() - S.srvAt < 120000) return S.srv;
   try { const d = await fs.collection('config').doc('server').get(); S.srv = !!(d.exists && d.data().alive > now() - 20 * 60000); } catch (e) { S.srv = false; }
@@ -433,7 +378,7 @@ const blazeNote = t => `<div class="blz">${icon('info', 16)}<span>${t || 'محت
 const money = (n, c) => (c === 'EGP' ? Math.round(n).toLocaleString('en-US') + ' ج' : '$' + (Math.round(n * 100) / 100).toLocaleString('en-US'));
 const ago = t => { if (!t) return '—'; const m = Math.round((now() - t) / 60000); if (m < 1) return 'دلوقتي'; if (m < 60) return 'من ' + m + ' د'; const h = Math.round(m / 60); if (h < 24) return 'من ' + h + ' س'; const d = Math.round(h / 24); return d < 30 ? 'من ' + d + ' يوم' : day(t); };
 const startOf = k => { const d = new Date(); d.setHours(0, 0, 0, 0); if (k === 'week') d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); if (k === 'month') d.setDate(1); return d.getTime(); };
-const planOf = u => u.blocked ? 'blocked' : activeSub(u) ? (u.plan === 'workout' ? 'workout' : 'full') : (u.subUntil ? 'expired' : 'free');
+const planOf = u => u.blocked ? 'blocked' : activeSub(u) ? realPlan(u.plan) : (u.subUntil ? 'expired' : 'free');
 const PL = { full: ['الكاملة', 'acc'], workout: ['التمارين', 'acc'], free: ['مجاني', ''], expired: ['خلص', ''], blocked: ['موقوف', 'lock'] };
 const LANGS = { eg: 'مصري', ar: 'عربي', en: 'English' }, FOODS = { eg: 'مصر', gulf: 'الخليج', intl: 'عالمي' };
 const atRisk = us => us.filter(u => activeSub(u) && (u.lastSeen || 0) < now() - 7 * D);
@@ -456,7 +401,7 @@ VIEWS.home = async () => {
   const [sg, sl] = perDay(us, u => u.firstSeen || 0, 14);
   const srv = await serverOn();
   return `<h1>صباح الخير 👋</h1><p class="small">${S.uAt ? 'آخر تحديث ' + ago(S.uAt) : ''}${S.uFull ? ' · ' + fmt(us.length) + ' حساب' : ''}</p>
-<div class="grid">${card(fmt(newT), 'جداد النهارده', 'users', newT ? 'good' : '', fmt(new7) + ' في 7 أيام')}${card(fmt(act.length), 'مشتركين فعّالين', 'users', '', fmt(act.filter(u => u.plan !== 'workout').length) + ' كاملة · ' + fmt(act.filter(u => u.plan === 'workout').length) + ' تمارين')}
+<div class="grid">${card(fmt(newT), 'جداد النهارده', 'users', newT ? 'good' : '', fmt(new7) + ' في 7 أيام')}${card(fmt(act.length), 'مشتركين فعّالين', 'users', '', fmt(act.filter(u => realPlan(u.plan) === 'full').length) + ' كاملة · ' + fmt(act.filter(u => u.plan === 'workout').length) + ' تمارين · ' + fmt(act.filter(u => u.plan === 'food').length) + ' أكل')}
 ${can('money') ? card(money(sumCur(rev, 'EGP'), 'EGP'), 'فلوس الشهر بالجنيه', 'money', 'good', money(sumCur(rev, 'USD'), 'USD') + ' بالدولار') : ''}${card(fmt(S.pendN), 'طلبات دفع مستنية', 'pay', S.pendN ? 'warn' : '')}${card(fmt(unread), 'رسايل كوتش جديدة', 'chats', unread ? 'warn' : '')}${card(fmt(risk), 'ممكن يلغوا', '!goRisk', risk ? 'warn' : '', 'مشتركين ما فتحوش من أسبوع')}${card(fmt(soon), 'اشتراكهم بيخلص خلال 7 أيام', '!goSoon')}${card(fmt(us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length), 'فتحوا التطبيق آخر 7 أيام', 'users')}</div>
 <div class="card"><h2>تسجيلات جديدة آخر 14 يوم</h2>${bars(sg, sl)}</div>
 ${srv ? '' : blazeNote('الإشعارات، ومسح الحسابات بالكامل، وتنبيهات الدفع والرسايل ليك، كلها هتشتغل لما تفعّل Blaze وClaude Code يرفع الفانكشنز.')}`;
@@ -479,7 +424,7 @@ VIEWS.users = async () => {
   const ch = (k, v, t) => `<button class="chip ${f[k] === v ? 'on' : ''}" data-a="uF" data-k="${k}" data-v="${v}">${t}</button>`;
   const countries = [...new Set(us.map(u => u.country).filter(Boolean))].sort();
   const filters = `<details class="afil" ${Object.keys(f).length ? 'open' : ''}><summary>${icon('gear', 16)} فلاتر${Object.keys(f).length ? ' (' + Object.keys(f).length + ')' : ''}</summary>
-<div class="frow"><b>الباقة</b>${ch('plan', 'paid', 'كل المشتركين')}${ch('plan', 'full', 'الكاملة')}${ch('plan', 'workout', 'التمارين')}${ch('plan', 'free', 'مجاني')}${ch('plan', 'expired', 'خلص')}${ch('plan', 'blocked', 'موقوف')}</div>
+<div class="frow"><b>الباقة</b>${ch('plan', 'paid', 'كل المشتركين')}${ch('plan', 'full', 'الكاملة')}${ch('plan', 'workout', 'التمارين')}${ch('plan', 'food', 'الأكل')}${ch('plan', 'free', 'مجاني')}${ch('plan', 'expired', 'خلص')}${ch('plan', 'blocked', 'موقوف')}</div>
 <div class="frow"><b>حالة</b>${ch('risk', 1, '⚠️ ممكن يلغوا')}${ch('soon', 1, 'بيخلص خلال 7 أيام')}</div>
 <div class="frow"><b>اللغة</b>${Object.entries(LANGS).map(([k, t]) => ch('lang', k, t)).join('')}</div>
 <div class="frow"><b>الأكل</b>${Object.entries(FOODS).map(([k, t]) => ch('food', k, t)).join('')}</div>
@@ -521,23 +466,23 @@ A.userOpen = async el => {
   const s = sheet(`<div class="uhead">${c && avOk(c) ? `<img src="${c.avatar}" alt="" class="uavbig">` : `<span class="uav big">${esc(String(u.name || u.email || '?').trim().charAt(0).toUpperCase())}</span>`}<div class="col grow" style="gap:2px;min-width:0"><h2 class="ell">${esc(u.name || u.email || id)}</h2><span class="small ltr ell">${esc(u.email || '')}</span><div class="row wrap" style="gap:6px">${tag(p[0] + (activeSub(u) ? ' لحد ' + day(u.subUntil) : ''), p[1])}${u.storeEvent ? tag('المتجر: ' + esc(u.storeEvent)) : ''}${u.deleted ? tag('ممسوح', 'lock') : ''}</div></div></div>
 <div class="facts">${fact('آخر دخول', ago(u.lastSeen))}${fact('سجّل', u.firstSeen ? day(u.firstSeen) : '')}${fact('النسخة', esc(u.appV || ''))}${fact('اللغة', LANGS[u.lang] || esc(u.lang || ''))}${fact('الأكل', FOODS[u.food] || esc(u.food || ''))}${fact('النوع', u.gender === 'f' ? 'بنت' : u.gender === 'm' ? 'شاب' : '')}${fact('الدولة', esc(u.country || ''))}${fact('الهدف', esc(u.goal || ''))}${fact('الوزن', u.weight ? esc(u.weight) + ' كجم' : '')}${fact('الطول', u.height ? esc(u.height) + ' سم' : '')}</div>
 ${pr && pr.exists ? `<div class="item small">آخر طلب دفع: ${esc(pr.data().price || '')} · ${esc(pr.data().status || '')} · ${day(pr.data().ts)}</div>` : ''}
-<div class="giftc"><h3>🎁 إهداء اشتراك</h3><p class="small">ببلاش ومن غير Blaze. أول ما يفتح التطبيق يظهرله إن عنده اشتراك هدية، ويتسجل في السجل.</p><div class="row wrap" style="gap:8px"><select id="gPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout">التمارين</option></select>${[7, 14, 30, 90].map(n => `<button class="chip ${n === 30 ? 'on' : ''}" data-gd="${n}">${n} يوم</button>`).join('')}</div><input id="gMsg" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)">${btn('اهديه الاشتراك', '', 'sm', 'spark', 'id="uGift" style="width:auto"')}</div>
-<h3>الاشتراك</h3><div class="row wrap" style="gap:8px"><select id="uPlan" class="input" style="width:auto"><option value="full">الكاملة</option><option value="workout" ${u.plan === 'workout' ? 'selected' : ''}>التمارين</option></select>${[7, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">+${n} يوم</button>`).join('')}</div>
+<div class="giftc"><h3>🎁 إهداء اشتراك</h3><p class="small">ببلاش ومن غير Blaze. أول ما يفتح التطبيق يظهرله إن عنده اشتراك هدية، ويتسجل في السجل.</p><div class="row wrap" style="gap:8px"><select id="gPlan" class="input" style="width:auto">${PLAN_OPTS('full')}</select>${[7, 14, 30, 90].map(n => `<button class="chip ${n === 30 ? 'on' : ''}" data-gd="${n}">${n} يوم</button>`).join('')}</div><input id="gMsg" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)">${btn('اهديه الاشتراك', '', 'sm', 'spark', 'id="uGift" style="width:auto"')}</div>
+<h3>الاشتراك</h3><div class="row wrap" style="gap:8px"><select id="uPlan" class="input" style="width:auto">${PLAN_OPTS(realPlan(u.plan))}</select>${[7, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">+${n} يوم</button>`).join('')}</div>
 <div class="row wrap" style="gap:8px">${btn('اقفل الاشتراك دلوقتي', '', 'ghost sm', '', 'id="uEnd" style="width:auto"')}${btn(u.blocked ? 'شيل الإيقاف' : 'وقّف الحساب', '', 'ghost sm', '', 'id="uBlock" style="width:auto"')}${c ? btn('افتح الشات', '', 'soft sm', 'chat', 'id="uChat" style="width:auto"') : ''}</div>
 ${can('notify') ? `<h3>ابعتله إشعار</h3><input id="uPt" class="input" maxlength="80" placeholder="العنوان"><textarea id="uPb" class="input" rows="2" maxlength="300" placeholder="الرسالة"></textarea>${btn('ابعت', '', 'soft sm', 'send', 'id="uPush" style="width:auto"')}${srv ? '' : blazeNote('الإشعار هيتبعت لما Blaze يتفعّل.')}` : ''}
 <h3>ملاحظة داخلية</h3><textarea id="uNote" class="input" rows="2">${esc(u.adminNote || '')}</textarea>${btn('احفظ الملاحظة', '', 'ghost sm', '', 'id="uNoteSave" style="width:auto"')}
 ${S.owner ? `<div class="danger"><h3>مسح الحساب نهائيًا</h3><p class="small">بيمسح بياناته كلها (التمارين والأكل والشات والملاحظات وطلبات الدفع والإشعارات)${srv ? ' وتسجيل دخوله بجوجل كمان' : '. تسجيل الدخول بجوجل نفسه هيتمسح لوحده أول ما Blaze يشتغل'}. ما بيترجعش، واشتراك جوجل بلاي لو موجود بيتلغي من Play Console.</p>${btn('امسح الحساب ده', '', 'sm danger', 'trash', 'id="uDel" style="width:auto"')}</div>` : ''}
 <p class="small ltr">${esc(id)}</p>`);
   const ref = fs.collection('users').doc(id); const done = (m, up) => { toast(m); if (up) uPatch(id, up); closeSheet(); render(); };
-  s.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const n = Number(b.dataset.add), plan = s.querySelector('#uPlan').value, up = { subUntil: Math.max(now(), u.subUntil || 0) + n * D, plan, blocked: false, actNote: now(), actBy: S.user.email };
-    ref.set(up, { merge: true }).then(() => { log('give', u.email || id, plan + ' +' + n + 'd'); done('اتفعل ' + n + ' يوم', up); }).catch(e => toast(e.message)); });
+  s.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const n = Number(b.dataset.add), plan = s.querySelector('#uPlan').value;
+    grant(id, plan, n).then(up => { log('give', u.email || id, up.plan + ' +' + n + 'd'); done('اتفعل ' + n + ' يوم' + kept(plan, up), up); }).catch(e => toast(e.message)); });
   let gd = 30; s.querySelectorAll('[data-gd]').forEach(b => b.onclick = () => { gd = Number(b.dataset.gd); s.querySelectorAll('[data-gd]').forEach(x => x.classList.toggle('on', x === b)); });
   s.querySelector('#uGift').onclick = () => { const plan = s.querySelector('#gPlan').value, msg = s.querySelector('#gMsg').value.trim().slice(0, 120);
     confirmSheet(`تهدي ${u.email || u.name || 'الحساب ده'} ${gd} يوم؟`, `الباقة ${planName(plan)}، وهيظهرله إنها هدية أول ما يفتح التطبيق.`, 'اهديه', 'لأ', () => giftTo([Object.assign({ _id: id }, u)], plan, gd, msg).then(() => { done('اتهدى ' + gd + ' يوم 🎁'); }).catch(e => toast(e.message))); };
   s.querySelector('#uEnd').onclick = () => ref.set({ subUntil: now() - 1000 }, { merge: true }).then(() => { log('stop', u.email || id); done('الاشتراك اتقفل', { subUntil: now() - 1000 }); }).catch(e => toast(e.message));
-  s.querySelector('#uBlock').onclick = () => ref.set({ blocked: !u.blocked }, { merge: true }).then(() => { log(u.blocked ? 'unblock' : 'block', u.email || id); done(u.blocked ? 'الإيقاف اتشال' : 'الحساب اتوقف', { blocked: !u.blocked }); }).catch(e => toast(e.message));
+  s.querySelector('#uBlock').onclick = () => !S.owner && id === S.user.uid ? toast('مش هينفع على حسابك انت') : ref.set({ blocked: !u.blocked }, { merge: true }).then(() => { log(u.blocked ? 'unblock' : 'block', u.email || id); done(u.blocked ? 'الإيقاف اتشال' : 'الحساب اتوقف', { blocked: !u.blocked }); }).catch(e => toast(e.message));
   const oc = s.querySelector('#uChat'); if (oc) oc.onclick = () => { closeSheet(); S.sec = 'chats'; render(); A.openChat({ dataset: { v: id } }); };
-  s.querySelector('#uNoteSave').onclick = () => ref.set({ adminNote: s.querySelector('#uNote').value.slice(0, 1000) }, { merge: true }).then(() => toast('اتحفظت')).catch(e => toast(e.message));
+  s.querySelector('#uNoteSave').onclick = () => ref.set({ adminNote: s.querySelector('#uNote').value.slice(0, 1000) }, { merge: true }).then(() => { log('note', u.email || id); toast('اتحفظت'); }).catch(e => toast(e.message));
   const up = s.querySelector('#uPush'); if (up) up.onclick = () => { const t = s.querySelector('#uPt').value.trim(), b = s.querySelector('#uPb').value.trim(); if (!t || !b) return toast('اكتب العنوان والرسالة'); pushTo([id], t, b).then(() => { log('push', u.email || id, t); toast('اتبعت'); s.querySelector('#uPt').value = ''; s.querySelector('#uPb').value = ''; }).catch(e => toast(e.message)); };
   const del = s.querySelector('#uDel'); if (del) del.onclick = () => confirmSheet('تمسح ' + (u.email || id) + ' نهائيًا؟', 'كل بياناته هتتمسح ومش هترجع.', 'امسح نهائيًا', 'لأ', () => delUsers([{ _id: id, email: u.email }]).then(n => { closeSheet(); toast(n ? 'اتمسح' : 'ما اتمسحش'); render(); }), true);
 };
@@ -570,12 +515,11 @@ async function delUsers(list) {
 }
 A.bulkDel = () => { const ids = [...(S.usel || [])], us = (S.users || []).filter(u => ids.includes(u._id)), paid = us.filter(activeSub).length;
   confirmSheet(`تمسح ${ids.length} حساب نهائيًا؟`, `${us.slice(0, 6).map(u => u.email || u._id).join('، ')}${ids.length > 6 ? ' …' : ''}${paid ? ` · منهم ${paid} مشترك فعّال!` : ''}. بياناتهم كلها هتتمسح ومش هترجع.`, 'امسحهم', 'لأ', () => { toast('بمسح…', 4000); delUsers(us.length ? us : ids.map(i => ({ _id: i }))).then(n => { toast('اتمسح ' + n + ' حساب'); render(); }); }, true); };
-A.bulkGive = () => { const ids = [...(S.usel || [])]; const s = sheet(`<h2>🎁 اشتراك هدية لـ ${ids.length} حساب</h2><p class="small">كل واحد هيظهرله إنها هدية أول ما يفتح التطبيق.</p><select id="bP" class="input"><option value="full">الكاملة</option><option value="workout">التمارين</option></select><input id="bM" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)"><div class="row wrap" style="gap:8px">${[7, 14, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">${n} يوم</button>`).join('')}</div>`);
-  s.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const n = Number(b.dataset.add), plan = s.querySelector('#bP').value, msg = s.querySelector('#bM').value.trim().slice(0, 120); toast('بفعّل…', 3000); await giftTo(ids.map(id => Object.assign({ _id: id }, (S.users || []).find(x => x._id === id) || {})), plan, n, msg); closeSheet(); toast('اتهدى لـ ' + ids.length + ' 🎁'); S.usel = new Set(); render(); }); };
+A.bulkGive = () => { const ids = [...(S.usel || [])]; const s = sheet(`<h2>🎁 اشتراك هدية لـ ${ids.length} حساب</h2><p class="small">كل واحد هيظهرله إنها هدية أول ما يفتح التطبيق.</p><select id="bP" class="input">${PLAN_OPTS('full')}</select><input id="bM" class="input" maxlength="120" placeholder="رسالة قصيرة معاها (اختياري)"><div class="row wrap" style="gap:8px">${[7, 14, 30, 90, 365].map(n => `<button class="chip" data-add="${n}">${n} يوم</button>`).join('')}</div>`);
+  s.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const n = Number(b.dataset.add), plan = s.querySelector('#bP').value, msg = s.querySelector('#bM').value.trim().slice(0, 120); toast('بفعّل…', 3000); try { await giftTo(ids.map(id => Object.assign({ _id: id }, (S.users || []).find(x => x._id === id) || {})), plan, n, msg); } catch (e) { return toast('وقف في النص: ' + e.message, 6000); } closeSheet(); toast('اتهدى لـ ' + ids.length + ' 🎁'); S.usel = new Set(); render(); }); };
 // 1.1.0: a gift subscription. Works on Spark (no Cloud Functions): the app sees users/{uid}.gift and shows a gift screen once.
 async function giftTo(list, plan, days, msg) {
-  for (const u of list) { const up = { subUntil: Math.max(now(), u.subUntil || 0) + days * D, plan, blocked: false, actNote: now(), actBy: S.user.email, gift: { plan, days, at: now(), msg: msg || '' } };
-    await fs.collection('users').doc(u._id).set(up, { merge: true }); uPatch(u._id, up); }
+  for (const u of list) await grant(u._id, plan, days, { gift: { plan, days, at: now(), msg: msg || '' } });
   log('gift', list.length === 1 ? (list[0].email || list[0]._id) : list.length + ' users', planName(plan) + ' · ' + days + ' يوم' + (msg ? ' · ' + msg : ''));
   if (await serverOn()) pushTo(list.map(u => u._id), 'اشتراك هدية 🎁', `اتفعّلك ${days} يوم في الباقة ${planName(plan)} هدية من HMFit. افتح التطبيق واستمتع!`).catch(() => { });
 }
@@ -589,7 +533,7 @@ VIEWS.pay = async () => {
   const rows = q.docs.map(d => Object.assign({ _id: d.id }, d.data())); S.pendN = rows.filter(o => o.status === 'pending').length; S.payRows = rows;
   const PN = { m: 'شهري', q: '3 شهور', y: 'سنوي' }, MT = { vf: 'فودافون كاش', ip: 'إنستاباي', pp: 'PayPal', manual: 'يدوي' };
   const proof = o => o.img || o.proof || o.shot;
-  const card = o => `<div class="card pcard ${o.status === 'pending' ? 'pend' : ''}"><div class="row" style="gap:10px;align-items:flex-start">${proof(o) ? `<button class="pimg" data-a="payImg" data-v="${o._id}" aria-label="كبّر صورة التحويل"><img src="${esc(proof(o))}" alt=""></button>` : ''}<div class="col grow" style="gap:3px;min-width:0"><b class="ltr ell">${esc(o.email || o._id)}</b><span>${o.kind === 'workout' ? 'باقة التمارين' : 'الباقة الكاملة'} · ${PN[o.plan] || esc(o.plan || '')} · <b>${esc(o.price != null ? o.price : '')} ${o.region === 'eg' || o.cur === 'EGP' ? 'ج' : '$'}</b></span><span class="small">${MT[o.method] || esc(o.method || '')}${o.ref ? ' · رقم ' + esc(o.ref) : ''} · ${ago(o.ts)}</span>${o.reason ? `<span class="small">السبب: ${esc(o.reason)}</span>` : ''}</div>${o.status === 'pending' ? tag('مستني', 'acc') : o.status === 'done' ? tag('اتفعل', '') : tag('اترفض', 'lock')}</div>
+  const card = o => `<div class="card pcard ${o.status === 'pending' ? 'pend' : ''}"><div class="row" style="gap:10px;align-items:flex-start">${proof(o) ? `<button class="pimg" data-a="payImg" data-v="${o._id}" aria-label="كبّر صورة التحويل"><img src="${esc(proof(o))}" alt=""></button>` : ''}<div class="col grow" style="gap:3px;min-width:0"><b class="ltr ell">${esc(o.email || o._id)}</b><span>الباقة: ${planName(realPlan(o.kind))} · ${PN[o.plan] || esc(o.plan || '')} · <b>${esc(o.price != null ? o.price : '')} ${o.region === 'eg' || o.cur === 'EGP' ? 'ج' : '$'}</b></span><span class="small">${MT[o.method] || esc(o.method || '')}${o.ref ? ' · رقم ' + esc(o.ref) : ''} · ${ago(o.ts)}</span>${o.reason ? `<span class="small">السبب: ${esc(o.reason)}</span>` : ''}</div>${o.status === 'pending' ? tag('مستني', 'acc') : o.status === 'done' ? tag('اتفعل', '') : tag('اترفض', 'lock')}</div>
 ${o.status === 'pending' ? `<div class="row" style="gap:8px">${btn('فعّل وبلّغه', 'payOk', 'sm', 'check', `data-v="${o._id}" style="flex:2;width:auto"`)}${btn('ارفض', 'payNo', 'ghost sm', '', `data-v="${o._id}" style="flex:1;width:auto"`)}</div>` : ''}</div>`;
   const pend = rows.filter(o => o.status === 'pending'), rest = rows.filter(o => o.status !== 'pending');
   return `<h1>المدفوعات</h1><p class="small">طلبات الدفع من الموقع (فودافون كاش). اشتراكات جوجل بلاي بتتفعّل لوحدها.</p>
@@ -598,14 +542,12 @@ ${o.status === 'pending' ? `<div class="row" style="gap:8px">${btn('فعّل و�
 A.payImg = el => { const o = (S.payRows || []).find(x => x._id === el.dataset.v) || {}; const src = o.img || o.proof || o.shot; if (src) sheet(`<img src="${esc(src)}" alt="" style="width:100%;border-radius:14px;display:block">`); };
 A.payOk = el => {
   const pid = el.dataset.v;
-  fs.collection('payreq').doc(pid).get().then(d => { const o = d.data() || {}; const days = o.plan === 'y' ? 365 : o.plan === 'q' ? 90 : 30, plan = o.kind === 'workout' ? 'workout' : 'full';
-    confirmSheet('تفعيل ' + (o.email || '') + '؟', `هيتضاف ${days} يوم على ${plan === 'workout' ? 'باقة التمارين' : 'الباقة الكاملة'}، ويوصله إشعار إن اشتراكه اتفعّل.`, 'فعّل وبلّغه', 'لأ', async () => {
+  fs.collection('payreq').doc(pid).get().then(d => { const o = d.data() || {}; const days = o.plan === 'y' ? 365 : o.plan === 'q' ? 90 : 30, plan = realPlan(o.kind);
+    confirmSheet('تفعيل ' + (o.email || '') + '؟', `هيتضاف ${days} يوم على باقة: ${planName(plan)}، ويوصله إشعار إن اشتراكه اتفعّل.`, 'فعّل وبلّغه', 'لأ', async () => {
       try {
-        const uref = fs.collection('users').doc(pid); const u = (await uref.get()).data() || {}; const up = { subUntil: Math.max(now(), u.subUntil || 0) + days * D, plan, blocked: false, actNote: now(), actBy: S.user.email };
-        await uref.set(up, { merge: true }); uPatch(pid, up);
-        await fs.collection('payreq').doc(pid).set({ status: 'done', by: S.user.email, doneAt: now() }, { merge: true });
+        await grant(pid, plan, days, null, fs.collection('payreq').doc(pid));
         const cur = o.cur || (o.region === 'eg' ? 'EGP' : 'USD'); fs.collection('revenue').add({ uid: pid, type: 'WEB_PAYMENT', amount: Number(o.price) || 0, cur, src: 'web', plan, at: now(), by: S.user.email }).catch(() => { });
-        pushTo([pid], 'اشتراكك اتفعّل ✓', 'شكرًا! كل مميزات ' + (plan === 'workout' ? 'باقة التمارين' : 'الباقة الكاملة') + ' اتفتحت لك دلوقتي.').catch(() => { });
+        pushTo([pid], 'اشتراكك اتفعّل ✓', 'شكرًا! ' + ({ workout: 'باقة التمارين', food: 'باقة الأكل' }[plan] || 'الباقة الكاملة') + ' اتفتحت لك دلوقتي.').catch(() => { });
         log('pay-ok', o.email || pid, (o.price || '') + ' ' + cur); toast('اتفعل واتبعتله إشعار'); render();
       } catch (e) { toast(e.message); }
     }); });
@@ -643,7 +585,7 @@ VIEWS.chats = async () => {
   if (S.chat) {
     const c = S.chats.find(x => x._id === S.chat) || {}; const msgs = S.msgs || [];
     th = `<div class="card grow chatp"><div class="row" style="gap:10px"><button class="ibtn clear mob" data-a="chatBack" aria-label="رجوع">${icon('back', 20)}</button>${avOk(c) ? `<button type="button" data-a="avatarBig" data-v="${S.chat}" style="background:none;border:none;padding:0;cursor:zoom-in" aria-label="كبّر الصورة">${chatAv(c, 44)}</button>` : chatAv(c, 44)}<h2 class="grow ell">${esc(c.name || c.email || '')}</h2><button class="chip" data-a="userOpen" data-v="${S.chat}">بياناته</button><button class="chip ${c.resolved ? 'on' : ''}" data-a="chatDone" data-v="${S.chat}">${c.resolved ? '✓ اتحلت' : 'اتحلت'}</button></div>
-<div class="thread" id="thr">${msgs.map((m, i) => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${m.img && /^data:image\/(jpeg|png|webp);base64,/.test(m.img) ? `<img class="cimg" src="${m.img}" alt="" data-a="msgImg" data-v="${i}">` : ''}${m.img && m.text === '📷' ? '' : esc(m.text)}<div class="small">${ago(m.at)}${m.by && m.from === 'admin' ? ' · ' + esc(String(m.by).split('@')[0]) : ''}</div></div>`).join('')}</div>
+<div class="thread" id="thr">${msgs.map((m, i) => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${safeImg(m.img) ? `<img class="cimg" src="${m.img}" alt="" data-a="msgImg" data-v="${i}">` : ''}${m.img && m.text === '📷' ? '' : esc(m.text)}<div class="small">${ago(m.at)}${m.by && m.from === 'admin' ? ' · ' + esc(String(m.by).split('@')[0]) : ''}</div></div>`).join('')}</div>
 <div class="canned">${S.canned.map((q, i) => `<button class="chip" data-a="chatQuick" data-v="${i}">${esc(q.length > 34 ? q.slice(0, 34) + '…' : q)}</button>`).join('')}<button class="chip" data-a="cannedEdit" aria-label="عدّل الردود الجاهزة">${icon('edit', 14)}</button></div>
 <div class="row" style="gap:8px"><textarea id="rep" class="input" rows="2" placeholder="اكتب الرد" style="min-height:56px"></textarea>${btn('', 'chatSend', '', 'send', 'style="width:56px" aria-label="ابعت"')}</div></div>`;
   }
@@ -653,9 +595,9 @@ A.chatTab = el => { S.ctabc = el.dataset.v; render(); };
 A.chatBack = () => { S.chat = null; if (S.unsub) S.unsub(); S.unsub = null; render(); };
 A.chatDone = el => { const c = S.chats.find(x => x._id === el.dataset.v) || {}; fs.collection('chats').doc(el.dataset.v).set({ resolved: !c.resolved, unreadAdmin: 0 }, { merge: true }).then(() => { log(c.resolved ? 'chat-reopen' : 'chat-done', c.email || el.dataset.v); }); };
 A.chatQuick = el => { const r = $('#rep'); if (r) { r.value = S.canned[Number(el.dataset.v)] || ''; r.focus(); } };
-A.msgImg = el => { const m = (S.msgs || [])[Number(el.dataset.v)]; if (m && m.img) sheet(`<img src="${m.img}" alt="" style="width:100%;border-radius:14px;display:block">`); };
+A.msgImg = el => { const m = (S.msgs || [])[Number(el.dataset.v)]; if (m && safeImg(m.img)) sheet(`<img src="${m.img}" alt="" style="width:100%;border-radius:14px;display:block">`); };
 A.cannedEdit = () => { const s = sheet(`<h2>الردود الجاهزة</h2><p class="small">كل سطر رد. بتظهر تحت الشات وتبعتها بلمسة.</p><textarea id="cnT" class="input" rows="8">${esc(S.canned.join('\n'))}</textarea>${btn('احفظ', '', '', 'check', 'id="cnS"')}`);
-  s.querySelector('#cnS').onclick = () => { const list = s.querySelector('#cnT').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 20); fs.collection('config').doc('admin').set({ canned: list }, { merge: true }).then(() => { S.canned = list; closeSheet(); render(); toast('اتحفظت'); }).catch(e => toast(e.message)); }; };
+  s.querySelector('#cnS').onclick = () => { const list = s.querySelector('#cnT').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 20); fs.collection('config').doc('admin').set({ canned: list }, { merge: true }).then(() => { S.canned = list; log('canned', '', list.length + ' رد'); closeSheet(); render(); toast('اتحفظت'); }).catch(e => toast(e.message)); }; };
 // ---------- codes ----------
 VIEWS.offers = async () => {
   const q = await fs.collection('giftCodes').limit(300).get(); const rows = q.docs.map(d => Object.assign({ _id: d.id }, d.data())).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); S.codes = rows;
@@ -663,7 +605,7 @@ VIEWS.offers = async () => {
   const left = g => Math.max(0, (g.maxUses || 1) - (g.used || (g.usedBy ? 1 : 0)));
   return `<h1>الأكواد والعروض</h1>${srv ? '' : blazeNote('المشترك بيكتب الكود في التطبيق، وده بيشتغل لما Blaze يتفعّل.')}
 <div class="card"><h2>كود جديد</h2><div class="row wrap" style="gap:8px"><input class="input ltr" id="gCode" placeholder="GYM-ALEX" style="max-width:200px">${btn('اعمله لوحده', 'giftGen', 'ghost xs', 'refresh', 'style="width:auto"')}</div>
-<div class="row wrap" style="gap:8px"><label class="field">الباقة<select id="gPlan" class="input"><option value="full">الكاملة</option><option value="workout">التمارين</option></select></label><label class="field">بيدّي كام يوم<select id="gDays" class="input"><option>7</option><option selected>30</option><option>90</option><option>365</option></select></label><label class="field">لكام شخص<input class="input" id="gUses" type="number" value="1" min="1" max="10000"></label><label class="field">ينتهي يوم (اختياري)<input class="input ltr" id="gExp" type="date"></label></div>${btn('اعمل الكود', 'giftNew', 'sm', 'plus', 'style="width:auto"')}</div>
+<div class="row wrap" style="gap:8px"><label class="field">الباقة<select id="gPlan" class="input">${PLAN_OPTS('full')}</select></label><label class="field">بيدّي كام يوم<select id="gDays" class="input"><option>7</option><option selected>30</option><option>90</option><option>365</option></select></label><label class="field">لكام شخص<input class="input" id="gUses" type="number" value="1" min="1" max="10000"></label><label class="field">ينتهي يوم (اختياري)<input class="input ltr" id="gExp" type="date"></label></div>${btn('اعمل الكود', 'giftNew', 'sm', 'plus', 'style="width:auto"')}</div>
 <div class="card flat">${rows.map(g => { const exp = g.expiresAt && g.expiresAt < now(); return `<div class="item" style="align-items:flex-start"><span class="col grow" style="gap:3px"><b class="ltr">${esc(g._id)}</b><span class="small">${planName(g.plan)} · ${esc(g.days)} يوم · اتستخدم ${esc(g.used || (g.usedBy ? 1 : 0))} من ${esc(g.maxUses || 1)}${g.expiresAt ? ' · ينتهي ' + day(g.expiresAt) : ''}</span>${(g.usedList || []).length ? `<span class="small ltr">${(g.usedList || []).slice(0, 8).map(u => esc(um[u] || u.slice(0, 8))).join(', ')}${g.usedList.length > 8 ? ' …' : ''}</span>` : ''}</span>${exp ? tag('انتهى', 'lock') : left(g) ? tag('شغال', 'acc') : tag('خلص', '')}<button class="ibtn clear sm" data-a="giftCopy" data-v="${esc(g._id)}" aria-label="انسخ">${icon('share', 16)}</button>${btn('امسح', 'giftDel', 'ghost xs', '', `data-v="${esc(g._id)}"`)}</div>`; }).join('') || '<p class="p">مفيش أكواد.</p>'}</div>
 <div class="card"><h2>أسعار وعروض المتجر</h2><p class="p">خصومات جوجل بلاي بتتعمل من Play Console (Monetize > Subscriptions > Offers) وبتظهر في التطبيق لوحدها. الأسعار اللي بتظهر في الموقع من الإعدادات > الأسعار.</p></div>`;
 };
@@ -686,7 +628,7 @@ VIEWS.control = async () => {
 <div class="row wrap" style="gap:10px;align-items:center">${toggle(!!an.active, 'anTog', 'شغّال')}<span class="small">شغّال</span>${btn('احفظ البانر', 'anSave2', 'sm', 'check', 'style="width:auto"')}</div></div>`;
 };
 A.maintTog = el => { const on = !el.classList.contains('on'); confirmSheet(on ? 'تقفل التطبيق للصيانة؟' : 'تفتح التطبيق تاني؟', on ? 'كل الناس هتشوف رسالة الصيانة لحد ما تقفلها.' : 'التطبيق هيرجع يشتغل عادي.', on ? 'اقفل للصيانة' : 'افتح', 'لأ', () => getDoc('features').then(f => fs.collection('config').doc('features').set({ maint: Object.assign({}, f.maint || {}, { on, at: now() }) }, { merge: true })).then(() => { log(on ? 'maint-on' : 'maint-off'); S.vc = {}; render(); }), on); };
-A.maintSave = () => { const text = {}; document.querySelectorAll('[data-mt]').forEach(t => { if (t.value.trim()) text[t.dataset.mt] = t.value.trim().slice(0, 400); }); getDoc('features').then(f => fs.collection('config').doc('features').set({ maint: Object.assign({}, f.maint || {}, { text }) }, { merge: true })).then(() => toast('اتحفظت')).catch(e => toast(e.message)); };
+A.maintSave = () => { const text = {}; document.querySelectorAll('[data-mt]').forEach(t => { if (t.value.trim()) text[t.dataset.mt] = t.value.trim().slice(0, 400); }); getDoc('features').then(f => fs.collection('config').doc('features').set({ maint: Object.assign({}, f.maint || {}, { text }) }, { merge: true })).then(() => { log('maint-text'); toast('اتحفظت'); }).catch(e => toast(e.message)); };
 A.anSave2 = () => { const text = {}; document.querySelectorAll('[data-an]').forEach(t => { if (t.value.trim()) text[t.dataset.an] = t.value.trim().slice(0, 400); }); const fr = $('#anFrom').value, un = $('#anUntil').value;
   fs.collection('config').doc('annc').set({ active: document.querySelector('[data-a="anTog"]').classList.contains('on'), text, from: fr ? new Date(fr).getTime() : 0, until: un ? new Date(un).getTime() : 0, route: $('#anRoute').value, at: now() }).then(() => { log('banner', '', Object.values(text)[0] || ''); toast('اتحفظ'); }).catch(e => toast(e.message)); };
 
@@ -703,7 +645,7 @@ VIEWS.health = async () => {
 // ---------- audit log ----------
 VIEWS.audit = async () => {
   const q = await fs.collection('audit').orderBy('at', 'desc').limit(200).get().catch(() => ({ docs: [] })); const rows = q.docs.map(d => d.data()), who = [...new Set(rows.map(r => r.by))];
-  const W = { gift: 'هدى اشتراك 🎁', give: 'ادّى اشتراك', stop: 'قفل اشتراك', block: 'وقّف حساب', unblock: 'شال الإيقاف', delete: 'مسح حساب', push: 'بعت إشعار', 'pay-ok': 'فعّل دفع', 'pay-no': 'رفض دفع', 'code-new': 'عمل كود', 'code-del': 'مسح كود', export: 'نزّل Excel', banner: 'غيّر البانر', 'maint-on': 'قفل التطبيق للصيانة', 'maint-off': 'فتح التطبيق', prices: 'غيّر الأسعار', staff: 'غيّر الفريق', 'chat-done': 'قفل محادثة', 'chat-reopen': 'فتح محادثة', broadcast: 'بعت رسالة للكل' };
+  const W = { gift: 'هدى اشتراك 🎁', give: 'ادّى اشتراك', stop: 'قفل اشتراك', block: 'وقّف حساب', unblock: 'شال الإيقاف', delete: 'مسح حساب', push: 'بعت إشعار', 'pay-ok': 'فعّل دفع', 'pay-no': 'رفض دفع', 'code-new': 'عمل كود', 'code-del': 'مسح كود', export: 'نزّل Excel', banner: 'غيّر البانر', 'maint-on': 'قفل التطبيق للصيانة', 'maint-off': 'فتح التطبيق', prices: 'غيّر الأسعار', staff: 'غيّر الفريق', 'chat-done': 'قفل محادثة', 'chat-reopen': 'فتح محادثة', broadcast: 'بعت رسالة للكل', 'broadcast-stop': 'لغى رسالة', 'broadcast-del': 'مسح رسالة', 'staff-del': 'شال حد من الفريق', 'feat-on': 'شغّل قسم', 'feat-off': 'قفل قسم', 'food-edit': 'عدّل قيم أكل', 'food-hide': 'خفى صنف', 'food-show': 'ظهّر صنف', 'ex-hide': 'خفى تمرين', 'ex-show': 'ظهّر تمرين', 'ex-edit': 'عدّل شرح تمرين', texts: 'عدّل نصوص', 'lang-new': 'ضاف لغة', 'lang-on': 'ظهّر لغة', 'lang-off': 'خفى لغة', 'note-done': 'قفل ملاحظة', 'errors-clear': 'مسح عطل', purge: 'مسح باقي بيانات حساب', review: 'غيّر ظهور رأي', 'maint-text': 'غيّر رسالة الصيانة', canned: 'عدّل الردود الجاهزة', note: 'كتب ملاحظة داخلية', 'delete-done': 'السيرفر مسح الحساب' };
   const f = S.auf || '';
   return `<h1>سجل اللي اتعمل</h1><p class="small">كل حاجة الفريق بيعملها هنا بتتسجل: مين وإمتى وعلى مين.</p><div class="row wrap" style="gap:6px"><button class="chip ${!f ? 'on' : ''}" data-a="auF" data-v="">الكل</button>${who.map(w => `<button class="chip ${f === w ? 'on' : ''}" data-a="auF" data-v="${esc(w)}">${esc(String(w).split('@')[0])}</button>`).join('')}</div>
 <div class="card flat">${rows.filter(r => !f || r.by === f).map(r => `<div class="item"><span class="col grow" style="gap:1px"><b>${W[r.act] || esc(r.act)}</b><span class="small"><span class="ltr">${esc(r.target || '')}</span>${r.detail ? ' · ' + esc(r.detail) : ''}</span></span><span class="col" style="align-items:flex-end"><span class="small">${esc(String(r.by).split('@')[0])}</span><span class="small">${ago(r.at)}</span></span></div>`).join('') || '<p class="p">لسه مفيش حاجة.</p>'}</div>`;
@@ -762,8 +704,9 @@ function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { });
   firebase.auth().getRedirectResult().catch(() => { });
   firebase.auth().onAuthStateChanged(async u => {
-    S.user = u; S.owner = !!(u && ADMINS.includes(String(u.email || '').toLowerCase())); S.perms = []; S.vc = {};
+    S.user = u; S.owner = !!(u && u.emailVerified && ADMINS.includes(String(u.email || '').toLowerCase())); S.perms = []; S.vc = {};
     if (u && !S.owner) { try { const d = await fs.collection('staff').doc(String(u.email).toLowerCase()).get(); if (d.exists) S.perms = d.data().perms || []; } catch (e) { } }
+    if (!S.owner && !S.perms.length) forget();
     if (u && (S.owner || S.perms.length)) { if (!can(S.sec)) S.sec = SECTIONS.find(s => can(s[0]))[0]; if (can('chats')) listenChats(); if (can('pay')) fs.collection('payreq').where('status', '==', 'pending').onSnapshot(q => { const n = q.size; if (n !== S.pendN) { S.pendN = n; if (S.user) render(); } }, () => { }); }
     render();
   });

@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.hmfit.app",
+    "sha256_cert_fingerprints": ["DD:8F:61:23:AA:8F:F5:76:17:55:AD:CE:84:22:C0:C5:D0:E7:D8:27:C1:29:6C:77:FC:AC:D9:65:FD:B5:1B:67"]
+  }
+}]

@@ -6,9 +6,9 @@ export const LS_KEY = 'hmfit_v4';
 const uid36 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const dateKey = t => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 export function blankProfile() {
-  return { onboarded: false, days: 3, weight: '', height: '', age: '', gender: 'm', goal: 'lose', level: 'mid', notif: { on: false, time: '20:00', days: [0, 1, 2, 3, 4, 5, 6] }, rest: 90 };
+  return { onboarded: false, days: 3, weight: '', height: '', age: '', gender: '', goal: 'lose', level: 'mid', notif: { on: false, time: '20:00', days: [0, 1, 2, 3, 4, 5, 6] }, rest: 90 };
 }
-export function blankDB() { return { v: 5, uid: uid36(), profile: blankProfile(), program: null, weights: {}, prs: {}, body: [], whist: {}, wdays: [], flog: {} }; }
+export function blankDB() { return { v: 5, uid: uid36(), profile: blankProfile(), program: null, weights: {}, prs: {}, body: [], whist: {}, wdays: [], flog: {}, tgt: 0 }; }
 export let db = blankDB();
 export const S = { user: null, sub: null, fbOK: false, ready: false, listeners: [] };
 export const onChange = fn => S.listeners.push(fn);
@@ -35,7 +35,7 @@ const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(db)); re
 export function save(opts = {}) {
   db._u = Date.now(); const ok = store();
   if (!ok && !opts.quiet && Date.now() - fullAt > 60000) { fullAt = Date.now(); dispatchEvent(new Event('hmfit-full')); } // app.js tells the user; the cloud copy still goes out
-  if (!opts.local) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 4000); }
+  if (!opts.local) { SY.dirty = true; clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 4000); }
   return ok;
 }
 // device-only data (progress photos never leave the phone)
@@ -46,21 +46,37 @@ function cloudSnap() {
   delete c.live; delete c._uid; delete c._su; delete c._guest; // sync marks belong to this device
   return JSON.stringify(c);
 }
-export const isAdmin = () => !!(S.user && ADMINS.includes(String(S.user.email || '').toLowerCase()));
+export const isAdmin = () => !!(S.user && S.user.emailVerified !== false && ADMINS.includes(String(S.user.email || '').toLowerCase()));
 const fs = () => window.firebase.firestore();
 const userRef = () => fs().collection('users').doc(S.user.uid);
 // Sync marks kept on the device: db._uid = the account this data belongs to, db._su = the version last seen in the cloud,
 // db._guest = made before signing in. Nothing is written to the cloud until its copy was read once (S.synced), so a new phone can never blank an account.
 let pushU = 0;
+// ---- what the user sees about saving (P0-6). The live rules refuse a copy over 950,000 characters.
+export const CLOUD_MAX = 950000, CLOUD_WARN = 0.8;
+const SY = { dirty: false, err: '', at: 0, sent: 0, size: 0, tries: 0, t: null, last: '' };
+// guest = no account · saved · saving · waiting (no internet yet) · error (the server refused or failed) · big (over the limit)
+export function syncState() {
+  const state = !S.user ? 'guest' : SY.err === 'big' ? 'big' : SY.err ? 'error' : !SY.dirty && S.synced ? 'saved' : navigator.onLine === false || !S.synced || (SY.sent && Date.now() - SY.sent > 12000) ? 'waiting' : 'saving';
+  return { state, code: SY.err, at: SY.at, size: SY.size, near: SY.size > CLOUD_MAX * CLOUD_WARN };
+}
+const tellSync = () => { const s = syncState().state; if (s !== SY.last) { SY.last = s; try { dispatchEvent(new Event('hmfit-sync')); } catch (e) { } } };
+function syncFail(code) {
+  SY.err = code; SY.sent = 0; clearTimeout(SY.t); tellSync();
+  if (code !== 'big') SY.t = setTimeout(() => { if (SY.err && !cloudT) pushCloud(); }, Math.min(300000, 15000 * 2 ** SY.tries++)); // 15 s, 30 s, 1 min ... 5 min
+}
 export function pushCloud() {
-  cloudT = null;
+  clearTimeout(cloudT); cloudT = null;
   if (!S.fbOK || !S.user || !S.synced || window.__hmDeleting) return Promise.resolve(false); // never write back while the account is being deleted
-  const u = db._u || Date.now(), uid = S.user.uid; const p = db.profile; pushU = Math.max(pushU, u);
-  return userRef().collection('data').doc('main').set({ db: cloudSnap(), updatedAt: Date.now(), u }, { merge: true })
+  const u = db._u || Date.now(), uid = S.user.uid; const p = db.profile; const snap = cloudSnap(); SY.size = snap.length;
+  if (snap.length > CLOUD_MAX) { syncFail('big'); return Promise.resolve(false); } // it stays safe on this phone
+  pushU = Math.max(pushU, u); SY.sent = Date.now(); if (SY.err === 'big') SY.err = ''; setTimeout(tellSync, 12500); tellSync();
+  return userRef().collection('data').doc('main').set({ db: snap, updatedAt: Date.now(), u }, { merge: true })
     .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: String(p.dname || S.user.displayName || '').slice(0, 80), region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',
       theme: p.theme || 'night_lime', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now(),
       firstSeen: db.first || (db.first = Date.now()), gender: p.gender || '', appV: VERSION_NAME + '/' + VERSION_CODE, country: country() }, { merge: true })) // 1.1.0: for the admin (new users, app versions, filters)
-    .then(() => { if (S.user && S.user.uid === uid && db._uid === uid) { db._su = Math.max(db._su || 0, u); store(); } return true; }).catch(() => false);
+    .then(() => { if (S.user && S.user.uid === uid && db._uid === uid) { db._su = Math.max(db._su || 0, u); store(); if (!cloudT) SY.dirty = false; SY.err = ''; SY.at = Date.now(); SY.sent = 0; SY.tries = 0; clearTimeout(SY.t); tellSync(); } return true; })
+    .catch(e => { if (S.user && S.user.uid === uid) syncFail(String(e && e.code || 'unknown').replace(/^firestore\//, '')); return false; });
 }
 export function flush() { if (cloudT) { clearTimeout(cloudT); cloudT = null; pushCloud(); } }
 const some = o => !!o && Object.keys(o).length > 0;
@@ -73,14 +89,15 @@ export function mergeDB(a, b) {
   for (const k of ['flog', 'wlog', 'unit']) out[k] = Object.assign({}, b[k], a[k]);
   out.whist = Object.assign({}, a.whist); Object.entries(b.whist || {}).forEach(([nm, H]) => { out.whist[nm] = byKey(out.whist[nm], H, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); });
   out.weights = Object.assign({}, a.weights); Object.entries(b.weights || {}).forEach(([nm, H]) => { const own = out.weights[nm] || [], have = new Set(own.map(x => x.s)); const all = own.concat(H.filter(x => x.s && !have.has(x.s))).sort((x, y) => String(y.s || '').localeCompare(String(x.s || '')));
-    const keep = [...new Set(all.map(x => x.s || ''))].slice(0, 3); out.weights[nm] = own.length ? all.filter(x => keep.includes(x.s || '')) : H; });
+    const keep = [...new Set(all.map(x => x.s || ''))].slice(0, 10); out.weights[nm] = own.length ? all.filter(x => keep.includes(x.s || '')) : H; });
   out.prs = Object.assign({}, a.prs); Object.entries(b.prs || {}).forEach(([nm, r]) => { if (!out.prs[nm] || parseFloat(r.w) > parseFloat(out.prs[nm].w)) out.prs[nm] = r; });
   out.wdays = [...new Set((a.wdays || []).concat(b.wdays || []))].sort().slice(-400);
   out.body = byKey(a.body, b.body, 'ts').sort((x, y) => (x.ts || 0) - (y.ts || 0)); addPhotos(out, b.body);
   out.meas = byKey(a.meas, b.meas, 'k').sort((x, y) => String(x.k).localeCompare(String(y.k))); out.myFoods = byKey(a.myFoods, b.myFoods, 'id');
   out.cardio = Object.assign({}, b.cardio); Object.entries(a.cardio || {}).forEach(([k, l]) => { out.cardio[k] = byKey(l, (b.cardio || {})[k], 't'); }); // 1.1.0
+  if (a.myEx || b.myEx) { const gone = new Set((b.myEx || []).filter(x => x.del).map(x => x.id)); out.myEx = byKey(a.myEx, b.myEx, 'id').map(x => gone.has(x.id) ? Object.assign({}, x, { del: 1 }) : x); } if (a.fav || b.fav) out.fav = Object.assign({}, b.fav, a.fav);
   if (a.first || b.first) out.first = Math.min(a.first || Infinity, b.first || Infinity);
-  out.program = a.program || b.program || null;
+  out.program = a.program || b.program || null; for (const k of ['progGym', 'progHome']) if (a[k] || b[k]) out[k] = a[k] || b[k]; if (a.wgoal || b.wgoal) out.wgoal = Object.assign({}, b.wgoal, a.wgoal);
   return out;
 }
 function addPhotos(d, list) {
@@ -119,7 +136,7 @@ async function sync(s, uid) {
     }
     if (kept) addPhotos(db, kept.photos);
     db._uid = uid; delete db._guest; S.synced = true; if (store() && kept) localStorage.removeItem(keepKey(uid));
-    if (push) pushCloud();
+    SY.dirty = push; if (push) pushCloud(); else tellSync();
   } finally { syncing = false; }
 }
 const SUBKEY = 'hmfit_sub';
@@ -127,7 +144,7 @@ const subPart = s => ({ subUntil: s.subUntil || 0, plan: s.plan || '', blocked: 
 let unsub = null, retryT = null;
 function onUser(u) {
   if (unsub) { unsub(); unsub = null; } clearTimeout(retryT);
-  S.user = u; S.sub = null; S.synced = false; pushU = 0;
+  S.user = u; S.sub = null; S.synced = false; pushU = 0; clearTimeout(SY.t); Object.assign(SY, { dirty: false, err: '', at: 0, sent: 0, size: 0, tries: 0, last: '' });
   if (!u) { if (!db._uid && hasData(db) && !db._guest) { db._guest = 1; store(); } S.ready = true; emit(); return; }
   try { const c = JSON.parse(localStorage.getItem(SUBKEY) || 'null'); if (c && c.uid === u.uid) S.sub = c; } catch (e) { } // the plan keeps working without internet until it ends
   let seen = false;
@@ -146,33 +163,20 @@ export function initFirebase() {
   try {
     if (!window.firebase) throw 0;
     if (!window.firebase.apps.length) window.firebase.initializeApp(FB_CONFIG);
-    try { if (APPCHECK_KEY && window.firebase.appCheck && !native()) window.firebase.appCheck().activate(new window.firebase.appCheck.ReCaptchaEnterpriseProvider(APPCHECK_KEY), true); } catch (e) { }
+    try {
+      const FAC = native() && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAppCheck; // B27: Play Integrity in the phone app
+      if (window.firebase.appCheck && FAC) {
+        const on = FAC.initialize({ isTokenAutoRefreshEnabled: true }); on.catch(() => { });
+        window.firebase.appCheck().activate(new window.firebase.appCheck.CustomProvider({ getToken: () => Promise.race([on.then(() => FAC.getToken({ forceRefresh: false })), new Promise((ok, no) => setTimeout(() => no(new Error('app check: no answer')), 8000))]).then(t => ({ token: t.token, expireTimeMillis: t.expireTimeMillis || Date.now() + 30 * 60e3 })) }), true);
+      } else if (APPCHECK_KEY && window.firebase.appCheck && !native()) window.firebase.appCheck().activate(new window.firebase.appCheck.ReCaptchaEnterpriseProvider(APPCHECK_KEY), true);
+    } catch (e) { }
     S.fbOK = true;
   } catch (e) { S.fbOK = false; S.ready = true; return; }
   const auth = window.firebase.auth();
   auth.onAuthStateChanged(onUser);
   try { auth.getRedirectResult().catch(() => { }); } catch (e) { }
-  if (auth.isSignInWithEmailLink && auth.isSignInWithEmailLink(location.href)) {
-    let em = ''; try { em = localStorage.getItem('hmfit_mail') || ''; } catch (e) { }
-    const go = m => auth.signInWithEmailLink(m, location.href).then(() => { history.replaceState(null, '', location.pathname + '#/today'); }).catch(() => { });
-    if (em) go(em); else askMailSheet(go);
-  }
   setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 6000);
-  addEventListener('online', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); addEventListener('pagehide', flush);
-}
-// opened the sign-in link on another device: ask for the email in a bottom sheet (no browser prompt)
-function askMailSheet(go) {
-  Promise.all([import('./ui.js'), import('./i18n.js')]).then(([ui, i]) => {
-    const L = i.L;
-    ui.sheet(`<h2>${L('أكّد إيميلك', 'أكّد بريدك الإلكتروني', 'Confirm your email')}</h2>
-<p class="p sm">${L('اكتب نفس الإيميل اللي بعتنالك عليه اللينك.', 'اكتب البريد الذي وصلك عليه الرابط.', 'Type the email the sign-in link was sent to.')}</p>
-<label class="field">${L('الإيميل', 'البريد الإلكتروني', 'Email')}<input class="input ltr" type="email" id="lmEm" placeholder="name@mail.com" autocomplete="email"></label>
-<button class="btn" id="lmGo">${L('كمّل', 'متابعة', 'Continue')}</button>`, el => {
-      const inp = el.querySelector('#lmEm'); setTimeout(() => inp.focus(), 50);
-      const ok = () => { const v = inp.value.trim(); if (!/.+@.+\..+/.test(v)) { inp.focus(); return; } ui.closeSheet(); go(v); };
-      el.querySelector('#lmGo').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
-    });
-  }).catch(() => { });
+  addEventListener('online', () => { if (SY.err && SY.err !== 'big') pushCloud(); else flush(); tellSync(); }); addEventListener('offline', tellSync); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); addEventListener('pagehide', flush);
 }
 // ---- sign-in. Native apps need @capacitor-firebase/authentication (popups don't work in a WebView).
 const native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -188,11 +192,6 @@ export async function signInApple() {
   if (fa) { const r = await fa.signInWithApple(); const p = new window.firebase.auth.OAuthProvider('apple.com'); return window.firebase.auth().signInWithCredential(p.credential({ idToken: r.credential.idToken, rawNonce: r.credential.nonce })); }
   const p = new window.firebase.auth.OAuthProvider('apple.com'); p.addScope('email'); p.addScope('name');
   return window.firebase.auth().signInWithPopup(p);
-}
-export function sendEmailLink(email) {
-  try { localStorage.setItem('hmfit_mail', email); } catch (e) { }
-  const url = native() ? 'https://hm-fit.com/' : location.origin + location.pathname;
-  return window.firebase.auth().sendSignInLinkToEmail(email, { url, handleCodeInApp: true });
 }
 export async function signOut() {
   const uid = S.user && S.user.uid; clearTimeout(cloudT); cloudT = null;

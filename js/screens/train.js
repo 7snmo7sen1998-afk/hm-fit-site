@@ -1,22 +1,26 @@
 import { route, act, go, V, A, rerender } from '../core.js';
-import { GYM, gearItems } from '../gym.js';
+import { GYM, gearItems, gearOk } from '../gym.js';
 import { openSnap, workoutData } from '../photo.js';
 import { db, save, dateKey } from '../store.js';
 import { L, LF, lang, isEN, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, confirmSheet, bodymap, linechart, lockpanel, artImg, hero, isGirlTheme } from '../ui.js';
-import { D, exFind, exName, exKey, groupName, eqName, loadDesc } from '../data.js';
+import { D, exFind, exName, exKey, groupName, eqName, EQ_NAMES, loadDesc, finds, partsOf, partName, partTag } from '../data.js';
 import { mediaHTML } from '../media.js';
-import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, doneToday, turnOrder, sessionsOf, lastSession, wAdd, wUndo, wEdit, exHist, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
+import { lastOf, toKg, fromKg, setKg, isLb, topW, stepUp } from '../calc.js';
+import { PROGRAMS, programFrom, emptyProgram, SPLITS, splitsFor, splitProgram, newEx, autoProgram, applyInjury, nextDay, doneToday, turnOrder, sessionsOf, lastSession, wAdd, wUndo, wEdit, exHist, repsOnly, bestReps, loggedNames, epley, isPl, unitOf, setUnit, hKey, histVal, suggest, warmup, n } from '../calc.js';
 import { beep, buzz, soundReady, restAlert, planReminders, shareText } from '../device.js';
 import { cardSheet } from '../card.js';
 import { isAdmin } from '../store.js';
 import { prCelebrate, pop } from '../fx.js';
 import { restShow, restClear } from '../device.js';
-import { deloadOn, liveMs, liveIdle, liveTouch, liveMin, INJURIES } from '../calc.js';
+import { setProgram, weekBox } from './switch.js';
+import { injSheet } from './injury.js';
+import { SETS_KEEP, pastDays, dayLifts, setPast, delPastDay, saveMyEx, delMyEx, isFav, favTog, deloadOn, liveMs, liveIdle, liveTouch, liveMin, INJURIES, injuryBad } from '../calc.js';
 const noteT = x => Array.isArray(x && x.note) ? L(...x.note) : String((x && x.note) || '');
 import { report } from '../report.js';
-const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'بلاطات', 'Plates');
-const unitT = key => isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : kgT();
+const kgT = () => L('كجم', 'كجم', 'kg'), plT = () => L('بلاطات', 'بلاطات', 'Plates'), lbT = () => L('باوند', 'رطل', 'lb');
+const uT = u => u === 'pl' ? unitT('#pl') : u === 'lb' ? lbT() : kgT();
+const unitT = key => repsOnly(key) ? L('عدة', 'تكرارًا', 'reps') : isPl(key) ? L('بلاطة', 'بلاطة', 'plates') : isLb(key) ? lbT() : kgT();
 const liftName = key => { const e = exFind(key); return (e ? exName(e) : String(key).replace(/#pl$/, '')) + (isPl(key) ? ' · ' + plT() : ''); };
 // a ready program keeps its name in the app's current language (it was saved in the language used when picked)
 // 2.4.0: program and day names are English in every language; names saved before keep working
@@ -24,6 +28,10 @@ const DEF_NAMES = { 'روتيني': 'My Routine', 'My routine': 'My Routine', '�
 const progName = p => { const P = p && p.tpl && PROGRAMS[p.tpl]; return P && Array.isArray(P.name) && P.name.includes(p.name) ? P.name[2] : (p && (DEF_NAMES[p.name] || p.name)) || ''; };
 import { hasWorkout } from '../ent.js';
 const locktag = (t = L('باقة التمارين', 'باقة التمارين', 'Workout plan')) => tag(t, 'lock', 'lock');
+// injury mode: the mark on exercises that load the chosen area, and the note about the ones taken out
+const injTag = e => db.profile.injury && injuryBad(e, db.profile.injury) ? ` <span class="tag" style="color:var(--err)">${L('بيضغط على مكان الإصابة', 'يضغط على مكان الإصابة', 'Loads your injured area')}</span>` : db.profile.injury && e.own ? ` <span class="tag">${L('تمرينك: راجعه بنفسك مع الإصابة', 'تمرينك: راجعه بنفسك مع الإصابة', 'Your own: check it yourself for the injury')}</span>` : '';
+const addedMsg = id => { const e = D.byId[id]; return e && db.profile.injury && injuryBad(e, db.profile.injury) ? L('اتضاف، بس بيضغط على مكان إصابتك', 'تمت الإضافة، لكنه يضغط على مكان إصابتك', 'Added, but it loads your injured area') : L('اتضاف', 'تمت الإضافة', 'Added'); };
+const outNote = d => d && (d.out || []).length ? `<p class="p sm">${LF('اتشال مؤقتًا لأن مالوش بديل مناسب: {0}. بيرجع لما تقفل وضع الإصابة أو تغيّر أجهزة جيمك.', 'أُزيل مؤقتًا لعدم وجود بديل مناسب: {0}. يعود عند إيقاف وضع الإصابة أو تغيير أجهزة ناديك.', 'Taken out for now, no suitable replacement: {0}. It comes back when you turn injury mode off or change your gym equipment.', [d.out.map(o => { const e = exFind(o.x.id || o.x.name); return esc(e ? exName(e) : o.x.name); }).join(isEN() ? ', ' : '، ')])}</p>` : '';
 const T3 = a => L(a[0], a[1], a[2]);
 // ---------------- Train tab ----------------
 route('train', {
@@ -42,12 +50,12 @@ function mine() {
   const nd = nextDay(p), dt = doneToday(p); const sel = V.selDay || (nd && nd.id);
   // 1.1.0: the day whose turn it is comes first and the one you just did goes to the end (workouts go by turn, not weekday)
   const days = turnOrder(p).map((d, i) => { const on = d.id === sel; const isNext = nd && d.id === nd.id; const was = dt && d.id === dt.id;
-    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:10px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : was ? L('اتمرنته ✓', 'أنجزته ✓', 'Done ✓') : i === 1 ? L('بعده', 'بعده', 'Then') : L('بعدين', 'لاحقًا', 'Later')}</span></button>`; }).join('');
+    return `<button type="button" class="col" data-a="selDay" data-v="${d.id}" aria-pressed="${on}" style="flex:1;min-width:64px;align-items:center;gap:4px;padding:12px 4px;border-radius:var(--r-sm);border:none;cursor:pointer;background:${on ? 'var(--acc)' : 'var(--s2)'};color:${on ? 'var(--accInk)' : 'var(--text)'}"><span class="num ltr" style="font-size:15px">${esc(d.name)}</span><span style="font-size:12px;opacity:.85">${isNext ? L('اللي عليه الدور', 'التالي', 'Next') : was ? L('اتمرنته ✓', 'أنجزته ✓', 'Done ✓') : i === 1 ? L('بعده', 'بعده', 'Then') : L('بعدين', 'لاحقًا', 'Later')}</span></button>`; }).join('');
   const sd = p.days.find(d => d.id === sel) || p.days[0];
   const list = sd ? sd.exercises.map(x => { const e = exFind(x.id || x.name); return `<button type="button" class="item" data-a="openEx" data-v="${e ? e.id : ''}">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:72px"') : ''}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(e ? exName(e) : x.name)}</span><span class="p sm">${x.sets.length} × ${esc(x.rep || '8-12')}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></span>${icon('fwd', 16)}</button>`; }).join('') : '';
   return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('روتيني', 'روتيني', 'My routine'), '01')}<h2>${esc(progName(p))} · ${LF("{0} أيام", "{0} أيام", "{0} days", [p.days.length])}</h2></div>${ibtn('edit', L('عدّل الروتين', 'عدّل الروتين', 'Edit routine'), 'go', 'data-v="builder"')}</div>
 <div class="row" style="gap:8px;overflow-x:auto">${days}</div>${sd ? btn((db.live ? L('كمّل ', 'تابع ', 'Resume ') : L('ابدأ ', 'ابدأ ', 'Start ')) + esc(sd.name), 'startDay', 'sm', 'play', `data-v="${sd.id}"`) : ''}</div>
-${list ? `<div class="card flat">${list}</div>` : ''}${btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus')}${progList(true)}`;
+${weekBox()}${list ? `<div class="card flat">${list}</div>` : ''}${outNote(sd)}${btn(L('اعمل روتين جديد بنفسك', 'أنشئ روتينًا جديدًا بنفسك', 'Build my own routine'), 'newRoutine', 'ghost sm', 'plus')}${progList(true)}`;
 }
 act('selDay', el => { V.selDay = el.dataset.v; rerender(); });
 function progCard(key) {
@@ -60,33 +68,25 @@ function specialCard(a, ic, t, s) {
   return `<button type="button" class="card tight" data-a="${a}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row" style="gap:12px"><span style="width:48px;height:48px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:${locked ? 'var(--muted)' : 'var(--text)'}">${icon(ic, 22)}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:600">${t}</span><span class="p sm">${s}</span></span>${locked ? locktag() : ''}</div></button>`;
 }
 function progList(short) {
-  return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برامج جاهزة مع باقة التمارين', 'برامج جاهزة مع باقة التمارين', 'Ready programs with the workout plan'), '02')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
+  return `${isAdmin() ? `<div class="col" style="gap:12px">${kicker(L('برنامجك الخاص', 'برنامجك الخاص', 'Your own program'), '★')}${progCard('hassan')}</div>` : ''}<div class="col" style="gap:12px">${kicker(L('برنامج جاهز ببلاش', 'برنامج جاهز مجاني', 'Free ready program'), '★')}${progCard('fb_beg')}</div><div class="col" style="gap:12px">${kicker(L('برامج جاهزة مع باقة التمارين', 'برامج جاهزة مع باقة التمارين', 'Ready programs with the workout plan'), '02')}${specialCard('autoProg', 'spark', L('برنامج أوتوماتيك حسب أيامك', 'برنامج تلقائي حسب أيامك', 'Auto program for your days'), L('بيتبني من أيامك ومستواك وأجهزة جيمك', 'يُبنى من أيامك ومستواك وأجهزة ناديك', 'Built from your days, level and gym equipment'))}
+${specialCard('homeProg', 'home', L('تمارين البيت', 'تمارين المنزل', 'Home workouts'), L('من غير أجهزة، أو بالدمبل والأستك والعقلة اللي عندك', 'بدون أجهزة، أو بما لديك من دمبلز وأحزمة وعارضة', 'With no equipment, or the dumbbells, bands and bar you have'))}
 ${specialCard('injuryMode', 'shield', L('وضع الإصابة', 'وضع الإصابة', 'Injury mode'), L('بيشيل التمارين اللي بتتعب المفصل', 'يستبدل التمارين التي تجهد المفصل', 'Swaps exercises that load the joint'))}${db.profile.gender === 'f' ? progCard('girls_fb') + progCard('ul4') + progCard('ppl6') : progCard('ul4') + progCard('ppl6') + progCard('girls_fb')}</div>`;
 }
 const programs = () => progList(false) + specialCard('myGym', 'dumbbell', L('أجهزة جيمي', 'أجهزة ناديّ', 'My gym equipment'), L('التمارين بتتختار من الأجهزة اللي عندك بس', 'تُختار التمارين من الأجهزة المتوفرة فقط', 'Exercises picked only from what your gym has'));
 const plansGate = () => { go('plans'); };
 act('pickProg', el => {
   const key = el.dataset.v, P = PROGRAMS[key]; if (!P.free && !hasWorkout()) return plansGate();
-  const apply = () => { db.program = programFrom(key, P.name[2]); if (db.profile.injury) applyInjury(db.program, db.profile.injury, db.profile.gear); save(); V.trainTab = 0; V.selDay = null; toast(L('الروتين اتغيّر', 'تم تغيير الروتين', 'Routine changed')); go('train'); };
+  const apply = () => { setProgram(programFrom(key, P.name[2])); if (db.profile.injury || (db.profile.gear || []).length) applyInjury(db.program, db.profile.injury, db.profile.gear); save(); V.trainTab = 0; V.selDay = null; toast(L('الروتين اتغيّر', 'تم تغيير الروتين', 'Routine changed')); go('train'); };
   if (db.program) confirmSheet(L('تغيّر روتينك؟', 'تغيير روتينك؟', 'Change your routine?'), L('أوزانك المسجلة مش هتتمسح.', 'لن تُحذف أوزانك المسجلة.', 'Your logged weights stay.'), L('غيّر', 'غيّر', 'Change'), L('لأ', 'لا', 'No'), apply); else apply();
 });
 act('autoProg', () => {
   if (!hasWorkout()) return plansGate();
   const p = db.profile;
   confirmSheet(L('برنامج أوتوماتيك', 'برنامج تلقائي', 'Auto program'), LF("هنبني برنامج {0} أيام لمستواك{2}. روتينك الحالي هيتبدّل.", "سنبني برنامج {0} أيام لمستواك{3}. سيُستبدل روتينك الحالي.", "We'll build a {0}-day program for your level{1}. It replaces your current routine.", [p.days, p.gear && p.gear.length ? ' from your gym equipment' : '', p.gear && p.gear.length ? ' من أجهزة جيمك' : '', p.gear && p.gear.length ? ' من أجهزة ناديك' : '']),
-    L('ابنيه', 'ابنِه', 'Build it'), L('لأ', 'لا', 'No'), () => { db.program = autoProgram(p, 'My Auto Program'); save(); V.trainTab = 0; V.selDay = null; go('train'); });
+    L('ابنيه', 'ابنِه', 'Build it'), L('لأ', 'لا', 'No'), () => { const made = autoProgram(p, 'My Auto Program'), miss = made.miss || []; delete made.miss; setProgram(made); save(); V.trainTab = 0; V.selDay = null; go('train');
+      if (miss.length) sheet(`<h2>${L('أجزاء مالهاش تمرين مناسب', 'أجزاء بلا تمرين مناسب', 'Parts with no suitable exercise')}</h2><p class="p">${L('ملقيناش تمرين مناسب لأجهزتك أو لإصابتك للأجزاء دي، فسيبناها بره البرنامج وما حطّيناش جزء تاني مكانها:', 'لم نجد تمرينًا يناسب أجهزتك أو إصابتك لهذه الأجزاء، فتركناها خارج البرنامج ولم نضع جزءًا آخر مكانها:', 'We found no exercise that suits your equipment or injury for these parts, so we left them out and put nothing else in their place:')}</p><p class="p tx" style="font-weight:600">${miss.map(k => esc(partName(k))).join(' · ')}</p>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`); });
 });
-act('injuryMode', () => {
-  if (!hasWorkout()) return plansGate();
-  V.injSel = String(db.profile.injury || '').split(',').filter(Boolean);
-  const draw = () => `<h2>${L('وضع الإصابة', 'وضع الإصابة', 'Injury mode')}</h2><p class="p">${L('اختار مكان الوجع، ممكن أكتر من مكان. هنبدّل التمارين اللي بتضغط عليه ببدايل لنفس العضلة. لو الوجع زاد أو فضل أكتر من أسبوع، اكشف عند دكتور.', 'اختر مكان الألم، ويمكن اختيار أكثر من مكان. سنستبدل التمارين التي تضغط عليه ببدائل لنفس العضلة. إن زاد الألم أو استمر أكثر من أسبوع، راجع طبيبًا.', "Pick where it hurts, one or more. We'll swap exercises that load it for same-muscle alternatives. If pain grows or lasts over a week, see a doctor.")}</p>
-<div class="row wrap" style="gap:8px" id="injChips">${INJURIES.map(([k, ...t]) => `<button type="button" class="chip ${V.injSel.includes(k) ? 'on' : ''}" aria-pressed="${V.injSel.includes(k)}" data-a="injTog" data-v="${k}">${L(...t)}</button>`).join('')}</div>
-<div class="row" style="gap:8px">${btn(L('تمام', 'تم', 'Done'), 'setInjury', '', 'check', 'style="flex:2;width:auto"')}${btn(L('مفيش وجع', 'لا ألم', 'No pain'), 'injClear', 'ghost', '', 'style="flex:1;width:auto"')}</div>`;
-  const sh = sheet(draw()); V.injDraw = () => { sh.innerHTML = draw(); };
-});
-act('injTog', el => { const k = el.dataset.v, a = V.injSel || (V.injSel = []); const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k); el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); });
-act('injClear', () => { V.injSel = []; A.setInjury(); });
-act('setInjury', () => { const v = (V.injSel || []).join(','); db.profile.injury = v; if (db.program && v) applyInjury(db.program, v, db.profile.gear); save(); closeSheet(); toast(v ? L('اتبدّلت التمارين في روتينك', 'تم استبدال التمارين في روتينك', 'Your routine was updated') : L('وضع الإصابة اتقفل', 'تم إيقاف وضع الإصابة', 'Injury mode off')); rerender(); });
+act('injuryMode', () => { if (!hasWorkout()) return plansGate(); injSheet(); });
 act('myGym', () => {
   if (!hasWorkout()) return plansGate();
   const g = db.profile.gear || [];
@@ -96,7 +96,7 @@ ${GYM.map(([k, t, items]) => `<div class="col" style="gap:8px">${kicker(L(...t))
 });
 act('gearAll', () => { db.profile.gear = gearItems().map(x => x[0]); save(); closeSheet(); A.myGym(); });
 act('gearTog', el => { const g = db.profile.gear = (db.profile.gear || []).filter(x => !['machine', 'cable'].includes(x)); const k = el.dataset.v; const i = g.indexOf(k); if (i < 0) g.push(k); else g.splice(i, 1); save(); el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); });
-act('gearDone', () => { closeSheet(); if (db.program && db.profile.gear && db.profile.gear.length) applyInjury(db.program, db.profile.injury, db.profile.gear), save(); rerender(); });
+act('gearDone', () => { closeSheet(); if (db.program) applyInjury(db.program, db.profile.injury, db.profile.gear), save(); rerender(); });
 // split helper: pick days a week + a split -> named days with their muscles, then add exercises per muscle in the builder
 function splitSheet() {
   const n = Math.min(7, Math.max(1, Number(V.spDays || n2(db.profile.days) || 3))); const gd = db.profile.gender; const keys = splitsFor(n, gd); const sel = keys.includes(V.spKey) ? V.spKey : keys[0];
@@ -114,22 +114,24 @@ act('newRoutine', () => { V.spKey = null; V.spDays = null; openSplit(); });
 act('spDays', el => { V.spDays = Number(el.dataset.v); openSplit(); });
 act('spKey', el => { V.spKey = el.dataset.v; openSplit(); });
 act('spMake', el => {
-  const mk = () => { const n = V.spDays || 3; db.program = splitProgram(el.dataset.v, n, 'My Routine', db.profile.gender); save(); V.bDay = 0; closeSheet(); go('builder'); };
+  const mk = () => { const n = V.spDays || 3; setProgram(splitProgram(el.dataset.v, n, 'My Routine', db.profile.gender)); save(); V.bDay = 0; closeSheet(); go('builder'); };
   if (db.program) confirmSheet(L('روتين جديد؟', 'روتين جديد؟', 'New routine?'), L('الروتين الحالي هيتبدّل. أوزانك المسجلة مش هتتمسح.', 'سيُستبدل الروتين الحالي. لن تُحذف أوزانك.', 'This replaces your current routine. Your logged weights stay.'), L('ابدأ', 'ابدأ', 'Start'), L('لأ', 'لا', 'No'), mk); else mk();
 });
 // ---------------- Library ----------------
 function library(pick = false) {
   const q = (V.libQ || '').trim().toLowerCase(); const g = V.libG || ''; const eq = V.libE || '';
   const groups = [['', L('الكل', 'الكل', 'All')]].concat(D.groups.map(x => [x.key, groupName(x.key)]));
-  const eqs = ['bar', 'db', 'machine', 'cable', 'bw', 'smith'];
-  let items = D.ex.filter(e => (!g || e.g === g) && (!eq || e.eq === eq) && (!q || [e.n.eg, e.n.ar, e.n.en].some(s => s.toLowerCase().includes(q))));
-  const rows = items.slice(0, 80).map(e => `<button type="button" class="item" data-a="${pick ? 'pickEx' : 'openEx'}" data-v="${e.id}">${mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:112px"')}<span class="col grow" style="gap:4px"><span style="font-size:15px;font-weight:600">${esc(exName(e))}</span><span class="p sm">${esc(groupName(e.g))} · ${esc(eqName(e.eq))}</span></span>${pick ? icon('plus', 18) : icon('fwd', 18)}</button>`).join('');
-  return `${pick ? '' : `<div class="row"><div class="col grow" style="gap:2px"><h2>${L('المكتبة', 'المكتبة', 'Library')}</h2><p class="p sm">${L('كل تمرين بفيديو وشرح بلهجتك', 'كل تمرين بفيديو وشرح بلغتك', 'Every exercise with video and a clear guide')}</p></div>${tag(L('ببلاش', 'مجاني', 'Free'), 'acc')}</div>`}
-<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 16px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 196 تمرين', 'ابحث في 196 تمرينًا', 'Search 196 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
+  const eqs = ['bar', 'db', 'machine', 'cable', 'bw', 'smith', 'band', 'kb', 'other'], parts = partsOf(g), pt = parts.some(x => x.key === V.libP) ? V.libP : '';
+  const kind = V.libS || ''; let items = (kind === 'mine' ? D.mine : D.mine.concat(D.ex)).filter(e => (kind !== 'fav' || isFav(e.id)) && (!g || e.g === g) && (!pt || e.sub === pt) && (!eq || e.eq === eq) && finds(q, [e.n.eg, e.n.ar, e.n.en]));
+  const rows = items.slice(0, 80).map(e => `<button type="button" class="item" data-a="${pick ? 'pickEx' : 'openEx'}" data-v="${e.id}">${mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:112px"')}<span class="col grow" style="gap:4px"><span style="font-size:15px;font-weight:600">${esc(exName(e))}</span><span class="p sm">${esc(partTag(e) || groupName(e.g))} · ${esc(eqName(e.eq))}${e.own ? ' · ' + L('تمرينك', 'تمرينك', 'Yours') : ''}</span>${injTag(e)}</span>${isFav(e.id) ? `<span style="color:var(--accT)" role="img" aria-label="${L('مفضّل', 'مفضّل', 'Favourite')}">${icon('star', 16)}</span>` : ''}${pick ? icon('plus', 18) : icon('fwd', 18)}</button>`).join('');
+  return `${pick ? '' : `<div class="row"><div class="col grow" style="gap:2px"><h2>${L('المكتبة', 'المكتبة', 'Library')}</h2><p class="p sm">${L('كل تمرين بفيديو أو صورة وشرح بلهجتك', 'كل تمرين بفيديو أو صورة وشرح بلغتك', 'Every exercise with a video or picture and a clear guide')}</p></div>${tag(L('ببلاش', 'مجاني', 'Free'), 'acc')}</div>`}
+<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 16px;color:var(--muted)">${icon('search', 18)}<input id="exq" type="search" data-i="libQ" value="${esc(V.libQ || '')}" placeholder="${L('دوّر في 322 تمرين', 'ابحث في 322 تمرينًا', 'Search 322 exercises')}" aria-label="${L('دوّر', 'بحث', 'Search')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
+<div class="chips">${[['fav', 'star', L('المفضّلة', 'المفضّلة', 'Favourites')], ['mine', 'user', L('تمارينك', 'تمارينك', 'Yours')]].map(([k, ic, t]) => `<button type="button" class="chip ${kind === k ? 'on' : ''}" data-a="libS" data-v="${k}" aria-pressed="${kind === k}">${icon(ic, 15)}${t}</button>`).join('')}<button type="button" class="chip" data-a="myExNew">${icon('plus', 15)}${L('تمرين من عندك', 'تمرين من عندك', 'Add your own')}</button></div>
 <div class="chips">${groups.map(([k, t]) => `<button type="button" class="chip ${g === k ? 'on' : ''}" data-a="libG" data-v="${k}" aria-pressed="${g === k}">${esc(t)}</button>`).join('')}</div>
-<div class="chips">${eqs.map(k => `<button type="button" class="chip ${eq === k ? 'on' : ''}" data-a="libE" data-v="${k}" aria-pressed="${eq === k}">${esc(eqName(k))}</button>`).join('')}</div>
-${!pick && !g && !q && !eq ? muscleGrid() : ''}${!pick && g ? hero(g, `<span class="k">${L('العضلة', 'العضلة', 'Muscle')}</span><h2>${esc(groupName(g))}</h2><span class="p sm">${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</span>`, { h: 140 }) : ''}
-<p class="p sm tx" style="font-weight:600">${g ? esc(groupName(g)) + ' · ' : ''}${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</p><div class="col" style="gap:0">${rows}</div>`;
+${parts.length > 1 ? `<div class="chips" role="group" aria-label="${L('جزء العضلة', 'جزء العضلة', 'Part of the muscle')}">${[['', L('كل الأجزاء', 'كل الأجزاء', 'All parts')]].concat(parts.map(x => [x.key, partName(x.key)])).map(([k, t]) => `<button type="button" class="chip ${pt === k ? 'on' : ''}" data-a="libP" data-v="${k}" aria-pressed="${pt === k}">${esc(t)}</button>`).join('')}</div>
+` : ''}<div class="chips">${eqs.map(k => `<button type="button" class="chip ${eq === k ? 'on' : ''}" data-a="libE" data-v="${k}" aria-pressed="${eq === k}">${esc(eqName(k))}</button>`).join('')}</div>
+${!pick && !g && !q && !eq && !kind ? muscleGrid() : ''}${!pick && g ? hero(g, `<span class="k">${L('العضلة', 'العضلة', 'Muscle')}</span><h2>${esc(pt ? partName(pt) : groupName(g))}</h2><span class="p sm">${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</span>`, { h: 140 }) : ''}
+<p class="p sm tx" style="font-weight:600">${g ? esc(groupName(g)) + ' · ' : ''}${pt ? esc(partName(pt)) + ' · ' : ''}${LF("{0} تمرين", "{0} تمرينًا", "{0} exercises", [items.length])}</p><div class="col" style="gap:0">${rows || `<p class="p" style="padding:12px 0">${kind === 'fav' ? L('مفيش تمارين مفضّلة هنا. افتح أي تمرين ودوس على النجمة.', 'لا توجد تمارين مفضّلة هنا. افتح أي تمرين واضغط النجمة.', 'No favourites here. Open an exercise and tap the star.') : kind === 'mine' ? L('لسه ما ضفتش تمارين من عندك.', 'لم تضف تمارين من عندك بعد.', 'You have not added your own exercises yet.') : L('ملقيناش التمرين ده. جرّب اسم تاني، أو ضيفه من عندك.', 'لم نجد هذا التمرين. جرّب اسمًا آخر، أو أضفه بنفسك.', 'We could not find it. Try another name, or add your own.')}</p>`}</div>`;
 }
 // browse by muscle: one picture card per group
 function muscleGrid() {
@@ -140,42 +142,97 @@ let qT = null;
 const pickBox = () => document.getElementById('pickLib');
 const pickRefresh = (focus) => { const b = pickBox(); if (!b) return false; b.innerHTML = library(true); if (focus) { const q = b.querySelector('#exq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } } return true; };
 act('libQ', el => { V.libQ = el.value; clearTimeout(qT); qT = setTimeout(() => { if (pickRefresh(true)) return; V.libFocus = true; rerender(); }, 250); });
-act('libG', el => { V.libG = el.dataset.v; if (pickRefresh()) return; rerender(); if (el.classList.contains('hero')) window.scrollTo(0, 0); });
+const chipView = () => setTimeout(() => document.querySelectorAll('.chips .chip.on').forEach(c => { const r = c.parentElement; if (r.scrollWidth > r.clientWidth) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }), 30); // the picked filter stays in sight
+act('libP', el => { V.libP = el.dataset.v; chipView(); if (pickRefresh()) return; rerender(); });
+act('libG', el => { V.libG = el.dataset.v; V.libP = ''; chipView(); if (pickRefresh()) return; rerender(); if (el.classList.contains('hero')) window.scrollTo(0, 0); });
 act('libE', el => { V.libE = V.libE === el.dataset.v ? '' : el.dataset.v; if (pickRefresh()) return; rerender(); });
+act('libS', el => { V.libS = V.libS === el.dataset.v ? '' : el.dataset.v; if (pickRefresh()) return; rerender(); });
+act('favTog', el => { const on = favTog(el.dataset.v); toast(on ? L('اتضاف للمفضّلة', 'أُضيف إلى المفضّلة', 'Added to favourites') : L('اتشال من المفضّلة', 'أُزيل من المفضّلة', 'Removed from favourites'), 1500); rerender(); });
+// the user's own exercise: name, muscle, equipment. From the "add" sheet of the builder it is added to the day as well.
+function myExSheet(e) {
+  const picking = !!pickBox(); let g = e ? e.g : V.libG || '', eq = e ? e.eq : '';
+  const chips = (a, list, on) => `<div class="row wrap" style="gap:8px" role="group">${list.map(([k, t]) => `<button type="button" class="chip ${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-${a}="${k}">${esc(t)}</button>`).join('')}</div>`;
+  const s = sheet(`<h2>${e ? L('عدّل تمرينك', 'عدّل تمرينك', 'Edit your exercise') : L('تمرين من عندك', 'تمرين من عندك', 'Your own exercise')}</h2><label class="field">${L('اسم التمرين', 'اسم التمرين', 'Exercise name')}<input class="input" id="meN" maxlength="40" value="${esc(e ? exName(e) : V.libQ || '')}"></label><span class="p sm">${L('العضلة', 'العضلة', 'Muscle')}</span>${chips('mg', D.groups.map(x => [x.key, groupName(x.key)]), g)}<span class="p sm">${L('الأداة', 'الأداة', 'Equipment')}</span>${chips('me', Object.keys(EQ_NAMES).map(k => [k, eqName(k)]), eq)}<p class="p xs">${L('بيتحفظ عندك بس، ومن غير فيديو. البرنامج الأوتوماتيك مش بيختاره.', 'يُحفظ لديك فقط وبدون فيديو. لا يختاره البرنامج التلقائي.', 'Saved only for you, with no video. The auto program never picks it.')}</p>${btn(L('احفظ', 'احفظ', 'Save'), '', '', 'check', 'id="meOk"')}`);
+  const wire = (a, set) => s.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { set(b.getAttribute('data-' + a)); s.querySelectorAll(`[data-${a}]`).forEach(z => { z.classList.toggle('on', z === b); z.setAttribute('aria-pressed', z === b); }); }; });
+  wire('mg', v => { g = v; }); wire('me', v => { eq = v; });
+  s.querySelector('#meOk').onclick = () => { if (!g || !eq) return toast(L('اختار العضلة والأداة', 'اختر العضلة والأداة', 'Pick the muscle and equipment'));
+    const x = saveMyEx({ id: e && e.id, n: s.querySelector('#meN').value, g, eq }); if (x === 'name') return toast(L('اكتب اسم التمرين', 'اكتب اسم التمرين', 'Enter the exercise name')); if (x === 'dup') return toast(L('التمرين ده موجود بالاسم ده', 'يوجد تمرين بهذا الاسم', 'An exercise with this name already exists'));
+    if (picking) { curDay().exercises.push(newEx(x.id)); save(); } closeSheet(); V.libQ = ''; toast(picking ? addedMsg(x.id) : L('اتحفظ', 'تم الحفظ', 'Saved')); if (!e && !picking) go('ex/' + x.id); else rerender(); };
+}
+act('myExNew', () => myExSheet(null));
+act('myExEdit', el => { const e = D.byId[el.dataset.v]; if (e && e.own) myExSheet(e); });
+act('myExDel', el => { const id = el.dataset.v; confirmSheet(L('تمسح التمرين ده؟', 'حذف هذا التمرين؟', 'Delete this exercise?'), L('أوزانك المسجلة فيه هتفضل، وهيفضل في روتينك لحد ما تشيله.', 'تبقى أوزانك المسجلة فيه، ويبقى في روتينك حتى تزيله.', 'Your logged weights stay, and it stays in your routine until you remove it.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => { delMyEx(id); go('train', true); }, true); });
 act('openEx', el => { if (el.dataset.v) go('ex/' + el.dataset.v); });
 // ---------------- My lifts ----------------
 function lifts() {
-  const names = loggedNames();
-  if (!names.length) return `<div class="card"><h2>${L('لسه مفيش أوزان', 'لا توجد أوزان بعد', 'No lifts yet')}</h2><p class="p">${L('أول ما تسجّل تمرين، هتلاقي هنا رسم تقدّمك في كل تمرين.', 'عند تسجيل أول تمرين، ستجد هنا رسم تقدمك.', 'Log a workout and your progress chart for each lift shows here.')}</p></div>`;
+  const names = loggedNames(); const past = pastDays().length ? btn(L('تمارينك اللي فاتت', 'تمارينك السابقة', 'Past workouts'), 'go', 'soft sm', 'calendar', 'data-v="history"') : '';
+  if (!names.length) return past + `<div class="card"><h2>${L('لسه مفيش أوزان', 'لا توجد أوزان بعد', 'No lifts yet')}</h2><p class="p">${L('أول ما تسجّل تمرين، هتلاقي هنا رسم تقدّمك في كل تمرين.', 'عند تسجيل أول تمرين، ستجد هنا رسم تقدمك.', 'Log a workout and your progress chart for each lift shows here.')}</p></div>`;
   const sel = V.liftSel && names.includes(V.liftSel) ? V.liftSel : names[0];
   const H = exHist(sel); const e = exFind(sel);
   const best = Math.max(...H.map(h => histVal(sel, h))); const first = H[0] ? histVal(sel, H[0]) : 0;
-  return `<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(liftName(sel))}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
-<div class="row base" style="gap:8px">${num(fmt(best, 1), 30)}<span class="p sm">${isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>
+  return `${past}<div class="card"><div class="row"><div class="col grow" style="gap:4px">${kicker(L('أوزانك', 'أوزانك', 'Your lifts'), '01')}<h2>${esc(liftName(sel))}</h2></div><button class="chip" data-a="liftPick">${L('غيّر التمرين', 'غيّر التمرين', 'Change')}</button></div>
+<div class="row base" style="gap:8px">${num(fmt(best, 1), 30)}<span class="p sm">${repsOnly(sel) ? L('عدة، أحسن مجموعة', 'تكرارًا، أفضل مجموعة', 'reps, best set') : isPl(sel) ? L('بلاطة، أعلى عدد', 'بلاطة، أعلى عدد', 'plates, best') : isLb(sel) ? L('باوند أقصى تقديري', 'رطل أقصى تقديري', 'lb est. max') : L('كجم أقصى تقديري', 'كجم أقصى تقديري', 'kg est. max')}</span><span class="spacer"></span>${best > first ? tag('+' + fmt(best - first, 1) + ' ' + unitT(sel), '', 'up') : ''}</div>
 ${H.length > 1 ? linechart(H.slice(-12).map(h => histVal(sel, h)), { col: 'var(--c)', label: L('رسم التقدم', 'رسم التقدم', 'Progress chart') }) : `<p class="p sm">${L('الرسم بيظهر بعد جلستين.', 'يظهر الرسم بعد جلستين.', 'The chart shows after 2 sessions.')}</p>`}</div>
-<div class="card flat">${names.slice(0, 30).map(nm => { const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(liftName(nm))}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max, 1) + ' ' + unitT(nm) : ''}</span></button>`; }).join('')}</div>`;
+<div class="card flat">${names.slice(0, 30).map(nm => { const h = exHist(nm); const last = h[h.length - 1]; return `<button class="item" data-a="liftSel" data-v="${esc(nm)}"><span class="grow" style="font-weight:600">${esc(liftName(nm))}</span><span class="num" style="font-size:14px;color:var(--muted)">${last ? fmt(last.max ? topW(nm, last.max) : last.reps, 1) + ' ' + unitT(nm) : ''}</span></button>`; }).join('')}</div>`;
 }
 act('liftSel', el => { V.liftSel = el.dataset.v; rerender(); scrollTo(0, 0); });
 act('liftPick', () => { const names = loggedNames(); sheet(`<h2>${L('اختار تمرين', 'اختر تمرينًا', 'Pick an exercise')}</h2><div class="card flat">${names.map(nm => `<button class="item" data-a="liftSel2" data-v="${esc(nm)}">${esc(liftName(nm))}</button>`).join('')}</div>`); });
 act('liftSel2', el => { V.liftSel = el.dataset.v; closeSheet(); rerender(); });
+// ---------------- Past workouts: open a day, correct or remove what was logged (P2-5) ----------------
+const dayT = k => fmtDate(new Date(k + 'T12:00'), { weekday: 'long', day: 'numeric', month: 'short', year: k.slice(0, 4) === dateKey().slice(0, 4) ? undefined : 'numeric' });
+const topbar = t => `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${t}</span><span style="width:40px"></span></div>`;
+const sets$ = c => LF('{0} مجموعة', '{0} مجموعة', '{0} sets', [c]);
+route('history', {
+  full: true, render: rest => {
+    if (rest[0]) return pastDay(rest[0]);
+    const all = pastDays(), max = V.hMore || 30;
+    return topbar(L('تمارينك اللي فاتت', 'تمارينك السابقة', 'Past workouts')) + (all.length ? `<div class="card flat">${all.slice(0, max).map(k => { const w = (db.wlog || {})[k] || [], X = dayLifts(k), c = w.reduce((s, x) => s + n(x.sets), 0) || X.reduce((s, x) => s + n(x.row.sets), 0), vol = w.reduce((s, x) => s + n(x.vol), 0);
+      return `<button class="item" data-a="go" data-v="history/${k}"><span class="col grow" style="gap:2px"><span style="font-weight:600">${dayT(k)}</span><span class="p sm">${w.length ? w.map(x => esc(x.day)).join(' · ') : LF('{0} تمرين', '{0} تمرينًا', '{0} exercises', [X.length])}</span></span><span class="p sm">${sets$(c)}${vol ? ' · ' + fmt(vol) + ' ' + kgT() : ''}</span>${icon('fwd', 16)}</button>`; }).join('')}</div>${all.length > max ? btn(LF('شوف كمان ({0})', 'عرض المزيد ({0})', 'Show more ({0})', [all.length - max]), 'hMore', 'soft sm', 'down') : ''}` : `<p class="p">${L('لسه مفيش تمارين متسجلة.', 'لا توجد تمارين مسجلة بعد.', 'No workouts logged yet.')}</p>`);
+  }
+});
+act('hMore', () => { V.hMore = (V.hMore || 30) + 30; rerender(); });
+function pastDay(k) {
+  const ok = pastDays().includes(k), X = ok ? dayLifts(k) : [], w = ok ? (db.wlog || {})[k] || [] : []; if (!X.length && !w.length) return topbar(L('التمرين', 'التمرين', 'Workout')) + `<p class="p">${L('مفيش حاجة متسجلة في اليوم ده.', 'لا يوجد شيء مسجل في هذا اليوم.', 'Nothing is logged on this day.')}</p>`;
+  return `${topbar(dayT(k))}${w.length ? `<div class="card flat">${w.map(x => `<div class="item" style="cursor:default"><span class="grow" style="font-weight:600">${esc(x.day)}</span><span class="p sm">${LF('{0} دقيقة', '{0} دقيقة', '{0} min', [n(x.min)])} · ${sets$(n(x.sets))}${x.vol ? ' · ' + fmt(x.vol) + ' ' + kgT() : ''}</span></div>`).join('')}</div>` : ''}
+${X.map(({ name, row, sets }) => `<button type="button" class="card tight" data-a="pastEdit" data-k="${k}" data-v="${esc(name)}" style="text-align:start;cursor:pointer;color:var(--text)"><div class="row"><span class="grow" style="font-weight:600">${esc(liftName(name))}</span><span style="color:var(--muted)">${icon('edit', 16)}</span></div>${sets ? `<div class="row wrap" style="gap:8px">${sets.map(s => `<span class="tag ltr">${n(s.w) > 0 ? esc(topW(name, s.w)) + (isLb(name) ? ' lb' : '') + ' × ' : ''}${esc(s.r || '0')}${s.drop ? ' D' : ''}</span>`).join('')}</div>` : `<span class="p sm">${sets$(n(row.sets))}${row.max ? ' · ' + LF('أعلى وزن {0}', 'أعلى وزن {0}', 'top weight {0}', [fmt(topW(name, row.max), 1)]) : ''}</span>`}</button>`).join('')}
+<p class="p xs">${LF('المجموعات بالتفصيل محفوظة لآخر {0} مرات من كل تمرين.', 'تفاصيل المجموعات محفوظة لآخر {0} مرات من كل تمرين.', 'Set details are kept for the last {0} times of each exercise.', [SETS_KEEP])}</p>${btn(L('امسح تمرين اليوم ده كله', 'احذف تمرين هذا اليوم كاملًا', 'Delete this whole workout'), 'pastDel', 'ghost sm', 'trash', `data-k="${k}"`)}`;
+}
+const busyDay = k => { if (!(db.live && k === dateKey())) return false; toast(L('خلّص التمرين الشغال الأول', 'أنهِ التمرين الجاري أولًا', 'Finish the running workout first')); return true; };
+act('pastDel', el => { const k = el.dataset.k; if (busyDay(k)) return; confirmSheet(L('تمسح تمرين اليوم ده؟', 'حذف تمرين هذا اليوم؟', 'Delete this workout?'), L('هيتشال من أوزانك والرسم والسجل، ومش هيرجع.', 'سيُزال من أوزانك والرسم والسجل ولا يمكن استرجاعه.', 'It leaves your lifts, charts and history, and cannot be brought back.'), L('امسح', 'احذف', 'Delete'), L('لأ', 'لا', 'No'), () => { delPastDay(k); go('history', true); }, true); });
+act('pastEdit', el => {
+  const k = el.dataset.k, name = el.dataset.v, x = dayLifts(k).find(z => z.name === name); if (!x || busyDay(k)) return; const pl = isPl(name), u = pl ? 'pl' : unitOf(name) === 'lb' ? 'lb' : '';
+  let rows = x.sets ? x.sets.map(s => { const w = fromKg(s.w, u); return { ...s, w, was: w, kg: s.w }; }) : []; // kg = what is saved, kept as it is when the weight is not touched
+  const s = sheet(`<h2>${esc(liftName(name))}</h2><p class="p sm">${dayT(k)}</p>${x.sets ? '<div class="col" id="peR" style="gap:8px"></div>' : `<p class="p">${L('المجموعات القديمة دي مش محفوظة بالتفصيل، فتقدر تمسح التمرين من اليوم بس.', 'تفاصيل هذه المجموعات القديمة غير محفوظة، لذا يمكنك فقط حذف التمرين من هذا اليوم.', 'These older sets are not kept in detail, so you can only remove the exercise from this day.')}</p>`}${x.sets ? btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), '', 'soft sm', 'plus', 'id="peA"') + btn(L('احفظ', 'احفظ', 'Save'), '', '', 'check', 'id="peOk"') : ''}${btn(L('امسح التمرين من اليوم ده', 'احذف التمرين من هذا اليوم', 'Remove from this day'), '', 'ghost sm', 'trash', 'id="peD"')}`);
+  const box = s.querySelector('#peR'); const read = () => box && box.querySelectorAll('[data-r]').forEach((r, i) => { const q = r.querySelectorAll('input'); rows[i].w = q[0].value; rows[i].r = q[1].value; });
+  const draw = () => { if (!box) return; box.innerHTML = rows.map((z, i) => `<div class="row" data-r style="gap:8px"><span class="num" style="width:20px">${z.drop ? 'D' : i + 1}</span><input class="input grow" type="number" inputmode="decimal" min="0" value="${esc(z.w)}" aria-label="${pl ? L('عدد البلاطات مجموعة ', 'عدد البلاطات، المجموعة ', 'Plates, set ') : L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${i + 1}" placeholder="${pl ? plT() : uT(u)}" style="min-width:0"><span class="p">×</span><input class="input grow" type="number" inputmode="numeric" min="0" value="${esc(z.r)}" aria-label="${L('العدات مجموعة ', 'التكرارات، المجموعة ', 'Reps, set ')}${i + 1}" placeholder="${L('عدة', 'تكرارًا', 'reps')}" style="min-width:0">${ibtn('trash', L('امسح المجموعة', 'احذف المجموعة', 'Delete set'), '', '', 'sm clear')}</div>`).join(''); box.querySelectorAll('[data-r] .ibtn').forEach((b, i) => { b.onclick = () => { read(); rows.splice(i, 1); draw(); }; }); };
+  draw(); const end = t => { closeSheet(); toast(t); if (pastDays().includes(k)) rerender(); else go('history', true); };
+  if (box) { s.querySelector('#peA').onclick = () => { read(); if (rows.length < 20) rows.push({ w: (rows[rows.length - 1] || {}).w || '', r: '' }); draw(); };
+    s.querySelector('#peOk').onclick = () => { read(); if (rows.some(z => n(z.w) < 0 || n(toKg(z.w, u)) > 1000 || n(z.r) < 1 || n(z.r) > 500 || n(z.r) % 1)) return toast(L('كل مجموعة محتاجة عدّات صح', 'كل مجموعة تحتاج تكرارات صحيحة', 'Every set needs valid reps')); if (!rows.length) return toast(L('لو عايز تشيله خالص، دوس امسح', 'لإزالته تمامًا اضغط حذف', 'To remove it, tap remove')); setPast(name, k, rows.map(z => ({ w: z.was != null && String(z.w) === z.was ? z.kg : toKg(z.w, u), r: z.r, drop: z.drop }))); end(L('اتعدّل', 'تم التعديل', 'Changed')); }; }
+  s.querySelector('#peD').onclick = () => { setPast(name, k, []); end(L('اتمسح', 'تم الحذف', 'Deleted')); };
+});
 // ---------------- Exercise detail ----------------
 route('ex', {
   full: true, render: (rest) => {
     const e = D.byId[rest[0]]; if (!e) return `<p class="p">—</p>`;
+    const favB = ibtn('star', isFav(e.id) ? L('شيل من المفضّلة', 'أزل من المفضّلة', 'Remove from favourites') : L('ضيف للمفضّلة', 'أضف إلى المفضّلة', 'Add to favourites'), 'favTog', `data-v="${e.id}" aria-pressed="${isFav(e.id)}"${isFav(e.id) ? ' style="color:var(--accT)"' : ''}`);
+    if (e.own) return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('تمرينك', 'تمرينك', 'Your exercise')}</span>${favB}</div>
+<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:8px">${tag(esc(groupName(e.g)))}${tag(esc(eqName(e.eq)))}${injTag(e)}</div></div>
+<p class="p">${L('ده تمرين ضفته بنفسك، فمالوش فيديو ولا شرح.', 'هذا تمرين أضفته بنفسك، لذا لا يوجد له فيديو أو شرح.', 'You added this exercise yourself, so it has no video or guide.')}</p>
+${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my routine'), 'addToRoutine', '', 'plus', `data-v="${e.id}"`)}${btn(L('عدّل', 'عدّل', 'Edit'), 'myExEdit', 'soft sm', 'edit', `data-v="${e.id}"`)}${btn(L('امسح التمرين', 'احذف التمرين', 'Delete exercise'), 'myExDel', 'ghost sm', 'trash', `data-v="${e.id}"`)}`;
     const d = (D.desc[lang()] || {})[e.id];
     if (!d) { loadDesc().then(() => rerender()); return `<div class="skel" style="height:220px"></div><div class="skel" style="height:300px"></div>`; }
     const li = (items, ok) => `<div class="col" style="gap:8px">${items.map(x => `<div class="row top" style="gap:8px"><span style="color:${ok ? 'var(--acc)' : 'var(--err)'}">${icon(ok ? 'check' : 'x', 16, 2.4)}</span><span style="font-size:14px;line-height:1.55">${esc(x)}</span></div>`).join('')}</div>`;
     const sec = (t, b) => `<div class="col" style="gap:8px"><h2 style="font-size:16px">${t}</h2>${b}</div>`;
-    const alts = e.alt.slice(0, 3).map(id => D.byId[id]).filter(Boolean);
+    const alts = swapsOf(e).slice(0, 3);
     const legend = `<div class="row" style="justify-content:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:var(--acc)"></span><span class="p sm">${L('أساسي', 'أساسية', 'Primary')}</span><span style="width:10px;height:10px;border-radius:3px;background:var(--acc);opacity:.42;margin-inline-start:12px"></span><span class="p sm">${L('مساعد', 'مساعدة', 'Secondary')}</span></div>`;
     const showMap = e.mp.length || e.ms.length;
-    return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('شرح التمرين', 'شرح التمرين', 'Exercise')}</span>${ibtn('share', L('شارك', 'مشاركة', 'Share'), 'shareEx', `data-v="${e.id}"`)}</div>
+    return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('شرح التمرين', 'شرح التمرين', 'Exercise')}</span><span class="row" style="gap:8px">${favB}${ibtn('share', L('شارك', 'مشاركة', 'Share'), 'shareEx', `data-v="${e.id}"`)}</span></div>
 ${mediaHTML(e.id, exName(e))}
-<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:8px">${tag(esc(groupName(e.g)))}${tag(esc(eqName(e.eq)))}${tag(e.cmp ? L('مركّب', 'مركّب', 'Compound') : L('عزل', 'عزل', 'Isolation'))}</div></div>
+<div class="col" style="gap:8px"><h1 class="sm">${esc(exName(e))}</h1><div class="row wrap" style="gap:8px">${tag(esc(groupName(e.g)))}${partTag(e) ? tag(esc(partTag(e))) : ''}${tag(esc(eqName(e.eq)))}${tag(e.cmp ? L('مركّب', 'مركّب', 'Compound') : L('عزل', 'عزل', 'Isolation'))}${injTag(e)}</div></div>
 ${showMap ? `<div class="card" style="gap:8px;align-items:center">${bodymap(e.mp, e.ms, 300, [L('أمام', 'أمام', 'Front'), L('خلف', 'خلف', 'Back')], L('خريطة العضلات', 'خريطة العضلات', 'Muscle map'))}${legend}</div>` : ''}
 ${sec(L('الأدوات', 'الأدوات', 'Equipment'), `<p class="p tx">${esc(d.equip)}</p>`)}${sec(L('وضع البداية', 'وضع البداية', 'Setup'), `<p class="p tx">${esc(d.setup)}</p>`)}${sec(L('الحركة', 'الحركة', 'Movement'), `<p class="p tx">${esc(d.move)}</p>`)}
 ${sec(L('اعمل كده', 'افعل ذلك', 'Do'), li(d.cues || [], true))}${sec(L('ابعد عن', 'تجنّب', 'Avoid'), li(d.avoid || [], false))}
-${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L('بدائل لنفس العضلة', 'بدائل لنفس العضلة', 'Alternatives, same muscle')}</h2><div class="row top" style="gap:12px">${alts.map(a => `<button type="button" class="col grow" data-a="openEx" data-v="${a.id}" style="gap:8px;background:none;border:none;color:var(--text);padding:0;text-align:start;cursor:pointer">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:100%"')}<span style="font-size:12px;font-weight:600;line-height:1.4">${esc(exName(a))}</span></button>`).join('')}</div></div>` : ''}
+${alts.length ? `<div class="col" style="gap:8px"><h2 style="font-size:16px">${L('بدايل لنفس الجزء', 'بدائل لنفس الجزء', 'Alternatives, same part')}</h2><div class="row top" style="gap:12px">${alts.map(a => `<button type="button" class="col grow" data-a="openEx" data-v="${a.id}" style="gap:8px;background:none;border:none;color:var(--text);padding:0;text-align:start;cursor:pointer">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:100%"')}<span style="font-size:12px;font-weight:600;line-height:1.4">${esc(exName(a))}</span></button>`).join('')}</div></div>` : ''}
 ${btn(L('ضيفه لروتيني', 'أضفه إلى روتيني', 'Add to my routine'), 'addToRoutine', '', 'plus', `data-v="${e.id}"`)}`;
   }
 });
@@ -185,7 +242,7 @@ act('addToRoutine', el => {
   if (!db.program) { db.program = emptyProgram('My Routine', Math.min(6, Math.max(1, n(db.profile.days) || 3))); }
   sheet(`<h2>${L('ضيفه لأنهي يوم؟', 'أضفه إلى أي يوم؟', 'Add to which day?')}</h2><div class="card flat">${db.program.days.map((d, i) => `<button class="item" data-a="addToDay" data-v="${i}" data-x="${id}"><span class="grow" style="font-weight:600">${esc(d.name)}</span><span class="p sm">${d.exercises.length}</span></button>`).join('')}</div>`);
 });
-act('addToDay', el => { const d = db.program.days[Number(el.dataset.v)]; d.exercises.push(newEx(el.dataset.x)); save(); closeSheet(); toast(L('اتضاف', 'تمت الإضافة', 'Added')); });
+act('addToDay', el => { const d = db.program.days[Number(el.dataset.v)]; d.exercises.push(newEx(el.dataset.x)); save(); closeSheet(); toast(addedMsg(el.dataset.x), 3000); });
 // ---------------- Builder ----------------
 route('builder', {
   full: true, render: () => {
@@ -193,16 +250,16 @@ route('builder', {
     const p = db.program; const di = Math.min(V.bDay || 0, p.days.length - 1); const d = p.days[di];
     const tabs = p.days.map((x, i) => `<button type="button" class="chip ${i === di ? 'on' : ''}" data-a="bDay" data-v="${i}">${L('يوم ', 'يوم ', 'Day ')}${i + 1} · ${esc(x.name)}</button>`).join('') + (p.days.length < 7 ? `<button type="button" class="chip" data-a="bAddDay" aria-label="${L('ضيف يوم', 'أضف يومًا', 'Add day')}">${icon('plus', 16)}</button>` : '');
     const exs = d.exercises.map((x, i) => { const e = exFind(x.id || x.name);
-      return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span></span><span class="row" style="gap:4px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div>
-<div class="row" style="gap:6px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:34px;width:66px;padding:0 4px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}">
-<span class="spacer"></span>${i < d.exercises.length - 1 ? `<button type="button" class="chip ${x.ss ? 'on' : ''}" data-a="bSS" data-i2="${i}" aria-pressed="${!!x.ss}" title="${L('سوبر سِت مع اللي بعده', 'مجموعة مركبة مع التالي', 'Superset with the next one')}" style="padding:8px 8px">SS</button>` : ''}<span class="row" style="gap:4px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span></div></div>`; }).join('');
+      return `<div class="card tight"><div class="row" style="gap:8px">${e ? mediaHTML(e.id, exName(e), true).replace('class="media sm"', 'class="media sm" style="width:64px"') : ''}<span class="col grow" style="gap:4px"><span style="font-size:14px;font-weight:600">${esc(e ? exName(e) : x.name)}</span>${e ? injTag(e) : ''}</span><span class="row" style="gap:10px">${ibtn('swap', L('بدّل التمرين', 'بدّل التمرين', 'Swap exercise'), 'bSwap', `data-i2="${i}"`, 'sm')}${ibtn('trash', L('امسح', 'احذف', 'Remove'), 'bDel', `data-i2="${i}"`, 'sm')}</span></div>
+<div class="row" style="gap:6px"><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="-1" aria-label="${L('مجموعة أقل', 'مجموعة أقل', 'Fewer sets')}">${icon('minus', 14)}</button><span class="num" style="font-size:14px">${x.sets.length}</span><button class="ibtn sm" data-a="bSets" data-i2="${i}" data-v="1" aria-label="${L('مجموعة زيادة', 'مجموعة أكثر', 'More sets')}">${icon('plus', 14)}</button><span class="p sm">×</span><input class="input" style="height:44px;width:60px;padding:0 4px;font-size:13px;text-align:center" value="${esc(x.rep || '8-12')}" data-c="bRep" data-i2="${i}" aria-label="${L('العدات', 'التكرارات', 'Reps')}">
+<span class="spacer"></span>${i < d.exercises.length - 1 ? `<button type="button" class="chip ${x.ss ? 'on' : ''}" data-a="bSS" data-i2="${i}" aria-pressed="${!!x.ss}" title="${L('سوبر سِت مع اللي بعده', 'مجموعة مركبة مع التالي', 'Superset with the next one')}" style="padding:8px 8px">SS</button>` : ''}<span class="row" style="gap:10px">${ibtn('up', L('لفوق', 'للأعلى', 'Move up'), 'bMove', `data-i2="${i}" data-v="-1"`, 'sm')}${ibtn('down', L('لتحت', 'للأسفل', 'Move down'), 'bMove', `data-i2="${i}" data-v="1"`, 'sm')}</span></div></div>`; }).join('');
     return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('روتيني', 'روتيني', 'My routine')}</span><span style="width:40px"></span></div>
-<label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(progName(p))}" data-c="bName"></label>
+${p.week ? `<p class="p sm">${L('دي أيام الأسبوع المؤقت. تعديلك هنا للأسبوع ده بس، وروتينك الأصلي زي ما هو.', 'هذه أيام الأسبوع المؤقت. تعديلك هنا لهذا الأسبوع فقط، وروتينك الأصلي كما هو.', 'These are the days of the temporary week. Edits here count for this week only; your own routine is untouched.')}</p>` : ''}<label class="field">${L('اسم الروتين', 'اسم الروتين', 'Routine name')}<input class="input" value="${esc(progName(p))}" data-c="bName"></label>
 <div class="chips">${tabs}</div>
 <div class="row" style="gap:8px"><label class="field grow">${L('اسم اليوم', 'اسم اليوم', 'Day name')}<input class="input" value="${esc(d.name)}" data-c="bDayName"></label>${p.days.length > 1 ? `<button class="btn ghost xs" style="margin-top:20px" data-a="bDelDay">${L('امسح اليوم', 'احذف اليوم', 'Delete day')}</button>` : ''}</div>
 ${(d.muscles || []).length ? `<div class="col" style="gap:8px"><span class="p sm" style="font-weight:600">${L('عضلات اليوم ده: دوس على العضلة وضيف تمارينها', 'عضلات هذا اليوم: اضغط العضلة وأضف تمارينها', 'Muscles for this day: tap one to add its exercises')}</span><div class="chips">${d.muscles.map(g => { const c = d.exercises.filter(x => { const e = exFind(x.id || x.name); return e && e.g === g; }).length;
   return `<button type="button" class="chip ${c ? 'on' : ''}" data-a="bAddG" data-v="${g}">${icon(c ? 'check' : 'plus', 14)} ${esc(groupName(g))}${c ? ` <span class="num ltr">${c}</span>` : ''}</button>`; }).join('')}</div></div>` : ''}
-<div class="col" style="gap:8px">${exs || `<p class="p">${L('اليوم ده فاضي. ضيف تمارين من المكتبة.', 'هذا اليوم فارغ. أضف تمارين من المكتبة.', 'This day is empty. Add exercises from the library.')}</p>`}</div>
+<div class="col" style="gap:8px">${exs || `<p class="p">${L('اليوم ده فاضي. ضيف تمارين من المكتبة.', 'هذا اليوم فارغ. أضف تمارين من المكتبة.', 'This day is empty. Add exercises from the library.')}</p>`}${outNote(d)}</div>
 ${btn(L('ضيف تمرين من المكتبة', 'أضف تمرينًا من المكتبة', 'Add from the library'), 'bAdd', 'ghost sm', 'plus')}
 <div class="spacer"></div>${btn(L('احفظ الروتين', 'احفظ الروتين', 'Save routine'), 'bSave')}`;
   }
@@ -222,22 +279,29 @@ act('bSwap', el => { const i = Number(el.dataset.i2); const x = curDay().exercis
   altSheet(e, id => { const ne = D.byId[id]; x.id = ne.id; x.name = exKey(ne); x.muscle = ne.g; save(); closeSheet(); rerender(); }); });
 act('bAddG', el => { V.libG = el.dataset.v; V.libQ = ''; V.libE = ''; V.picking = true; sheet(`<h2>${L('ضيف تمرين ', 'أضف تمرين ', 'Add ')}${esc(groupName(el.dataset.v))}</h2><div id="pickLib">${library(true)}</div>`); });
 act('bAdd', () => { V.picking = true; sheet(`<h2>${L('ضيف تمرين', 'أضف تمرينًا', 'Add exercise')}</h2><div id="pickLib">${library(true)}</div>`); });
-act('pickEx', el => { curDay().exercises.push(newEx(el.dataset.v)); save(); rerender(); toast(L('اتضاف', 'تمت الإضافة', 'Added'), 1200); }); // the builder behind the sheet updates too
+act('pickEx', el => { curDay().exercises.push(newEx(el.dataset.v)); save(); rerender(); toast(addedMsg(el.dataset.v), 2000); }); // the builder behind the sheet updates too
 act('bSave', () => { save(); V.trainTab = 0; toast(L('الروتين اتحفظ', 'تم حفظ الروتين', 'Routine saved')); go('train'); });
 // re-render the library inside the add sheet when filters change
 const _libQ = null;
+// swaps for an exercise: the very same part only. What is safe and in the user's gym comes first.
+function swapsOf(e) {
+  const p = db.profile, ok = a => !injuryBad(a, p.injury) && gearOk(a, db.program && db.program.home ? { home: db.program.home } : p.gear && p.gear.length ? p.gear : null) ? 0 : 1;
+  return (e.alt || []).map(id => D.byId[id]).filter(Boolean).sort((a, b) => ok(a) - ok(b));
+}
 function altSheet(e, onPick) {
-  const alts = e.alt.map(id => D.byId[id]).filter(Boolean);
-  const s = sheet(`<h2>${L('بدايل لـ ', 'بدائل لـ ', 'Alternatives for ')}${esc(exName(e))}</h2><p class="p sm">${L('نفس العضلة، الأقرب في الحركة الأول.', 'نفس العضلة، والأقرب حركةً أولًا.', 'Same muscle, closest movement first.')}</p><div class="card flat">${alts.map(a => `<button class="item" data-alt="${a.id}">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:72px"')}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(exName(a))}</span><span class="p sm">${esc(eqName(a.eq))}</span></span></button>`).join('')}</div>`);
+  const alts = swapsOf(e);
+  if (!alts.length) { sheet(`<h2>${L('مفيش بديل', 'لا يوجد بديل', 'No swap for this one')}</h2><p class="p">${e.own ? L('ده تمرين ضفته بنفسك، فمش عارفين بيشغّل أنهي جزء بالظبط. اختار غيره من المكتبة.', 'هذا تمرين أضفته بنفسك، فلا نعرف الجزء الذي يعمل عليه بالضبط. اختر غيره من المكتبة.', 'You added this exercise yourself, so we do not know its exact part. Pick another one from the library.') : L('مفيش في المكتبة تمرين تاني بيشغّل نفس الجزء بالظبط، ومش هنرشّح لك جزء تاني مكانه.', 'لا يوجد في المكتبة تمرين آخر يعمل على الجزء نفسه بالضبط، ولن نقترح جزءًا آخر مكانه.', 'The library has no other exercise for exactly this part, and we will not offer a different part instead.')}</p>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`); return; }
+  const s = sheet(`<h2>${L('بدايل لـ ', 'بدائل لـ ', 'Alternatives for ')}${esc(exName(e))}</h2><p class="p sm">${L('نفس الجزء بالظبط، الأقرب في الحركة الأول.', 'الجزء نفسه بالضبط، والأقرب حركةً أولًا.', 'Exactly the same part, closest movement first.')}${partName(e.sub) ? ' · ' + esc(partName(e.sub)) : ''}</p><div class="card flat">${alts.map(a => `<button class="item" data-alt="${a.id}">${mediaHTML(a.id, exName(a), true).replace('class="media sm"', 'class="media sm" style="width:72px"')}<span class="col grow" style="gap:2px"><span style="font-weight:600">${esc(exName(a))}</span><span class="p sm">${esc(eqName(a.eq))}</span>${injTag(a)}</span></button>`).join('')}</div>`);
   s.querySelectorAll('[data-alt]').forEach(b => b.onclick = () => onPick(b.dataset.alt));
 }
 // ---------------- Live workout ----------------
 act('startDay', el => {
   const id = el.dataset.v; const p = db.program; const d = p && p.days.find(x => x.id === id); if (!d) return;
   if (db.live && db.live.dayId === id && db.live.ex.length) return go('log');
+  if (!d.exercises.length && (d.out || []).length) return toast(L('تمارين اليوم ده واقفة عشان الإصابة', 'تمارين هذا اليوم متوقفة بسبب الإصابة', 'This day is resting because of your injury'), 3000);
   if (!d.exercises.length) { V.bDay = p.days.indexOf(d); toast(L('اليوم ده فاضي، ضيف تمارينه الأول', 'هذا اليوم فارغ، أضف تمارينه أولًا', 'This day is empty. Add its exercises first.'), 3000); return go('builder'); }
   const begin = () => {
-    db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const u = unitOf(name); const last = lastSession(hKey({ name, u })); const same = (x.u || '') === u; // saved weights count only in the same unit
+    db.live = { dayId: id, name: d.name, start: Date.now(), i: 0, prs: {}, ex: d.exercises.map(x => { const e = exFind(x.id || x.name); const name = e ? exKey(e) : x.name; const u = unitOf(name); const last = lastOf({ name, u }); const same = (x.u || '') === u; // saved weights count only in the same unit
       const light = db.profile.ramadan && db.profile.ramLight !== false && x.sets.length > 2; const xs = light ? x.sets.slice(0, x.sets.length - 1) : x.sets; // Ramadan: one set less
       return { id: e ? e.id : '', name, u, rep: x.rep || '8-12', note: x.note || '', ss: !!x.ss, plan: xs.length, sets: xs.map((s, j) => ({ w: (same && s.w) || (last && last.sets[j] ? last.sets[j].w : ''), r: '', done: false })) }; }) };
     db.live.ex.forEach(x => { const k = hKey(x); db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0; });
@@ -264,21 +328,21 @@ route('log', {
   full: true, render: () => {
     const lv = db.live; if (!lv || !lv.ex.length) { db.live = null; setTimeout(() => go('train', true)); return ''; }
     const i = Math.min(lv.i, lv.ex.length - 1); const x = lv.ex[i]; const e = exFind(x.id || x.name);
-    const last = lastSession(hKey(x)); const pl = x.u === 'pl';
+    const last = lastOf(x); const pl = x.u === 'pl';
     const rows = x.sets.map((s, j) => { const ls = !s.drop && last && last.sets[j - x.sets.slice(0, j).filter(z => z.drop).length]; const act = !s.done && x.sets.findIndex(z => !z.done) === j;
       return `<div class="setgrid setrow ${act ? 'act' : ''}"><span class="num" style="font-size:15px">${s.drop ? `<span class="tg" title="${L('دروب سِت', 'مجموعة تنازلية', 'Drop set')}">D</span>` : j + 1 - x.sets.slice(0, j).filter(z => z.drop).length}</span><span class="num ltr p" style="font-size:13px">${ls ? esc(ls.w) + ' × ' + esc(ls.r) : '—'}</span>
-${pl ? `<input readonly value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : '؟'}" data-a="platePick" data-j="${j}" style="cursor:pointer" aria-label="${L('عدد البلاطات مجموعة ', 'عدد البلاطات، المجموعة ', 'Plates, set ')}${j + 1}">` : `<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : kgT()}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">`}
+${pl ? `<input readonly value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : '؟'}" data-a="platePick" data-j="${j}" style="cursor:pointer" aria-label="${L('عدد البلاطات مجموعة ', 'عدد البلاطات، المجموعة ', 'Plates, set ')}${j + 1}">` : `<input inputmode="decimal" type="number" step="0.5" min="0" value="${esc(s.w)}" placeholder="${ls ? esc(ls.w) : uT(x.u)}" data-i="setW" data-j="${j}" aria-label="${L('الوزن مجموعة ', 'الوزن، المجموعة ', 'Weight, set ')}${j + 1}">`}
 <input inputmode="numeric" type="number" min="0" value="${esc(s.r)}" placeholder="${ls ? esc(ls.r) : ''}" data-i="setR" data-j="${j}" aria-label="${L('العدات مجموعة ', 'التكرارات، المجموعة ', 'Reps, set ')}${j + 1}">
 <button type="button" class="ok ${s.done ? 'on' : ''}" data-a="setDone" data-j="${j}" aria-pressed="${s.done}" aria-label="${L('خلصت المجموعة ', 'أنهيت المجموعة ', 'Set done ')}${j + 1}">${icon('check', 18, 2.4)}</button></div>`; }).join('');
-    const sg = suggest(x, e); const fresh = !x.sets.some(s => s.done); const uName = pl ? unitT('#pl') : kgT(); const using = sg && sg.up && x.sets.some(s => n(s.w) >= sg.w);
-    const ww = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0); const wu = fresh && e && !['bw', 'band'].includes(e.eq) ? warmup(ww, pl, e.eq) : [];
-    const tip = (sg && !x.sets.every(s => s.done)) || wu.length ? `<div class="tipbox">${sg && !x.sets.every(s => s.done) ? `<div class="row" style="gap:12px"><span style="color:var(--acc)">${icon(sg.up ? 'up' : 'star', 18, 2.2)}</span><span class="grow">${sg.up ? (using ? LF('شغال على {0} {1}. ركّز في الأداء.', 'تعمل على {0} {1}. ركّز على الأداء.', 'Working at {0} {1}. Keep the form clean.', [sg.w, uName]) : LF('كمّلت كل العدّات المرة اللي فاتت. جرّب {0} {1}.', 'أكملت كل التكرارات المرة السابقة. جرّب {0} {1}.', 'You hit every rep last time. Try {0} {1}.', [sg.w, uName])) : LF('كمّل على {0} {1} لحد ما توصل {2} عدّة في كل المجموعات.', 'ابقَ على {0} {1} حتى تصل إلى {2} تكرارًا في كل المجموعات.', 'Stay at {0} {1} until you reach {2} reps in every set.', [sg.w, uName, sg.top])}</span>${sg.up && !using ? `<button type="button" class="chip on" data-a="useSug">${L('استخدمه', 'استخدمه', 'Use it')}</button>` : ''}</div>` : ''}${wu.length ? `<button type="button" class="chip" data-a="warmup" style="align-self:flex-start">${icon('flame', 15)}${L('تسخين (اختياري)', 'إحماء (اختياري)', 'Warm-up (optional)')}</button>` : ''}</div>` : '';
+    const sg = suggest(x, e); const fresh = !x.sets.some(s => s.done); const uName = uT(x.u); const using = sg && sg.up && x.sets.some(s => n(s.w) >= sg.w);
+    const ww = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0); const wu = fresh && e && !['bw', 'band'].includes(e.eq) ? warmup(ww, x.u, e.eq) : [];
+    const tip = (sg && !x.sets.every(s => s.done)) || wu.length ? `<div class="tipbox">${sg && !x.sets.every(s => s.done) ? `<div class="row" style="gap:12px"><span style="color:var(--accT)">${icon(sg.up ? 'up' : 'star', 18, 2.2)}</span><span class="grow">${sg.up ? (using ? LF('شغال على {0} {1}. ركّز في الأداء.', 'تعمل على {0} {1}. ركّز على الأداء.', 'Working at {0} {1}. Keep the form clean.', [sg.w, uName]) : LF('كمّلت كل العدّات المرة اللي فاتت. جرّب {0} {1}.', 'أكملت كل التكرارات المرة السابقة. جرّب {0} {1}.', 'You hit every rep last time. Try {0} {1}.', [sg.w, uName])) : LF('كمّل على {0} {1} لحد ما توصل {2} عدّة في كل المجموعات.', 'ابقَ على {0} {1} حتى تصل إلى {2} تكرارًا في كل المجموعات.', 'Stay at {0} {1} until you reach {2} reps in every set.', [sg.w, uName, sg.top])}</span>${sg.up && !using ? `<button type="button" class="chip on" data-a="useSug">${L('استخدمه', 'استخدمه', 'Use it')}</button>` : ''}</div>` : ''}${wu.length ? `<button type="button" class="chip" data-a="warmup" style="align-self:flex-start">${icon('flame', 15)}${L('تسخين (اختياري)', 'إحماء (اختياري)', 'Warm-up (optional)')}</button>` : ''}</div>` : '';
     const nx = lv.ex[i + 1]; const nxe = nx && exFind(nx.id || nx.name);
-    const dots = lv.ex.map((z, k) => `<button type="button" data-a="logGo" data-v="${k}" aria-label="${esc(exName(exFind(z.id || z.name)) || z.name)}" style="flex:1;height:6px;border-radius:6px;border:none;padding:0;cursor:pointer;background:${k === i ? 'var(--acc)' : z.sets.every(s => s.done) ? 'var(--acc)' : 'var(--s2)'};opacity:${k === i || z.sets.every(s => s.done) ? 1 : .9};${k !== i && z.sets.every(s => s.done) ? 'opacity:.5' : ''}"></button>`).join('');
+    const dots = lv.ex.map((z, k) => `<button type="button" class="logdot" data-a="logGo" data-v="${k}" aria-label="${esc(exName(exFind(z.id || z.name)) || z.name)}" style="flex:1;height:6px;border-radius:6px;border:none;padding:0;cursor:pointer;background:${k === i ? 'var(--acc)' : z.sets.every(s => s.done) ? 'var(--acc)' : 'var(--s2)'};opacity:${k === i || z.sets.every(s => s.done) ? 1 : .9};${k !== i && z.sets.every(s => s.done) ? 'opacity:.5' : ''}"></button>`).join('');
     return `<div class="row"><button class="ibtn" data-a="logClose" aria-label="${L('اقفل', 'إغلاق', 'Close')}">${icon('x', 18)}</button><div class="col grow" style="align-items:center;gap:0"><h2 class="num ltr">${esc(lv.name)}</h2><span class="num ltr p" style="font-size:13px" id="clockT">0:00</span></div><button class="btn ghost xs" data-a="logFinish">${L('إنهاء', 'إنهاء', 'Finish')}</button></div>
 <div class="row" style="gap:4px">${dots}</div>
 <div class="card" style="gap:12px"><div class="row" style="gap:12px">${e ? mediaHTML(e.id, exName(e), true) : ''}<div class="col grow" style="gap:2px"><h2>${esc(e ? exName(e) : x.name)}</h2><span class="p sm">${LF("تمرين {0} من {1} · الهدف {2}", "تمرين {0} من {1} · الهدف {2}", "Exercise {0} of {1} · target {2}", [i + 1, lv.ex.length, x.rep])}${noteT(x) ? ' · ' + esc(noteT(x)) : ''}</span></div>${e ? ibtn('info', L('الشرح', 'الشرح', 'How to'), 'openEx', `data-v="${e.id}"`, 'sm') : ''}</div>${tip}
-<div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><button type="button" class="unitbtn" data-a="unitTog" aria-label="${pl ? L('حوّل لكيلوجرام', 'التحويل إلى كيلوجرام', 'Switch to kg') : L('حوّل لعدد البلاطات', 'التحويل إلى عدد البلاطات', 'Switch to plates')}">${pl ? plT() : kgT()}${icon('swap', 12, 2.2)}</button><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
+<div class="setgrid head"><span>${L('مجموعة', 'مجموعة', 'Set')}</span><span>${L('آخر مرة', 'آخر مرة', 'Last time')}</span><button type="button" class="unitbtn" data-a="unitTog" aria-label="${L('وحدة الوزن', 'وحدة الوزن', 'Weight unit')}: ${pl ? plT() : uT(x.u)}">${pl ? plT() : uT(x.u)}${icon('swap', 12, 2.2)}</button><span class="center">${L('عدّات', 'تكرارات', 'Reps')}</span><span></span></div>${rows}
 ${x.ss && nx ? `<div class="sslink">${icon('swap', 14, 2.2)}${LF('سوبر سِت مع {0}: من غير راحة بينهم', 'مجموعة مركبة مع {0}: بدون راحة بينهما', 'Superset with {0}: no rest between', [esc(nxe ? exName(nxe) : nx.name)])}</div>` : i > 0 && lv.ex[i - 1].ss ? `<div class="sslink">${icon('swap', 14, 2.2)}${L('سوبر سِت مع اللي قبله', 'مجموعة مركبة مع السابق', 'Superset with the previous one')}</div>` : ''}${deloadOn() ? `<div class="sslink">${icon('down', 14, 2.2)}${L('أسبوع تخفيف: خلي الأوزان حوالي 60% ومجموعات أقل', 'أسبوع تخفيف: أوزان نحو 60% ومجموعات أقل', 'Deload week: about 60% weight and fewer sets')}</div>` : ''}
 ${x.sets.length > 1 ? `<p class="p xs center swhint">${L('عايز تمسح مجموعة؟ اسحبها للجنب أو دوس عليها مطوّل', 'لحذف مجموعة اسحبها جانبًا أو اضغط عليها مطولًا', 'To delete a set, swipe it sideways or long-press it')}</p>` : ''}<div class="row wrap" style="gap:8px">${btn(L('ضيف مجموعة', 'أضف مجموعة', 'Add set'), 'logAddSet', 'soft sm', 'plus', 'style="flex:1 1 130px;width:auto"')}${x.sets.some(z => z.done) ? btn(L('دروب سِت', 'مجموعة تنازلية', 'Drop set'), 'logDrop', 'soft sm', 'down', 'style="flex:1 1 130px;width:auto"') : ''}${btn(L('الجهاز مشغول؟', 'الجهاز مشغول؟', 'Machine busy?'), 'logSwap', 'soft sm', 'swap', 'style="flex:1 1 130px;width:auto"')}</div>${e && ['bar', 'smith'].includes(e.eq) && !pl ? btn(L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator'), 'plateCalc', 'ghost sm', 'dumbbell') : ''}</div>
 <div class="row" style="gap:8px">${i > 0 ? btn(L('اللي قبله', 'السابق', 'Previous'), 'logGo', 'ghost sm', '', `data-v="${i - 1}" style="flex:1;width:auto"`) : ''}${nx ? `<button type="button" class="card tight" data-a="logGo" data-v="${i + 1}" style="flex:2;cursor:pointer;color:var(--text);text-align:start"><div class="row"><span class="p sm">${L('اللي بعده', 'التالي', 'Next')}</span><span class="grow" style="font-size:14px;font-weight:600">${esc(nxe ? exName(nxe) : nx.name)} · ${nx.sets.length} × ${esc(nx.rep)}</span>${icon('fwd', 18)}</div></button>` : btn(L('خلّص التمرين', 'أنهِ التمرين', 'Finish workout'), 'logFinish', '', 'check', 'style="flex:2;width:auto"')}</div>
@@ -290,19 +354,29 @@ ${x.sets.length > 1 ? `<p class="p xs center swhint">${L('عايز تمسح مج
   }, mount: root => { restTick(); clearInterval(restIv); restIv = setInterval(restTick, 250); setSwipe(root); }
 });
 // one step up on every set that is still open; lighter ramp sets keep their distance
-act('useSug', () => { const x = curEx(), s = suggest(x); if (!s || !s.up) return; const last = lastSession(hKey(x)); x.sets.forEach((z, j) => { if (!z.done) { const was = n(z.w) || n(last.sets[j] && last.sets[j].w) || (s.w - s.step); z.w = String(Math.round((was + s.step) * 100) / 100); } }); buzz(15); save({ local: true }); rerender(); });
+act('useSug', () => { const x = curEx(), s = suggest(x); if (!s || !s.up) return; const last = lastOf(x); x.sets.forEach((z, j) => { if (!z.done) { const was = n(z.w) || n(last.sets[j] && last.sets[j].w) || (s.w - s.step); z.w = String(stepUp(was, s.step, x.u === 'lb')); } }); buzz(15); save({ local: true }); rerender(); });
 act('warmup', () => {
-  const x = curEx(), e = exFind(x.id || x.name), pl = x.u === 'pl', sg = suggest(x, e); const w = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0);
-  sheet(`<h2>${L('مجموعات تسخين', 'مجموعات إحماء', 'Warm-up sets')}</h2><p class="p sm">${LF('قبل {0} {1}. راحة قصيرة بينهم، ومش بيتسجلوا في أوزانك.', 'قبل {0} {1}. راحة قصيرة بينها، ولا تُسجَّل في أوزانك.', 'Before {0} {1}. Short rests, and they are not logged.', [w, pl ? unitT('#pl') : kgT()])}</p><div class="card flat">${warmup(w, pl, e && e.eq).map((s, i) => `<div class="item" style="cursor:default"><span class="ic num">${i + 1}</span><span class="grow num" style="font-size:18px">${s.w} <span class="p sm">${pl ? unitT('#pl') : kgT()}</span></span><span class="num ltr" style="font-size:16px">× ${s.r}</span></div>`).join('')}</div>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`);
+  const x = curEx(), e = exFind(x.id || x.name), sg = suggest(x, e); const w = n((x.sets.find(s => !s.done) || {}).w) || (sg ? sg.w : 0);
+  sheet(`<h2>${L('مجموعات تسخين', 'مجموعات إحماء', 'Warm-up sets')}</h2><p class="p sm">${LF('قبل {0} {1}. راحة قصيرة بينهم، ومش بيتسجلوا في أوزانك.', 'قبل {0} {1}. راحة قصيرة بينها، ولا تُسجَّل في أوزانك.', 'Before {0} {1}. Short rests, and they are not logged.', [w, uT(x.u)])}</p><div class="card flat">${warmup(w, x.u, e && e.eq).map((s, i) => `<div class="item" style="cursor:default"><span class="ic num">${i + 1}</span><span class="grow num" style="font-size:18px">${s.w} <span class="p sm">${uT(x.u)}</span></span><span class="num ltr" style="font-size:16px">× ${s.r}</span></div>`).join('')}</div>${btn(L('تمام', 'تم', 'Done'), 'closeS')}`);
 });
 const curEx = () => { liveTouch(db.live); return db.live.ex[Math.min(db.live.i, db.live.ex.length - 1)]; };
-// kg <-> number of plates, remembered per exercise. Sets already ticked move to the new unit too.
+// kg, lb or number of plates, remembered per exercise. kg <-> lb shows the same weights in the other unit; to or from plates the numbers stay
+// and move to the other history, because a plate has no known weight.
+function setUnitTo(u) {
+  const x = curEx(), from = x.u || ''; if (from === u) return;
+  if (from !== 'pl' && u !== 'pl') { x.sets.forEach(s => { const k = setKg(x, s); s.w = fromKg(k, u); if (s.done && toKg(s.w, u) !== k) s.k = k; else delete s.k; }); x.u = u; setUnit(x.name, u); }
+  else {
+    const done = x.sets.filter(s => s.done); done.forEach(s => { wUndo(hKey(x), setKg(x, s), s.r); delete s.k; }); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)];
+    x.u = u; setUnit(x.name, u); const k = hKey(x), last = lastOf(x);
+    if (db.live.prs[k] == null) db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0;
+    done.forEach(s => wAdd(k, toKg(s.w, u), s.r, s.drop ? 'drop' : '')); x.sets.forEach((s, j) => { if (!s.done) s.w = last && last.sets[j] ? last.sets[j].w : ''; });
+  }
+  save(); rerender(); toast(u === 'pl' ? L('الوزن بقى بعدد البلاطات', 'الوزن الآن بعدد البلاطات', 'Weight is now in plates') : u === 'lb' ? L('الوزن بقى بالباوند', 'الوزن الآن بالرطل', 'Weight is now in pounds') : L('الوزن بقى بالكيلو', 'الوزن الآن بالكيلوجرام', 'Weight is now in kg'));
+}
 act('unitTog', () => {
-  const x = curEx(); const done = x.sets.filter(s => s.done); done.forEach(s => wUndo(hKey(x), s.w, s.r)); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)];
-  x.u = x.u === 'pl' ? '' : 'pl'; setUnit(x.name, x.u); const k = hKey(x); const last = lastSession(k);
-  if (db.live.prs[k] == null) db.live.prs[k] = db.prs[k] ? n(db.prs[k].w) : 0;
-  done.forEach(s => wAdd(k, s.w, s.r)); x.sets.forEach((s, j) => { if (!s.done) s.w = last && last.sets[j] ? last.sets[j].w : ''; });
-  save(); rerender(); toast(x.u ? L('الوزن بقى بعدد البلاطات', 'الوزن الآن بعدد البلاطات', 'Weight is now in plates') : L('الوزن بقى بالكيلو', 'الوزن الآن بالكيلوجرام', 'Weight is now in kg'));
+  const on = curEx().u || '', opts = [['', L('كيلوجرام', 'كيلوجرام', 'Kilograms (kg)'), ''], ['lb', L('باوند', 'رطل (باوند)', 'Pounds (lb)'), L('1 كيلو = 2.2 باوند', '1 كيلوجرام = 2.2 رطل', '1 kg = 2.2 lb')], ['pl', L('عدد البلاطات', 'عدد البلاطات', 'Number of plates'), L('للأجهزة اللي بلاطاتها من غير أرقام', 'للأجهزة التي لا أرقام على بلاطاتها', 'For machines with no numbers on the stack')]];
+  const s = sheet(`<h2>${L('وحدة الوزن', 'وحدة الوزن', 'Weight unit')}</h2><p class="p sm">${L('للتمرين ده بس، وبنفتكرها لك.', 'لهذا التمرين فقط، ونتذكرها لك.', 'For this exercise only, and we remember it.')}</p><div class="card flat">${opts.map(([k, t, p]) => `<button type="button" class="item" data-u="${k}" aria-pressed="${on === k}"><span class="col grow" style="gap:2px"><span style="font-weight:600">${t}</span>${p ? `<span class="p sm">${p}</span>` : ''}</span>${on === k ? icon('check', 18, 2.4) : ''}</button>`).join('')}</div>`);
+  s.querySelectorAll('[data-u]').forEach(b => { b.onclick = () => { closeSheet(); setUnitTo(b.dataset.u); }; });
 });
 act('platePick', el => {
   const j = Number(el.dataset.j), s = curEx().sets[j]; if (s.done) return; const now = n(s.w || el.placeholder);
@@ -310,19 +384,21 @@ act('platePick', el => {
 });
 act('plateSet', el => { const x = curEx(), j = Number(el.dataset.j), old = x.sets[j].w; x.sets.forEach((s, i) => { if (i === j || (i > j && !s.done && (!s.w || s.w === old))) s.w = el.dataset.v; }); save({ local: true }); closeSheet(); rerender(); });
 // a set that is already ticked is corrected in the history too
-const setVal = (el, f) => { const x = curEx(), s = x.sets[Number(el.dataset.j)], was = [s.w, s.r]; s[f] = el.value; if (s.done) wEdit(hKey(x), was[0], was[1], s.w, s.r, s.drop ? 'drop' : ''); save({ local: !s.done }); };
+const setVal = (el, f) => { const x = curEx(), s = x.sets[Number(el.dataset.j)], was = [setKg(x, s), s.r]; s[f] = el.value; if (f === 'w') delete s.k; if (s.done) wEdit(hKey(x), was[0], was[1], setKg(x, s), s.r, s.drop ? 'drop' : ''); save({ local: !s.done }); };
 act('setW', el => setVal(el, 'w'));
 act('setR', el => setVal(el, 'r'));
 act('setDone', el => {
   const x = curEx(), j = Number(el.dataset.j), s = x.sets[j];
-  if (s.done) { s.done = false; wUndo(hKey(x), s.w, s.r); save(); rerender(); return; }
+  if (s.done) { s.done = false; wUndo(hKey(x), setKg(x, s), s.r); delete s.k; save(); rerender(); return; }
   const row = el.closest('.setrow'); const wv = row.querySelectorAll('input')[0].value, rv = row.querySelectorAll('input')[1].value;
   const w = wv || (row.querySelectorAll('input')[0].placeholder.match(/^[\d.]+$/) ? row.querySelectorAll('input')[0].placeholder : ''), r = rv || (row.querySelectorAll('input')[1].placeholder.match(/^\d+$/) ? row.querySelectorAll('input')[1].placeholder : '');
   if (!w && !r) { toast(L('اكتب الوزن أو العدات', 'اكتب الوزن أو التكرارات', 'Enter weight or reps')); return; }
-  s.w = w; s.r = r; s.done = true; wAdd(hKey(x), w, r, s.drop ? 'drop' : ''); soundReady(); buzz(20); lastLeft = 0;
+  s.w = w; s.r = r; s.done = true; delete s.k; const kg = n(toKg(w, x.u)); wAdd(hKey(x), toKg(w, x.u), r, s.drop ? 'drop' : ''); soundReady(); buzz(20); lastLeft = 0;
   // new personal record during the workout: mascot + vibration, once per exercise
   const k = hKey(x), was = db.live.prs[k] || 0; db.live.cel = db.live.cel || {};
-  if (x.u !== 'pl' && was > 0 && n(w) > was && !db.live.cel[k]) { db.live.cel[k] = 1; const e0 = exFind(x.id || x.name); setTimeout(() => prCelebrate(e0 ? exName(e0) : x.name, w, kgT()), 250); }
+  const was0 = !(n(w) > 0) && !s.drop ? bestReps(k, dateKey()) : 0; // a bodyweight exercise: the record is in reps
+  if (was0 && n(r) > was0 && !db.live.cel[k]) { db.live.cel[k] = 1; const e0 = exFind(x.id || x.name); setTimeout(() => prCelebrate(e0 ? exName(e0) : x.name, r, L('عدة', 'تكرارًا', 'reps')), 250); }
+  if (x.u !== 'pl' && was > 0 && kg > was && !db.live.cel[k]) { db.live.cel[k] = 1; const e0 = exFind(x.id || x.name); setTimeout(() => prCelebrate(e0 ? exName(e0) : x.name, w, uT(x.u)), 250); }
   const lv = db.live, i = lv.i, nxt = lv.ex[i + 1], prv = i > 0 ? lv.ex[i - 1] : null;
   const open = z => z && z.sets.some(q => !q.done);
   const nextIsDrop = x.sets[j + 1] && x.sets[j + 1].drop && !x.sets[j + 1].done;
@@ -346,23 +422,24 @@ act('restAdd', el => { const lv = db.live; lv.restEnd = Math.max(Date.now(), (lv
 act('restSkip', () => { db.live.restEnd = 0; restAlert(0); restClear(); save({ local: true }); restTick(); });
 act('logGo', el => { liveTouch(db.live); db.live.i = Number(el.dataset.v); save({ local: true }); rerender(); scrollTo(0, 0); });
 // drop set: right after the last ticked set, about 25% lighter, no rest before it
-act('logDrop', () => { const x = curEx(); let j = -1; x.sets.forEach((z, k) => { if (z.done) j = k; }); if (j < 0) return; const w0 = n(x.sets[j].w); const step = x.u === 'pl' ? 1 : 2.5;
+act('logDrop', () => { const x = curEx(); let j = -1; x.sets.forEach((z, k) => { if (z.done) j = k; }); if (j < 0) return; const w0 = n(x.sets[j].w); const step = x.u === 'pl' ? 1 : x.u === 'lb' ? 5 : 2.5;
   const w = w0 ? String(x.u === 'pl' ? Math.max(1, Math.round(w0 * 0.75)) : Math.max(step, Math.round(w0 * 0.75 / step) * step)) : '';
   x.sets.splice(j + 1, 0, { w, r: '', done: false, drop: true }); db.live.restEnd = 0; restAlert(0); restClear(); save({ local: true }); rerender(); toast(L('دروب سِت: نزّل الوزن وكمّل على طول', 'مجموعة تنازلية: خفّف الوزن وأكمل فورًا', 'Drop set: lower the weight and go straight away')); });
 // plate calculator: plates on each side of the bar
+const LB_PLATES = [45, 35, 25, 10, 5, 2.5];
 export function platesFor(total, bar = 20, have = [25, 20, 15, 10, 5, 2.5, 1.25]) { let side = (n(total) - bar) / 2; const out = []; if (side < 0) return null; for (const p of have) while (side >= p - 1e-9) { out.push(p); side = Math.round((side - p) * 100) / 100; } return { out, left: side }; }
-act('plateCalc', () => { const x = curEx(); const w0 = n((x.sets.find(z => !z.done) || x.sets[x.sets.length - 1] || {}).w) || 60; V.pcW = V.pcW || w0; V.pcBar = V.pcBar || 20; plateSheet(); });
+act('plateCalc', () => { const x = curEx(); const w0 = n((x.sets.find(z => !z.done) || x.sets[x.sets.length - 1] || {}).w), lb = x.u === 'lb'; if (!!V.pcLb !== lb) { V.pcLb = lb; V.pcW = 0; V.pcBar = null; } V.pcW = V.pcW || w0 || (lb ? 135 : 60); V.pcBar = V.pcBar || (lb ? 45 : 20); plateSheet(); });
 function plateSheet() {
-  const r = platesFor(V.pcW, V.pcBar);
-  sheet(`<h2>${L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator')}</h2><div class="row" style="gap:8px"><label class="field grow">${L('الوزن الكلي (كجم)', 'الوزن الكلي (كجم)', 'Total weight (kg)')}<input class="input ltr" type="number" inputmode="decimal" step="2.5" id="pcW" value="${esc(V.pcW)}"></label></div>
-<div class="row wrap" style="gap:8px">${[20, 15, 10].map(b => `<button type="button" class="chip ${V.pcBar === b ? 'on' : ''}" data-a="pcBar" data-v="${b}">${LF('بار {0}', 'بار {0}', 'Bar {0}', [b])}</button>`).join('')}<button type="button" class="chip ${V.pcBar === 0 ? 'on' : ''}" data-a="pcBar" data-v="0">${L('من غير بار', 'بدون بار', 'No bar')}</button></div>
-${!r ? `<p class="p">${L('الوزن أقل من البار.', 'الوزن أقل من البار.', 'Lighter than the bar.')}</p>` : `<span class="p sm">${L('في كل ناحية:', 'في كل جانب:', 'On each side:')}</span><div class="plates2">${r.out.map(p => `<span class="num ltr">${p}</span>`).join('') || `<span>—</span>`}</div>${r.left > 0 ? `<p class="p xs">${LF('فاضل {0} كجم في كل ناحية مش متاحة بالطارات دي.', 'يتبقى {0} كجم بكل جانب غير متاحة بهذه الأقراص.', '{0} kg per side cannot be made with these plates.', [r.left])}</p>` : ''}`}`);
+  const lb = !!V.pcLb, r = lb ? platesFor(V.pcW, V.pcBar, LB_PLATES) : platesFor(V.pcW, V.pcBar);
+  sheet(`<h2>${L('حاسبة الطارات', 'حاسبة الأقراص', 'Plate calculator')}</h2><div class="row" style="gap:8px"><label class="field grow">${lb ? L('الوزن الكلي (باوند)', 'الوزن الكلي (رطل)', 'Total weight (lb)') : L('الوزن الكلي (كجم)', 'الوزن الكلي (كجم)', 'Total weight (kg)')}<input class="input ltr" type="number" inputmode="decimal" step="${lb ? 5 : 2.5}" id="pcW" value="${esc(V.pcW)}"></label></div>
+<div class="row wrap" style="gap:8px">${(lb ? [45, 35, 25] : [20, 15, 10]).map(b => `<button type="button" class="chip ${V.pcBar === b ? 'on' : ''}" data-a="pcBar" data-v="${b}">${LF('بار {0}', 'بار {0}', 'Bar {0}', [b])}</button>`).join('')}<button type="button" class="chip ${V.pcBar === 0 ? 'on' : ''}" data-a="pcBar" data-v="0">${L('من غير بار', 'بدون بار', 'No bar')}</button></div>
+${!r ? `<p class="p">${L('الوزن أقل من البار.', 'الوزن أقل من البار.', 'Lighter than the bar.')}</p>` : `<span class="p sm">${L('في كل ناحية:', 'في كل جانب:', 'On each side:')}</span><div class="plates2">${r.out.map(p => `<span class="num ltr">${p}</span>`).join('') || `<span>—</span>`}</div>${r.left > 0 ? `<p class="p xs">${lb ? LF('فاضل {0} باوند في كل ناحية مش متاحة بالطارات دي.', 'يتبقى {0} رطل بكل جانب غير متاحة بهذه الأقراص.', '{0} lb per side cannot be made with these plates.', [r.left]) : LF('فاضل {0} كجم في كل ناحية مش متاحة بالطارات دي.', 'يتبقى {0} كجم بكل جانب غير متاحة بهذه الأقراص.', '{0} kg per side cannot be made with these plates.', [r.left])}</p>` : ''}`}`);
   const inp = document.getElementById('pcW'); if (inp) inp.addEventListener('change', () => { V.pcW = n(inp.value); plateSheet(); });
 }
 act('pcBar', el => { V.pcBar = Number(el.dataset.v); plateSheet(); });
 act('logAddSet', () => { const x = curEx(); const l = x.sets.filter(z => !z.drop).pop() || { w: '' }; x.sets.push({ w: l.w, r: '', done: false }); save({ local: true }); rerender(); });
 act('logSwap', () => { const x = curEx(); const e = exFind(x.id || x.name); if (!e) return;
-  altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); x.id = ne.id; x.name = name; x.u = unitOf(name); x.plan = x.plan || x.sets.length; const last = lastSession(hKey(x)); x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
+  altSheet(e, id => { const ne = D.byId[id]; const name = exKey(ne); x.id = ne.id; x.name = name; x.u = unitOf(name); x.plan = x.plan || x.sets.length; const last = lastOf(x); x.sets = x.sets.map((s, j) => s.done ? s : { w: last && last.sets[j] ? last.sets[j].w : '', r: '', done: false });
     db.live.prs[hKey(x)] = db.prs[hKey(x)] ? n(db.prs[hKey(x)].w) : 0; save({ local: true }); closeSheet(); rerender(); }); });
 act('logClose', () => go('train'));
 const doneCount = lv => lv.ex.reduce((s, x) => s + x.sets.filter(z => z.done).length, 0);
@@ -370,20 +447,22 @@ function saveLive(lv, at = Date.now()) {
     const doneSets = doneCount(lv); restClear();
     const min = liveMin(lv, doneSets, at);
     const pls = lv.ex.filter(x => x.u === 'pl' && x.sets.some(z => z.done)).length; // plates are not kg: left out of the volume
-    const vol = lv.ex.reduce((s, x) => x.u === 'pl' ? s : s + x.sets.filter(z => z.done).reduce((a, z) => a + n(z.w) * n(z.r), 0), 0);
-    const prs = lv.ex.map(hKey).filter(k => db.prs[k] && n(db.prs[k].w) > (lv.prs[k] || 0) && (lv.prs[k] || 0) > 0).map(k => ({ name: k, w: db.prs[k].w, r: db.prs[k].r, was: lv.prs[k] }));
-    const k = dateKey(at); db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets, pls });
+    const vol = lv.ex.reduce((s, x) => x.u === 'pl' ? s : s + x.sets.filter(z => z.done).reduce((a, z) => a + n(setKg(x, z)) * n(z.r), 0), 0); // always in kilos
+    const prs = lv.ex.map(x => [hKey(x), x.u || '']).filter(([k]) => db.prs[k] && n(db.prs[k].w) > (lv.prs[k] || 0) && (lv.prs[k] || 0) > 0).map(([k, u]) => ({ name: k, w: fromKg(db.prs[k].w, u), r: db.prs[k].r, was: fromKg(lv.prs[k], u), u }));
+    const k = dateKey(at);
+    lv.ex.forEach(x => { const h = hKey(x), was = bestReps(h, k), now = Math.max(0, ...x.sets.filter(z => z.done && !(n(z.w) > 0)).map(z => n(z.r))); if (was && now > was && !prs.some(p => p.name === h)) prs.push({ name: h, w: String(now), r: '', was }); }); // bodyweight records, in reps
+    db.wlog = db.wlog || {}; (db.wlog[k] = db.wlog[k] || []).push({ day: lv.name, min, vol: Math.round(vol), sets: doneSets, pls });
     const kk = Object.keys(db.wlog).sort(); while (kk.length > 400) delete db.wlog[kk.shift()];
     // previous session of the same day for the volume comparison
     const prev = Object.entries(db.wlog).filter(([d]) => d !== k).flatMap(([d, a]) => a.filter(z => z.day === lv.name)).slice(-1).filter(z => (z.pls || 0) === pls).map(z => z.vol)[0] || 0; // compare only like with like
     if (db.program) { db.program.lastDid = lv.dayId; db.program.lastDate = k; db.program.doneDays = db.program.doneDays || {}; db.program.doneDays[k] = lv.dayId;
       // remember the weights for next time
       const d = db.program.days.find(z => z.id === lv.dayId); if (d) d.exercises.forEach((x, j) => { const L0 = lv.ex[j]; if (L0 && L0.name === x.name) { if ((x.u || '') !== (L0.u || '')) { x.sets.forEach(s => { s.w = ''; }); if (L0.u) x.u = L0.u; else delete x.u; } const norm = L0.sets.filter(z => !z.drop); x.sets.forEach((s, m) => { if (norm[m] && norm[m].done) s.w = norm[m].w; }); } }); }
-    const top = lv.ex.map(x => { const best = x.sets.filter(z => z.done && n(z.w) > 0).sort((a, b) => n(b.w) * n(b.r) - n(a.w) * n(a.r))[0]; return best ? [String(exName(exFind(x.id || x.name)) || x.name), `${best.w} ${x.u === 'pl' ? 'pl' : 'kg'} × ${best.r}`] : null; }).filter(Boolean);
+    const top = lv.ex.map(x => { const best = x.sets.filter(z => z.done && n(z.w) > 0).sort((a, b) => n(b.w) * n(b.r) - n(a.w) * n(a.r))[0]; return best ? [String(exName(exFind(x.id || x.name)) || x.name), `${best.w} ${x.u || 'kg'} × ${best.r}`] : null; }).filter(Boolean);
     const mus = [...new Set(lv.ex.filter(x => x.sets.some(z => z.done)).map(x => { const e = exFind(x.id || x.name); return e ? groupName(e.g) : ''; }).filter(Boolean))];
     const trend = Object.entries(db.wlog).sort(([a], [b]) => a.localeCompare(b)).flatMap(([, a]) => a.filter(z => z.day === lv.name && !z.pls).map(z => z.vol)).slice(-6);
     // how the volume was made, per exercise (shown under "how is this counted?")
-    const br = lv.ex.filter(x => x.u !== 'pl' && x.sets.some(z => z.done && n(z.w) * n(z.r) > 0)).map(x => { const ds = x.sets.filter(z => z.done && n(z.w) * n(z.r) > 0); return [String(exName(exFind(x.id || x.name)) || x.name), ds.map(z => `${z.w}×${z.r}`).join(' · '), Math.round(ds.reduce((a, z) => a + n(z.w) * n(z.r), 0))]; });
+    const br = lv.ex.filter(x => x.u !== 'pl' && x.sets.some(z => z.done && n(z.w) * n(z.r) > 0)).map(x => { const ds = x.sets.filter(z => z.done && n(z.w) * n(z.r) > 0); return [String(exName(exFind(x.id || x.name)) || x.name), ds.map(z => `${fromKg(setKg(x, z), '')}×${z.r}`).join(' · '), Math.round(ds.reduce((a, z) => a + n(setKg(x, z)) * n(z.r), 0))]; });
     V.selDay = null; // the next day in turn is shown first
     V.done = { br, name: lv.name, min, vol: Math.round(vol), sets: doneSets, prs, prev, top, muscles: mus, trend };
     db.live = null; save(); restAlert(0); planReminders();
@@ -410,7 +489,7 @@ route('done', {
     return `${party}<div class="row"><span class="spacer"></span>${ibtn('x', L('اقفل', 'إغلاق', 'Close'), 'go', 'data-v="today"')}</div>
 <div class="col" style="align-items:center;gap:12px;text-align:center;padding-top:12px"><img class="mascot-win" src="./img/art/biceps-sm.webp" alt="" width="150" height="150"><h1>${db.profile.gender === 'f' ? L('برافو يا بطلة', 'أحسنتِ يا بطلة', 'Well done, champ') : L('تمرين عظيم', 'تمرين رائع', 'Great workout')}</h1><p class="p">${esc(d.name)} ${L('خلص.', 'انتهى.', 'done.')}${up != null ? ' ' + (up >= 0 ? L('الحجم زاد عن المرة اللي فاتت.', 'زاد الحجم عن المرة السابقة.', 'Volume is up from last time.') : L('الحجم أقل شوية من المرة اللي فاتت.', 'الحجم أقل قليلًا من المرة السابقة.', 'Volume a bit lower than last time.')) : ''}</p></div>
 <div class="row" style="gap:8px">${st(d.min + ' ' + L('د', 'د', 'min'), L('المدة', 'المدة', 'Time'))}${st(fmt(d.vol), L('كجم رفعتهم', 'كجم إجمالي', 'kg lifted'))}${st(d.sets, L('مجموعة', 'مجموعة', 'sets'))}</div>
-${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : liftName(pr.name))}</span><span class="p">${esc(pr.w)} ${unitT(pr.name)} × ${esc(pr.r)} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
+${pr ? `<div class="card tight"><div class="row" style="gap:12px">${icon('star', 22)}<div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقم جديد في ', 'رقم جديد في ', 'New best in ')}${esc(pe ? exName(pe) : liftName(pr.name))}</span><span class="p">${esc(pr.w)} ${unitT(pr.name)}${pr.r ? ` × ${esc(pr.r)}` : ''} · ${L('كان ', 'كان ', 'was ')}${pr.was}</span></div></div></div>` : ''}
 ${up != null ? `<div class="card tight"><div class="row" style="gap:12px">${icon(up >= 0 ? 'up' : 'down', 20, 2.2)}<span class="grow" style="font-size:14px">${L('الحجم ', 'الحجم ', 'Volume ')}${up >= 0 ? '+' : ''}${up}% ${L('عن ', 'عن ', 'vs last ')}${esc(d.name)}${L(' اللي فات', ' السابق', '')}</span></div></div>` : ''}
 ${d.vol ? `<button type="button" class="p xs center volhow" data-a="volHow">${L('الرقم ده بيتحسب إزاي؟', 'كيف يُحسب هذا الرقم؟', 'How is this counted?')}</button>` : ''}<div class="spacer"></div>${btn(db.profile.gender === 'f' ? L('صوّري تمرينك وشاركيه', 'صوّري تمرينكِ وشاركيه', 'Snap your workout and share') : L('صوّر تمرينك وشاركه', 'صوّر تمرينك وشاركه', 'Snap your workout and share'), 'snapDone', '', 'camera')}${btn(L('شارك كارت التمرين', 'شارك بطاقة التمرين', 'Share workout card'), 'shareDone', 'ghost sm', 'share')}${btn(L('تمام', 'تم', 'Done'), 'go', '', '', 'data-v="today"')}`;
   }
@@ -456,11 +535,11 @@ function askDelSet(j) {
 function delSet(j) {
   const lv = db.live; if (!lv) return; const i = Math.min(lv.i, lv.ex.length - 1), x = lv.ex[i], s0 = x.sets[j]; if (!s0) return;
   if (x.sets.length <= 1) { rerender(); toast(L('لازم تفضل مجموعة واحدة على الأقل', 'يجب أن تبقى مجموعة واحدة على الأقل', 'At least one set has to stay')); return; }
-  if (s0.done) { wUndo(hKey(x), s0.w, s0.r); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)]; }
+  if (s0.done) { wUndo(hKey(x), setKg(x, s0), s0.r); if (!exHist(hKey(x)).length) delete db.prs[hKey(x)]; }
   x.sets.splice(j, 1); buzz(20); save({ local: !s0.done }); rerender();
   undoBar(LF('المجموعة {0} اتمسحت', 'حُذفت المجموعة {0}', 'Set {0} deleted', [j + 1]), () => {
     const L1 = db.live; if (!L1 || L1.ex[i] !== x) return; x.sets.splice(Math.min(j, x.sets.length), 0, s0);
-    if (s0.done) wAdd(hKey(x), s0.w, s0.r, s0.drop ? 'drop' : ''); save({ local: !s0.done }); rerender();
+    if (s0.done) wAdd(hKey(x), setKg(x, s0), s0.r, s0.drop ? 'drop' : ''); save({ local: !s0.done }); rerender();
   });
 }
 function undoBar(text, onUndo) {

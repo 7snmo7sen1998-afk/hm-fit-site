@@ -20,11 +20,14 @@ const W = 270, H = 480, K = 4; // stage size and export scale -> 1080 x 1920
 const P = () => V.ph || (V.ph = {});
 const girl = () => db.profile.gender === 'f' || document.documentElement.dataset.girl === '1';
 // open the camera screen. mode 'workout' (after a workout) or 'progress' (a progress photo)
-export function openSnap(mode, data, img = '') { V.ph = { mode, d: data, img, st: '', f: 'none', soft: 0, pos: { x: 0, y: 0 }, all: false, tab: 0, ba: false }; go('snap'); }
+// the stickers use these three families; without them the preview falls back to another font while the saved photo does not
+const ST_FONTS = ['girl_rose', 'iron', 'night_lime'];
+const stickerFonts = () => ST_FONTS.forEach(f => { if (document.querySelector(`link[data-sf="${f}"]`)) return; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `./fonts/${f}.css`; l.dataset.sf = f; document.head.appendChild(l); });
+export function openSnap(mode, data, img = '') { stickerFonts(); V.ph = { mode, d: data, img, st: '', f: 'none', soft: 0, pos: { x: 0, y: 0 }, all: false, tab: 0, ba: false }; go('snap'); }
 // numbers for the workout sticker
 export function workoutData(done) {
   const s = streak(weekStart()); const now = new Date();
-  const lifts = (done.prs || []).map(p => [String(p.name).replace(/#.*$/, ''), `${p.w} kg × ${p.r}`, 1]);
+  const lifts = (done.prs || []).map(p => [String(p.name).replace(/#.*$/, ''), p.r ? `${p.w} ${p.u || 'kg'} × ${p.r}` : `${p.w} reps`, 1]);
   return { title: String(done.name || 'Workout').toUpperCase(), min: done.min || 0, vol: done.vol || 0, prs: (done.prs || []).length, weeks: s.weeks || 1, done: s.done, goal: s.need,
     name: String(db.profile.dname || (S.user && S.user.displayName) || '').split(' ')[0], date: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase(),
     lifts: lifts.concat((done.top || []).map(t => [t[0], t[1], 0])).slice(0, 3), muscles: done.muscles || [], trend: done.trend || [], up: done.prev ? Math.round((done.vol - done.prev) / done.prev * 100) : null };
@@ -90,7 +93,7 @@ route('snap', {
   full: true, render: () => {
     const p = P(); if (!p.mode) { setTimeout(() => go('today', true)); return ''; }
     const top = `<div class="row"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><h2 class="grow">${p.mode === 'progress' ? L('صورة التقدم', 'صورة التقدم', 'Progress photo') : p.mode === 'any' ? 'HMFit Cam' : L('صوّر تمرينك', 'صوّر تمرينك', 'Snap your workout')}</h2></div>`;
-    if (!p.img) return `${top}<div class="card" style="align-items:center;text-align:center;gap:12px"><span style="color:var(--acc)">${icon('camera', 40)}</span><h2>${p.mode === 'any' ? L('صوّر نفسك في الجيم', 'صوّر نفسك في الصالة', 'Snap yourself at the gym') : L('صوّر نفسك بعد التمرين', 'صوّر نفسك بعد التمرين', 'Take a photo after your workout')}</h2><p class="p sm">${p.mode === 'any' ? L('اسم يومك والتاريخ والستريك بتاعك هيتحطوا على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'سيُضاف اسم يومك والتاريخ وسلسلتك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your day, the date and your streak go on the photo as a sticker you pick, ready to share.') : L('أرقام تمرينك هتتحط على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'ستُضاف أرقام تمرينك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your workout numbers go on the photo as a sticker you pick, ready to share.')}</p>
+    if (!p.img) return `${top}<div class="card" style="align-items:center;text-align:center;gap:12px"><span style="color:var(--accT)">${icon('camera', 40)}</span><h2>${p.mode === 'any' ? L('صوّر نفسك في الجيم', 'صوّر نفسك في الصالة', 'Snap yourself at the gym') : L('صوّر نفسك بعد التمرين', 'صوّر نفسك بعد التمرين', 'Take a photo after your workout')}</h2><p class="p sm">${p.mode === 'any' ? L('اسم يومك والتاريخ والستريك بتاعك هيتحطوا على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'سيُضاف اسم يومك والتاريخ وسلسلتك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your day, the date and your streak go on the photo as a sticker you pick, ready to share.') : L('أرقام تمرينك هتتحط على الصورة في ستيكر تختاره، وتشاركها في ثانية.', 'ستُضاف أرقام تمرينك على الصورة في ملصق تختاره، وتشاركها في ثانية.', 'Your workout numbers go on the photo as a sticker you pick, ready to share.')}</p>
 <div class="row" style="gap:8px;width:100%"><label class="btn" style="flex:1">${icon('camera', 18)}<span>${L('الكاميرا', 'الكاميرا', 'Camera')}</span><input type="file" accept="image/*" capture="user" class="sr" data-c="snapPick"></label><label class="btn ghost" style="flex:1">${icon('photo', 18)}<span>${L('من الصور', 'من الصور', 'Gallery')}</span><input type="file" accept="image/*" class="sr" data-c="snapPick"></label></div></div>`;
     const list = pickList(); const shown = p.all ? list : list.slice(0, 5);
     const tabs = p.mode === 'progress' ? '' : (girl() ? seg([L('ستيكر', 'ملصق', 'Sticker'), L('✦ إكسسوار', '✦ إكسسوار', '✦ Glam')], p.tab || 0, 'snapTab') : '');
@@ -101,7 +104,7 @@ route('snap', {
 <div class="row" style="gap:8px">${btn(L('شارك', 'شارك', 'Share'), 'snapShare', '', 'share', 'style="flex:2;width:auto"')}${btn(L('احفظ', 'احفظ', 'Save'), 'snapSave', 'ghost', 'down', 'style="flex:1;width:auto"')}</div>
 <label class="p sm center" style="cursor:pointer;text-decoration:underline">${L('غيّر الصورة', 'غيّر الصورة', 'Change photo')}<input type="file" accept="image/*" class="sr" data-c="snapPick"></label>`;
   },
-  mount: root => { fit(root); gestures(root); }
+  mount: root => { stickerFonts(); fit(root); gestures(root); }
 });
 function fit(root) { const w = root.querySelector('.snapwrap'), s = root.querySelector('.snapscale'); if (!w || !s) return; const k = Math.min(1.6, (w.clientWidth || 320) / W); s.style.transform = `scale(${k})`; w.style.height = Math.round(H * k) + 'px'; s.dataset.k = k; }
 // 1.1.0 Snapchat-style: swipe the photo left/right to change the filter; long-press the sticker (or the accessories) and drag it
@@ -162,7 +165,7 @@ act('snapSoft', el => { const p = P(); p.soft = Number(el.value) / 100; const i 
 let fontCSS = null;
 async function inlineFonts() {
   if (fontCSS != null) return fontCSS; let out = '';
-  for (const f of ['girl_rose', 'iron', 'night_lime']) {
+  for (const f of ST_FONTS) {
     try { const css = await (await fetch(`./fonts/${f}.css`)).text(); const parts = await Promise.all(css.split('@font-face').slice(1).map(async b => { const m = b.match(/url\(\.\/([^)]+)\)/); if (!m) return ''; const buf = await (await fetch('./fonts/' + m[1])).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return '@font-face' + b.replace(m[0], `url(data:font/woff2;base64,${btoa(bin)})`); })); out += parts.join(''); } catch (e) { }
   }
   return (fontCSS = out);

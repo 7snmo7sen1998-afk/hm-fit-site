@@ -1,0 +1,87 @@
+// Body check (AI): four photos taken the same way every time, compared with the last set, twice a month. Adults only.
+// The photos stay on this phone (one set per account); the server passes them on for the analysis and keeps nothing.
+import { route, act, go, V, rerender } from '../core.js';
+import { db, S } from '../store.js';
+import { L, LF, fmtDate } from '../i18n.js';
+import { icon, esc, btn, toast, lockpanel, confirmSheet, tag } from '../ui.js';
+import { AI, BODY_PER_MONTH } from '../config.js';
+import { feat } from '../remote.js';
+import { partName } from '../data.js';
+import { hasWorkout } from '../ent.js';
+import { ping, buzz } from '../device.js';
+import { ask, leftOf, errText, propose, draw } from '../ai.js';
+import { sugCard } from './coach.js';
+const VIEWS = ['front', 'back', 'right', 'left'];
+const NAME = { front: () => L('من قدام', 'من الأمام', 'Front'), back: () => L('من ورا', 'من الخلف', 'Back'), right: () => L('الجنب اليمين', 'الجانب الأيمن', 'Right side'), left: () => L('الجنب الشمال', 'الجانب الأيسر', 'Left side') };
+const WHY = { pose: () => L('الوقفة مختلفة', 'الوضعية مختلفة', 'different pose'), distance: () => L('المسافة مختلفة', 'المسافة مختلفة', 'different distance'), light: () => L('الإضاءة ضعيفة', 'الإضاءة ضعيفة', 'poor light'), blur: () => L('الصورة مهزوزة', 'الصورة مهتزة', 'blurred'), clothes: () => L('اللبس مغطي العضلات', 'الملابس تغطي العضلات', 'clothes hide the muscles'), not_whole_body: () => L('الجسم مش كله باين', 'الجسم غير ظاهر كاملًا', 'whole body not visible') };
+// ---------- the last set, on this phone only ----------
+const NAMEDB = 'hmfit-body';
+const store = (mode, run) => new Promise((ok, no) => { const r = indexedDB.open(NAMEDB, 1); r.onupgradeneeded = () => r.result.createObjectStore('sets'); r.onerror = () => no(r.error); r.onsuccess = () => { const d = r.result, t = d.transaction('sets', mode), q = run(t.objectStore('sets')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; }; });
+const getSet = uid => store('readonly', s => s.get(uid)).catch(() => null), putSet = (uid, v) => store('readwrite', s => s.put(v, uid)), delSet = uid => store('readwrite', s => s.delete(uid));
+const st = () => { const uid = S.user ? S.user.uid : ''; if (!V.bc || V.bc.uid !== uid) { V.bc = { uid, step: 'intro', i: 0, ph: {}, old: undefined, redo: {} }; if (uid) getSet(uid).then(o => { const b = V.bc; if (b && b.uid === uid) { b.old = o || null; b.show = o || null; if (location.hash.startsWith('#/bodycheck')) rerender(); } }); } return V.bc; };
+const nextView = b => VIEWS.findIndex(v => !b.ph[v]);
+// ---------- camera ----------
+let cam = null, face = 'environment', tick = null, wait = null;
+function camOff() { clearInterval(tick); clearInterval(wait); tick = wait = null; if (cam) cam.getTracks().forEach(t => t.stop()); cam = null; }
+async function camOn(b) {
+  const v = document.getElementById('bcVid'); if (!v) return; if (!cam) { try { const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: face, width: { ideal: 1280 }, height: { ideal: 960 } } }); if (cam || b.step !== 'cap' || !document.getElementById('bcVid')) { s.getTracks().forEach(t => t.stop()); if (!cam) return; } else cam = s; } catch (e) { b.noCam = true; rerender(); return; } }
+  const el = document.getElementById('bcVid'); if (el) { el.srcObject = cam; el.play().catch(() => { }); } if (!wait) wait = setInterval(() => { if (!document.getElementById('bcVid')) camOff(); }, 700); // left the screen: the camera goes off
+}
+// 3:4 from the middle, like the frame on the screen, 600 x 800. Returns '' when it is too dark
+function grab(src, w, h) {
+  const k = Math.min(w / 3, h / 4), cw = k * 3, ch = k * 4, c = document.createElement('canvas'); c.width = 600; c.height = 800; const x = c.getContext('2d'); x.drawImage(src, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 600, 800);
+  const d = x.getImageData(0, 0, 600, 800).data; let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { sum += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; n++; } return sum / n < 40 ? '' : draw(c, 600, 800, 800, 0.82);
+}
+function took(img) { const b = st(); if (!img) return toast(L('الصورة ضلمة، قوّي الإضاءة وجرّب تاني', 'الصورة مظلمة، زد الإضاءة وحاول مجددًا', 'Too dark. Add light and try again'), 2800); b.ph[VIEWS[b.i]] = img; delete b.redo[VIEWS[b.i]]; b.step = 'look'; camOff(); buzz([60]); rerender(); }
+// ---------- screens ----------
+const RULES = () => [L('نفس المكان، وعلّم على الأرض مكان رجلك ومكان الموبايل.', 'المكان نفسه، وضع علامة على الأرض لموضع قدميك والهاتف.', 'Same spot: mark the floor for your feet and the phone.'), L('الموبايل واقف على ارتفاع الوسط، وبعيد عنك من 2 لـ3 متر.', 'الهاتف قائم بارتفاع الخصر، ويبعد عنك من 2 إلى 3 أمتار.', 'Phone upright at waist height, 2 to 3 metres away.'), L('إضاءة من قدامك، ونفس اللبس الرياضي كل مرة.', 'إضاءة من أمامك، والملابس الرياضية نفسها كل مرة.', 'Light in front of you, the same sports clothes each time.'), L('نفس الوقت، والأحسن الصبح قبل الأكل.', 'الوقت نفسه، ويفضَّل صباحًا قبل الطعام.', 'Same time, ideally in the morning before eating.'), L('واقف طبيعي ودراعك بعيد شوية عن جسمك، من غير شد عضل.', 'قف طبيعيًا وذراعاك بعيدتان قليلًا عن جسمك، دون شد العضلات.', 'Stand relaxed, arms slightly away, muscles not flexed.')];
+function result(b, r, at) {
+  return `<div class="card" style="gap:12px"><div class="row"><h2 class="grow">${L('نتيجة التحليل', 'نتيجة التحليل', 'Your result')}</h2><span class="p xs">${fmtDate(at)}</span></div>${r.compare ? `<p class="p">${esc(r.compare)}</p>` : ''}${r.strong.length ? `<p class="p sm">${L('الأقوى عندك:', 'الأقوى لديك:', 'Strongest:')} ${r.strong.map(esc).join(L('، ', '، ', ', '))}</p>` : ''}
+${r.focus.map((f, i) => { const id = 'body' + at + ':' + i; f.s = f.s && f.s.done ? f.s : f.s || propose({ type: 'exercises', key: f.part, num: 1 }); return `<div class="col" style="gap:8px"><b style="font-size:15px">${LF('ركّز على: {0}', 'ركّز على: {0}', 'Focus on: {0}', [esc(partName(f.part))])}</b><p class="p sm">${esc(f.why)}</p>${f.s ? sugCard(f.s, id) : ''}</div>`; }).join('')}${r.note ? `<p class="p sm">${esc(r.note)}</p>` : ''}
+<p class="p xs">${L('رأي ذكاء اصطناعي من الصور وممكن يغلط. مش كشف طبي.', 'رأي ذكاء اصطناعي من الصور وقد يخطئ. ليس فحصًا طبيًا.', 'An AI opinion from photos; it can be wrong. Not a medical check.')}</p></div>`;
+}
+route('bodycheck', {
+  full: true, render: () => {
+    const hdr = `<div class="row"><button type="button" class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><h2 class="grow">${L('تحليل الجسم', 'تحليل الجسم', 'Body check')}</h2></div>`;
+    if (!hasWorkout()) return hdr + lockpanel(L('تحليل الجسم مع باقات التمرين', 'تحليل الجسم مع باقات التمرين', 'Body check comes with the training plans'), '', L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
+    if (!AI.bodyEndpoint || !feat('bodyCheck', true)) return hdr + `<div class="card"><p class="p">${L('تحليل الجسم جاي قريب.', 'تحليل الجسم قريبًا.', 'Body check is coming soon.')}</p></div>`;
+    if (!S.user) return hdr + `<div class="card"><p class="p">${errText('signin')}</p>${btn(L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', '', '', 'data-v="signin"')}</div>`;
+    if (!(Number(db.profile.age) >= 18)) return hdr + `<div class="card"><p class="p">${L('تحليل الجسم من 18 سنة وفوق بس. لو سنك مش مكتوب، كمّل بياناتك.', 'تحليل الجسم لمن هم 18 عامًا فأكثر فقط. إن لم يكن عمرك مسجلًا، أكمل بياناتك.', 'Body check is for adults, 18 and over. If your age is missing, complete your details.')}</p></div>`;
+    const b = st(), left = leftOf('body', BODY_PER_MONTH), v = VIEWS[b.i], n = VIEWS.filter(x => b.ph[x]).length;
+    if (b.step === 'busy') return hdr + `<div class="card" style="align-items:center;text-align:center"><div class="skel" style="height:140px;width:100%"></div><p class="p">${L('بنحلل الصور، ممكن ياخد دقيقة.', 'نحلل الصور، قد يستغرق دقيقة.', 'Looking at your photos. This can take a minute.')}</p></div>`;
+    if (b.step === 'cap') { const ghost = b.old && b.old.photos && b.old.photos[v], g = ghost && b.ghost !== false ? `<img src="${ghost}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35;pointer-events:none">` : '';
+      const frame = '<svg viewBox="0 0 300 400" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" aria-hidden="true"><rect x="60" y="24" width="180" height="352" rx="12" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="8 8" opacity=".8"/><path d="M60 44H240M60 360H240" stroke="#fff" stroke-width="2" opacity=".8"/></svg>';
+      const pick = `<label class="btn ghost sm" style="flex:1;cursor:pointer">${icon('photo', 16)}<span>${L('من الصور', 'من الصور', 'Gallery')}</span><input type="file" accept="image/*" class="sr" data-c="bcPick"></label>`;
+      return hdr + `<div class="row"><b class="grow">${b.i + 1}/4 · ${NAME[v]()}</b>${ghost ? `<button type="button" class="chip ${b.ghost !== false ? 'on' : ''}" aria-pressed="${b.ghost !== false}" data-a="bcGhost">${L('الصورة اللي فاتت', 'الصورة السابقة', 'Last photo')}</button>` : ''}</div>
+<div style="position:relative;width:100%;aspect-ratio:3/4;background:#000;border-radius:var(--r-sm);overflow:hidden">${b.noCam ? `<p class="p" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff">${L('الكاميرا مش مفتوحة للتطبيق. اسمح بيها من الإعدادات، أو صوّر بكاميرا الموبايل.', 'الكاميرا غير متاحة للتطبيق. اسمح بها من الإعدادات، أو صوّر بكاميرا الهاتف.', 'The app cannot use the camera. Allow it in settings, or use your phone camera.')}</p>` : `<video id="bcVid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>`}${g}${frame}<span id="bcCount" class="num" aria-live="assertive" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;color:#fff;text-shadow:0 2px 12px #000"></span></div>
+<p class="p sm center">${L('راسك عند الخط اللي فوق ورجلك عند الخط اللي تحت.', 'رأسك عند الخط العلوي وقدماك عند الخط السفلي.', 'Head at the top line, feet at the bottom line.')}</p>
+${b.noCam ? `<div class="row" style="gap:8px"><label class="btn" style="flex:1;cursor:pointer">${icon('camera', 18)}<span>${L('الكاميرا', 'الكاميرا', 'Camera')}</span><input type="file" accept="image/*" capture="environment" class="sr" data-c="bcPick"></label>${pick}</div>` : `${btn(L('صوّر بعد 10 ثواني', 'التقط بعد 10 ثوانٍ', 'Take it in 10 seconds'), 'bcTimer', '', 'timer')}<div class="row" style="gap:8px">${btn(L('اقلب الكاميرا', 'اقلب الكاميرا', 'Flip camera'), 'bcFlip', 'ghost sm', 'swap', 'style="flex:1;width:auto"')}${pick}</div>`}`; }
+    if (b.step === 'look') return hdr + `<b>${b.i + 1}/4 · ${NAME[v]()}</b><img src="${b.ph[v]}" alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:var(--r-sm)"><div class="row" style="gap:8px">${btn(L('تمام', 'تم', 'Looks good'), 'bcNext', '', 'check', 'style="flex:2;width:auto"')}${btn(L('أعدها', 'أعدها', 'Retake'), 'bcRetake', 'ghost', '', `data-v="${v}" style="flex:1;width:auto"`)}</div>`;
+    if (b.step === 'send') return hdr + `<p class="p">${L('راجع الصور الأربعة قبل ما تبعت.', 'راجع الصور الأربع قبل الإرسال.', 'Check the four photos before sending.')}</p>${Object.keys(b.redo).length ? `<div class="card tight"><b style="font-size:14px">${L('محتاجين نعيد دول، والمحاولة ما اتحسبتش:', 'نحتاج إلى إعادة هذه، ولم تُحتسب المحاولة:', 'These need a retake; the try was not counted:')}</b>${VIEWS.filter(x => b.redo[x]).map(x => `<p class="p sm">${NAME[x]()}: ${(WHY[b.redo[x]] || (() => L('مش واضحة', 'غير واضحة', 'not clear')))()}</p>`).join('')}</div>` : ''}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${VIEWS.map(x => `<button type="button" data-a="bcRetake" data-v="${x}" style="background:none;border:${b.redo[x] ? '2px solid var(--err)' : '1px solid var(--line)'};border-radius:var(--r-sm);padding:4px;color:var(--text);cursor:pointer"><img src="${b.ph[x]}" alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block"><span class="p xs">${NAME[x]()} · ${L('أعدها', 'أعدها', 'Retake')}</span></button>`).join('')}</div>
+${btn(L('حلّل الصور', 'حلّل الصور', 'Analyse'), 'bcSend', '', 'spark', left && !Object.keys(b.redo).length ? '' : 'disabled')}<p class="p xs center">${L('الصور بتتبعت لخدمة ذكاء اصطناعي للتحليل، وإحنا مش بنحفظها عندنا.', 'تُرسل الصور إلى خدمة ذكاء اصطناعي للتحليل، ولا نحتفظ بها لدينا.', 'The photos go to an AI service for the analysis. We do not keep them.')}</p>`;
+    const old = b.old && b.old.photos;
+    return hdr + (b.show && b.show.res ? result(b, b.show.res, b.show.at) : '') + `<div class="card" style="gap:12px"><div class="row"><h2 class="grow">${L('4 صور بنفس الطريقة كل مرة', '4 صور بالطريقة نفسها كل مرة', 'Four photos, taken the same way')}</h2>${tag(LF('فاضل {0} من {1}', 'متبقٍ {0} من {1}', '{0} of {1} left', [left, BODY_PER_MONTH]))}</div>${RULES().map((t, i) => `<div class="row" style="gap:8px;align-items:flex-start"><span class="num p sm">${i + 1}</span><span class="p sm grow">${t}</span></div>`).join('')}
+${old ? `<p class="p sm">${L('هتشوف صورتك اللي فاتت شفافة على الشاشة عشان تقف نفس الوقفة.', 'سترى صورتك السابقة شفافة على الشاشة لتقف الوضعية نفسها.', 'Your last photo shows faintly on the screen so you can match it.')}</p>` : ''}${left ? btn(n ? L('كمّل التصوير', 'أكمل التصوير', 'Continue') : L('ابدأ التصوير', 'ابدأ التصوير', 'Start'), 'bcStart', '', 'camera') : `<p class="p">${errText('month')}</p>`}
+<p class="p xs">${L('التحليل بيقول تركّز على أنهي عضلات. مش بيقيس سنتيمترات ولا نسبة دهون.', 'يوضح التحليل العضلات التي تركّز عليها. لا يقيس سنتيمترات ولا نسبة دهون.', 'It tells you which muscles to focus on. It does not measure centimetres or body fat.')}</p>${old ? btn(L('امسح صوري من الموبايل', 'احذف صوري من الهاتف', 'Delete my photos from this phone'), 'bcDel', 'ghost sm') : ''}</div>`;
+  }, mount: () => { const b = V.bc; if (b && b.step === 'cap' && !b.noCam) { if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) camOn(b); else { b.noCam = true; setTimeout(rerender); } } }
+});
+const toView = i => { const b = st(); b.i = i; b.step = 'cap'; rerender(); };
+act('bcStart', () => { const b = st(), i = nextView(b); if (i < 0) { b.step = 'send'; rerender(); } else toView(i); });
+act('bcNext', () => { const b = st(), bad = VIEWS.findIndex(v => b.redo[v]), i = bad >= 0 ? bad : nextView(b); if (i < 0) { b.step = 'send'; rerender(); } else toView(i); });
+act('bcRetake', el => toView(VIEWS.indexOf(el.dataset.v)));
+act('bcGhost', () => { const b = st(); b.ghost = b.ghost === false; rerender(); });
+act('bcFlip', () => { face = face === 'user' ? 'environment' : 'user'; camOff(); rerender(); });
+act('bcTimer', () => {
+  if (tick || !cam) return; let left = 10; const show = () => { const c = document.getElementById('bcCount'); if (c) c.textContent = left || ''; }; show();
+  tick = setInterval(() => { left--; show(); if (left && left <= 3) buzz([30]); if (left > 0) return; clearInterval(tick); tick = null; const v = document.getElementById('bcVid'); if (!v || !v.videoWidth) return; const img = grab(v, v.videoWidth, v.videoHeight); ping(); took(img); }, 1000);
+});
+act('bcPick', async el => { const f = el.files && el.files[0]; el.value = ''; if (!f) return; const url = URL.createObjectURL(f); try { const i = await new Promise((ok, no) => { const x = new Image(); x.onload = () => ok(x); x.onerror = no; x.src = url; }); took(grab(i, i.naturalWidth, i.naturalHeight)); } catch (e) { toast(L('ما قدرناش نفتح الصورة', 'تعذر فتح الصورة', 'Could not open the photo')); } finally { URL.revokeObjectURL(url); } });
+act('bcSend', async () => {
+  const b = st(); if (b.step !== 'send' || nextView(b) >= 0) return; b.step = 'busy'; rerender(); const old = b.old && b.old.photos ? b.old : null, at = Date.now();
+  try { const r = await ask('body', { photos: b.ph, before: old ? old.photos : null, days: old ? Math.round((at - old.at) / 864e5) : 0, age: Number(db.profile.age) }, AI.bodyEndpoint);
+    const res = { strong: r.strong || [], focus: r.focus || [], compare: r.compare || '', note: r.note || '' }, set = { at, photos: b.ph, res }; putSet(b.uid, set).catch(() => toast(L('الصور ما اتحفظتش على الموبايل', 'لم تُحفظ الصور على الهاتف', 'The photos were not saved on this phone'))); Object.assign(b, { old: set, show: set, ph: {}, redo: {}, i: 0, step: 'intro' });
+  } catch (e) { b.step = 'send'; const rt = e.code === 'retake' && e.data && e.data.retake; if (rt && rt.length) { b.redo = Object.fromEntries(rt.map(x => [x.view, x.why])); toast(L('فيه صور محتاجة تتعاد', 'بعض الصور تحتاج إلى إعادة', 'Some photos need a retake'), 2800); } else toast(e.code === 'retake' ? L('ما قدرناش نحلل الصور دي. المحاولة ما اتحسبتش.', 'تعذر تحليل هذه الصور. لم تُحتسب المحاولة.', 'We could not analyse these photos. The try was not counted.') : errText(e.code), 3200); }
+  if (location.hash.startsWith('#/bodycheck')) rerender();
+});
+act('bcDel', () => confirmSheet(L('تمسح صورك من الموبايل؟', 'هل تحذف صورك من الهاتف؟', 'Delete your photos from this phone?'), L('المقارنة الجاية هتبدأ من الأول.', 'ستبدأ المقارنة القادمة من جديد.', 'The next comparison starts over.'), L('امسح', 'احذف', 'Delete'), L('سيبها', 'إبقاء', 'Keep'), () => { const b = st(); delSet(b.uid).then(() => { b.old = b.show = null; rerender(); }).catch(() => toast(L('ما اتمسحتش', 'لم تُحذف', 'Not deleted'))); }, true));

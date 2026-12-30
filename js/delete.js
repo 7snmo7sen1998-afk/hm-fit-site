@@ -5,27 +5,34 @@
 import { S, db, signInGoogle, signInApple, signOut } from './store.js';
 import { L } from './i18n.js';
 import { isNative } from './billing.js';
+import { hasPassword, passAgain } from './mail.js';
 const PROFILE_BLANK = { name: '', email: '', height: '', weight: '', goal: '', photo: '', region: '', lang: '', food: '', theme: '' };
 async function wipeCloud(uid, email) {
   const fs = window.firebase.firestore(); const ref = fs.collection('users').doc(uid);
   await ref.collection('data').doc('main').delete();
   try { const ph = await ref.collection('photos').get(); await Promise.all(ph.docs.map(d => d.ref.delete())); } catch (e) { } // progress photos saved online by the first version of the app
-  await ref.set(Object.assign({}, PROFILE_BLANK, { deleted: true, deletedAt: Date.now() }), { merge: true }).catch(() => { });
+  await ref.set({ gender: '', country: '', firstSeen: 0, appV: '', lastSeen: 0 }, { merge: true }).catch(() => { }); // its own write: the rule for the last one accepts only the fields it lists
+  const last = x => ref.set(Object.assign({}, PROFILE_BLANK, { deleted: true, deletedAt: Date.now() }, x), { merge: true });
+  await last({ gift: null }).catch(() => last()).catch(() => { }); // rules from before 2027 do not let the user clear the gift, so the rest is still cleared then
   await fs.collection('delreq').doc(uid).set({ uid, email: email || '', ts: Date.now() }).catch(() => { });
 }
 function wipePhone() {
   try { Object.keys(localStorage).filter(k => k.startsWith('hmfit')).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  try { indexedDB.deleteDatabase('hmfit-body'); } catch (e) { } // the body check photos
   try { const FA = isNative() && window.Capacitor.Plugins.FirebaseAuthentication; if (FA) FA.signOut().catch(() => { }); } catch (e) { }
 }
-// returns 'done' | 'cancel' | 'other' (a different account was picked, nothing deleted) | 'relogin' (the user has to sign out and in again, then press delete again) | 'error'
-export async function deleteAccount() {
+// returns 'done' | 'cancel' | 'other' (a different account was picked, nothing deleted) | 'password' (ask for the account's password and call again with it) | 'badpass' | 'relogin' (the user has to sign out and in again, then press delete again) | 'error'
+export async function deleteAccount(pass = '') {
   let u = window.firebase.auth().currentUser; if (!u) return 'error'; const uid0 = u.uid;
   // Firebase deletes a sign-in account only right after a sign-in, so sign in again first when the last one is old
   try {
     const t = await u.getIdTokenResult(); const at = Date.parse(t.authTime || 0) || 0;
     if (Date.now() - at > 4 * 60e3) {
-      const prov = ((u.providerData || [])[0] || {}).providerId;
-      if (prov === 'google.com') await signInGoogle(); else if (prov === 'apple.com') await signInApple(); else return 'relogin';
+      const ids = (u.providerData || []).map(p => p && p.providerId), prov = ids.find(p => p === 'google.com' || p === 'apple.com') || ids[0];
+      if (hasPassword(u) && prov === 'password') {
+        if (!pass) return 'password';
+        try { await passAgain(pass); } catch (e) { return /wrong-password|invalid-credential|invalid-login/.test(String(e && e.code)) ? 'badpass' : 'error'; }
+      } else if (prov === 'google.com') await signInGoogle(); else if (prov === 'apple.com') await signInApple(); else return 'relogin';
       u = window.firebase.auth().currentUser; if (!u) return 'error';
       if (u.uid !== uid0) return 'other'; // another account was picked in the sign-in window: never delete that one
     }

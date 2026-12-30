@@ -3,7 +3,7 @@
 // (Saudi, Gulf) 18.5°, Muslim World League 18° elsewhere. Times are rounded to the minute; mosques may differ by 1-3 min.
 import { db } from './store.js';
 import { L } from './i18n.js';
-// [key, eg, ar, en, lat, lon, utc offset in Ramadan, fajr angle]
+// [key, eg, ar, en, lat, lon, utc offset (used when the phone has no time zone data), fajr angle]
 export const CITIES = [
   ['cairo', 'القاهرة والجيزة', 'القاهرة والجيزة', 'Cairo & Giza', 30.044, 31.236, 2, 19.5], ['alex', 'إسكندرية', 'الإسكندرية', 'Alexandria', 31.200, 29.918, 2, 19.5],
   ['delta', 'طنطا والمنصورة', 'طنطا والمنصورة', 'Tanta & Mansoura', 30.9, 31.2, 2, 19.5], ['canal', 'بورسعيد والإسماعيلية والسويس', 'بورسعيد والإسماعيلية والسويس', 'Port Said, Ismailia, Suez', 30.6, 32.3, 2, 19.5],
@@ -14,8 +14,19 @@ export const CITIES = [
   ['dubai', 'دبي والشارقة', 'دبي والشارقة', 'Dubai & Sharjah', 25.205, 55.271, 4, 18.5], ['abudhabi', 'أبوظبي', 'أبوظبي', 'Abu Dhabi', 24.454, 54.377, 4, 18.5],
   ['kuwait', 'الكويت', 'الكويت', 'Kuwait City', 29.376, 47.977, 3, 18], ['doha', 'الدوحة', 'الدوحة', 'Doha', 25.285, 51.531, 3, 18], ['manama', 'المنامة', 'المنامة', 'Manama', 26.229, 50.586, 3, 18.5],
   ['muscat', 'مسقط', 'مسقط', 'Muscat', 23.588, 58.383, 4, 18], ['amman', 'عمّان', 'عمّان', 'Amman', 31.954, 35.911, 3, 18], ['baghdad', 'بغداد', 'بغداد', 'Baghdad', 33.315, 44.366, 3, 18],
-  ['casablanca', 'الدار البيضاء', 'الدار البيضاء', 'Casablanca', 33.573, -7.590, 1, 19], ['london', 'لندن', 'لندن', 'London', 51.507, -0.128, 0, 18], ['ny', 'نيويورك', 'نيويورك', 'New York', 40.713, -74.006, -5, 18]
+  ['casablanca', 'الدار البيضاء', 'الدار البيضاء', 'Casablanca', 33.573, -7.590, 0, 19], ['london', 'لندن', 'لندن', 'London', 51.507, -0.128, 0, 18], ['ny', 'نيويورك', 'نيويورك', 'New York', 40.713, -74.006, -5, 18]
 ];
+// Named time zones follow summer time by themselves. Casablanca stays on a fixed 0: Morocco went back to GMT for good on
+// 20 Sep 2026, and phones with older time zone data would still say +1 and show Fajr an hour late.
+const ZONE = { riyadh: 'Asia/Riyadh', jeddah: 'Asia/Riyadh', makkah: 'Asia/Riyadh', madinah: 'Asia/Riyadh', dammam: 'Asia/Riyadh', dubai: 'Asia/Dubai', abudhabi: 'Asia/Dubai', kuwait: 'Asia/Kuwait', doha: 'Asia/Qatar', manama: 'Asia/Bahrain', muscat: 'Asia/Muscat', amman: 'Asia/Amman', baghdad: 'Asia/Baghdad', casablanca: '', london: 'Europe/London', ny: 'America/New_York' };
+export function cityOffset(key, date = new Date()) {
+  const c = CITIES.find(x => x[0] === key), z = key in ZONE ? ZONE[key] : 'Africa/Cairo'; if (!z) return c[6];
+  try {
+    const at = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12), p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: z, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(at)).forEach(x => { p[x.type] = Number(x.value); });
+    const o = (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - at) / 36e5; return isFinite(o) ? o : c[6];
+  } catch (e) { return c[6]; }
+}
 export const cityName = k => { const c = CITIES.find(x => x[0] === k); return c ? L(c[1], c[2], c[3]) : ''; };
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 // minutes after local midnight when the sun is `angle` degrees below the horizon (morning or evening)
@@ -37,11 +48,24 @@ function sunAt(date, lat, lon, tz, angle, evening) {
   return t;
 }
 const hm = m => { m = Math.round(m); m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+// Minutes added to match the official local table, always on the safe side: iftar never before it, Fajr never after it.
+// Casablanca was checked against the Ministry of Habous table (habous.gov.ma), every day from October to December 2026: 0 to 1 minute apart.
+const LOCAL = { casablanca: [3, -1] };
 // {iftar, fajr} as "HH:MM" for a city and day. Maghrib = sunset (0.833° below the horizon) + 2 minutes of care.
 export function dayTimes(city, date = new Date()) {
   const c = CITIES.find(x => x[0] === city); if (!c) return null;
-  const [, , , , lat, lon, tz, fa] = c; const mg = sunAt(date, lat, lon, tz, 0.833, true), fj = sunAt(date, lat, lon, tz, fa, false);
-  return mg == null || fj == null ? null : { iftar: hm(mg + 2), fajr: hm(fj) };
+  const [, , , , lat, lon, , fa] = c, tz = cityOffset(city, date), [lm, lf] = LOCAL[city] || [0, 0]; const mg = sunAt(date, lat, lon, tz, 0.833, true), fj = sunAt(date, lat, lon, tz, fa, false);
+  return mg == null || fj == null ? null : { iftar: hm(mg + 2 + lm), fajr: hm(fj + lf) };
+}
+// is this day in Ramadan (Umm al-Qura calendar)? null when the phone cannot tell. The moon sighting can move it by a day.
+export function inRamadan(date = new Date()) {
+  try { const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { month: 'numeric' }); return f.resolvedOptions().calendar === 'islamic-umalqura' ? f.format(date) === '9' : null; } catch (e) { return null; }
+}
+// Ramadan mode was on during a Ramadan that ended at least two days ago. Someone who turned it on for other fasting days keeps it.
+export function ramadanOver(p, now = Date.now()) {
+  if (!p.ramadan) return false; const day = 864e5; if (inRamadan(new Date(now)) !== false || inRamadan(new Date(now - day)) !== false) return false;
+  const from = Math.max(p.ramAt || now - 40 * day, now - 60 * day); for (let t = now - 2 * day; t >= from; t -= day) if (inRamadan(new Date(t))) return true;
+  return false;
 }
 // today's iftar: the chosen city's, else the time typed in
 export const iftarToday = () => { const p = db.profile; const t = p.ramCity && dayTimes(p.ramCity); return t ? t.iftar : (p.iftar || '18:00'); };

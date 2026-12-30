@@ -4,7 +4,7 @@
 // Every message also lands in the in-app inbox (Firestore config/inbox, one small doc the function keeps up to date).
 import { db, save, S } from './store.js';
 import { L, lang } from './i18n.js';
-import { isPaid, hasFull } from './ent.js';
+import { plan } from './ent.js';
 import { VAPID_KEY, VERSION_CODE } from './config.js';
 import { go, V } from './core.js';
 
@@ -25,11 +25,11 @@ export function matches(b, me) {
   const w = a.who || 'all';
   if (w === 'paid' && me.plan === 'free') return false;
   if (w === 'free' && me.plan !== 'free') return false;
-  if ((w === 'full' || w === 'workout') && me.plan !== w) return false;
+  if (['full', 'workout', 'food'].includes(w) && me.plan !== w) return false;
   return true;
 }
 export function textFor(b, me) { const m = (b.msg && b.msg[me.lang]) || {}; const f = me.gender === 'f'; return { t: (f && m.tf) || m.t || '', b: (f && m.bf) || m.b || '' }; }
-const me = () => ({ uid: (S.user && S.user.uid) || '', lang: ['eg', 'ar', 'en'].includes(lang()) ? lang() : 'en', gender: db.profile.gender === 'f' ? 'f' : db.profile.gender === 'm' ? 'm' : '', plan: !isPaid() ? 'free' : hasFull() ? 'full' : 'workout' });
+const me = () => ({ uid: (S.user && S.user.uid) || '', lang: ['eg', 'ar', 'en'].includes(lang()) ? lang() : 'en', gender: db.profile.gender === 'f' ? 'f' : db.profile.gender === 'm' ? 'm' : '', plan: plan() });
 
 // ---------- inbox ----------
 export const inboxItems = () => inbox.filter(b => matches(b, me())).sort((x, y) => (y.sentAt || 0) - (x.sentAt || 0)).map(b => Object.assign({}, b, textFor(b, me())));

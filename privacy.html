@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0F1211">
 <title>سياسة الخصوصية | HMFit</title>
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <style>:root{--bg:#0F1211;--card:#181D1B;--line:#2C3430;--text:#EEF3EF;--muted:#9AA79F;--acc:#C8F542}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"Readex Pro",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.85;font-size:15.5px}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}header{display:flex;align-items:center;gap:10px;margin-bottom:10px}header img{width:40px;height:40px}header b{font-size:20px;letter-spacing:.02em}
@@ -21,21 +22,21 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 <div class="lang"><a href="#ar">العربية</a><a href="#en">English</a></div>
 <section id="ar">
 <h1>سياسة الخصوصية</h1>
-<p class="muted">آخر تحديث: 23 ديسمبر 2026</p>
+<p class="muted">آخر تحديث: 28 ديسمبر 2026</p>
 <p>تطبيق وموقع HMFit (hm-fit.com) من تطوير <b>HM Digital</b>. HMFit يساعدك على تسجيل تمرينك ومتابعة وزنك وتغذيتك. توضح هذه الصفحة البيانات التي نجمعها، ولماذا، ومن يمكنه رؤيتها، وكيف تحذفها.</p>
 <div class="box"><b>باختصار:</b> لا نبيع بياناتك، ولا نعرض إعلانات، ولا نشارك بياناتك مع أي جهة للتسويق. يمكنك استخدام التطبيق بدون حساب، ويمكنك حذف حسابك وكل بياناته في أي وقت.</div>
 <h2>البيانات التي نجمعها</h2>
 <ul>
-<li><b>الحساب (اختياري):</b> اسمك وبريدك الإلكتروني ومعرّف الحساب عند الدخول بجوجل أو آبل أو رابط البريد. لا نرى كلمة مرورك أبدًا.</li>
-<li><b>بياناتك الصحية واللياقة التي تدخلها بنفسك:</b> النوع والعمر والطول والوزن ومستوى النشاط والهدف وأيام التمرين ومكان الإصابة (إن اخترت وضع الإصابة) وأجهزة ناديك وقياسات الجسم وأوزانك المسجلة.</li>
+<li><b>الحساب (اختياري):</b> اسمك وبريدك الإلكتروني ومعرّف الحساب عند الدخول بجوجل أو آبل أو بالبريد وكلمة مرور. كلمة المرور تُحفظ مشفّرة لدى Google Firebase ولا نراها أبدًا. ونستنتج بلدك من المنطقة الزمنية لهاتفك، لا من موقعك.</li>
+<li><b>بياناتك الصحية واللياقة التي تدخلها بنفسك:</b> النوع والعمر والطول والوزن ومستوى النشاط والهدف وأيام التمرين ومكان الإصابة (إن اخترت وضع الإصابة) وحساسية الطعام التي تختارها وأجهزة ناديك وقياسات الجسم وأوزانك المسجلة.</li>
 <li><b>نشاطك في التطبيق:</b> روتينك وتمارينك والمجموعات والأوزان والأرقام القياسية وسجل الطعام والماء والإعدادات (اللغة ومنطقة الطعام والشكل والتذكيرات).</li>
-<li><b>الرسائل:</b> رسائلك مع المدرب (للمشتركين فقط)، والملاحظات والمشاكل التي ترسلها من «أرسل ملاحظة»، ويُرسل معها رقم نسخة التطبيق ونوع الهاتف أو المتصفح والشاشة التي كنت فيها.</li>
+<li><b>الرسائل:</b> رسائلك مع المدرب والصور التي ترسلها له بنفسك وصورة ملفك الشخصي التي تظهر له (للمشتركين فقط)، والملاحظات والمشاكل التي ترسلها من «أرسل ملاحظة»، ويُرسل معها رقم نسخة التطبيق ونوع الهاتف أو المتصفح والشاشة التي كنت فيها.</li>
 <li><b>تقارير الأعطال:</b> عند حدوث خطأ في التطبيق يُرسل نص الخطأ والشاشة وآخر أزرار ضغطتها ونوع الهاتف ونسخة التطبيق. لا يُرسل أي شيء كتبته أو سجلته.</li>
 <li><b>الاشتراك:</b> نوع باقتك وتاريخ انتهائها. الدفع داخل التطبيق يتم بالكامل عبر Google Play أو App Store، ولا نرى بيانات بطاقتك. نستخدم خدمة RevenueCat لمعرفة حالة اشتراكك من المتجر.</li>
 </ul>
 <h2>بيانات تبقى على هاتفك فقط</h2>
 <ul>
-<li><b>صور التقدم</b> تُحفظ على هاتفك فقط ولا تُرفع إلى خوادمنا.</li>
+<li><b>صور التقدم</b> تُحفظ على هاتفك فقط ولا تُرفع إلى خوادمنا، إلا صورة تختار أنت إرسالها إلى المدرب.</li>
 <li><b>الفيديوهات التي تحمّلها</b> للعمل دون إنترنت تُحفظ على هاتفك.</li>
 <li>إن استخدمت التطبيق بدون حساب، تبقى كل بياناتك على هاتفك فقط.</li>
 </ul>
@@ -83,21 +84,21 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 </section>
 <section id="en" lang="en" dir="ltr">
 <h1>Privacy Policy</h1>
-<p class="muted">Last updated: December 23, 2026</p>
+<p class="muted">Last updated: December 28, 2026</p>
 <p>The HMFit app and website (hm-fit.com) are made by <b>HM Digital</b>. HMFit helps you log workouts and track your weight and nutrition. This page explains what data we collect, why, who can see it, and how to delete it.</p>
 <div class="box"><b>In short:</b> we do not sell your data, we show no ads, and we do not share your data with anyone for marketing. You can use the app without an account, and you can delete your account and all its data at any time.</div>
 <h2>Data we collect</h2>
 <ul>
-<li><b>Account (optional):</b> your name, email address and account ID when you sign in with Google, Apple or an email link. We never see your password.</li>
-<li><b>Health and fitness data you enter:</b> sex, age, height, weight, activity level, goal, training days, injury area (if you turn on injury mode), your gym's equipment, body measurements and logged weights.</li>
+<li><b>Account (optional):</b> your name, email address and account ID when you sign in with Google, Apple, or an email and password. The password is kept, hashed, by Google Firebase and we never see it. We work out your country from your phone's time zone, not from your location.</li>
+<li><b>Health and fitness data you enter:</b> sex, age, height, weight, activity level, goal, training days, injury area (if you turn on injury mode), the food allergies you pick, your gym's equipment, body measurements and logged weights.</li>
 <li><b>App activity:</b> your routine, exercises, sets, weights, personal records, food and water log, and settings (language, food region, theme, reminders).</li>
-<li><b>Messages:</b> your chat with the coach (subscribers only) and the notes and problems you send from "Send a note", together with the app version, phone or browser type and the screen you were on.</li>
+<li><b>Messages:</b> your chat with the coach, the photos you choose to send in it and your profile picture, which the coach sees (subscribers only), and the notes and problems you send from "Send a note", together with the app version, phone or browser type and the screen you were on.</li>
 <li><b>Error reports:</b> when the app hits an error it sends the error text, the screen, the last buttons pressed, the phone type and the app version. Nothing you typed or logged is sent.</li>
 <li><b>Subscription:</b> your plan and its end date. In-app payments are handled entirely by Google Play or the App Store; we never see your card. We use RevenueCat to read your subscription status from the store.</li>
 </ul>
 <h2>Data that stays on your phone</h2>
 <ul>
-<li><b>Progress photos</b> are kept on your phone only and are never uploaded.</li>
+<li><b>Progress photos</b> are kept on your phone only and are never uploaded, except a photo you choose to send to the coach.</li>
 <li><b>Videos you download</b> for offline use are stored on your phone.</li>
 <li>If you use the app without an account, all your data stays on your phone.</li>
 </ul>

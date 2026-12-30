@@ -36,28 +36,38 @@ export const MEDIA_LOCAL = './media/';
 export const BILLING = {
   rcAndroidKey: '',
   rcIosKey: '',
-  entitlements: { full: 'full', workout: 'workout' },
+  entitlements: { full: 'full', workout: 'workout', food: 'food' },
   // product ids in Play Console / App Store Connect (prices come from the store, per country)
   products: {
     full: { m: 'full_monthly', q: 'full_quarterly', y: 'full_yearly' },
-    workout: { m: 'workout_monthly', q: 'workout_quarterly', y: 'workout_yearly' }
+    workout: { m: 'workout_monthly', q: 'workout_quarterly', y: 'workout_yearly' },
+    food: { m: 'food_monthly', q: 'food_quarterly', y: 'food_yearly' }
   }
 };
 
-// Plan list prices (shown on the website and until the store price loads; the store charges its own Play Console price).
-// Admin > Settings > Prices overrides them. USD approved Dec 23: workout 4.99 / 39.99, full 9.99 / 22.99 / 64.99.
-// 1.1.0: the workout plan gets a 3-month price too (499 EGP / $12.99). PRICE_V stamps admin saves: a save made
-// before this version is ignored, so old saved numbers can't hide the new prices.
-export const PRICE_DEFAULT = { EGP: { full: { m: 350, q: 899, y: 2499 }, workout: { m: 199, q: 499, y: 1499 } }, USD: { full: { m: 9.99, q: 22.99, y: 64.99 }, workout: { m: 4.99, q: 12.99, y: 39.99 } } };
-export const PRICE_V = 2;
+// Plan list prices: shown on the website, and in the app until the store price loads. The store always charges the price
+// set per country in Play Console / App Store Connect (docs/OWNER_STEPS.md has the table to enter there).
+// Each key is a price group (a currency, or the two USD groups): ARAB = the other Arab countries, USD = everywhere else.
+// Admin > Settings > Prices overrides them. PRICE_V stamps admin saves: a save made before this version is ignored.
+const one = (m, q, y) => ({ workout: { m, q, y }, food: { m, q, y } }), group = (single, full) => ({ full: { m: full[0], q: full[1], y: full[2] }, ...one(...single) });
+const GULF = [[19.99, 49.99, 149.99], [29.99, 74.99, 199.99]];
+export const PRICE_DEFAULT = {
+  EGP: group([199, 499, 1499], [349, 899, 2499]), SAR: group(...GULF), AED: group(...GULF), QAR: group(...GULF),
+  ARAB: group([4.99, 12.99, 39.99], [7.99, 19.99, 52.99]), USD: group([6.99, 16.99, 49.99], [11.99, 29.99, 79.99])
+};
+// Egypt launch offer. The store applies it by itself (an introductory price); the website shows it only while Admin > Settings turns it on.
+// Monthly: the offer price for the first 3 months. 3 months / year: the first payment only. Then the normal price.
+export const OFFER_DEFAULT = { EGP: group([149, 379, 1099], [249, 649, 1799]) };
+export const PRICE_V = 3;
 
 // Paid AI features run on a server you control. Leave '' and the screens show "coming soon".
 export const AI = {
-  photoEndpoint: '',   // POST image -> {name, kcal, p, c, f, unit}
-  coachEndpoint: '',   // POST {messages, context} -> {reply}
-  bodyEndpoint: ''     // POST body photo -> {focus:[muscle keys], text} (smart coach body check, both paid plans)
+  // all three are the address of the same function (exports.ai in firebase/functions/index.js); empty = that feature is off
+  photoEndpoint: '',
+  coachEndpoint: '',   // while empty, the coach chat goes to the team as before
+  bodyEndpoint: ''
 };
-export const PHOTO_PER_DAY = 3;
+export const PHOTO_PER_DAY = 5, FOOD_CHARS = 200, COACH_PER_DAY = 3, COACH_CHARS = 300, BODY_PER_MONTH = 2; // the server has the same limits and decides (firebase/functions/ai.js)
 export const WA_SUPPORT = '';           // optional WhatsApp number for website support (never shown in store apps)
 export const PRIVACY_URL = 'https://hm-fit.com/privacy.html';
 export const TERMS_URL = 'https://hm-fit.com/terms.html';

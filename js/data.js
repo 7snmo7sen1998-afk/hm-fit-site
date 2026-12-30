@@ -1,4 +1,4 @@
-// Exercise library (196) + foods (179). Loaded once from ./data.
+// Exercise library (322) + foods (179). Loaded once from ./data.
 import { lang, food, L, tx, isArabic } from './i18n.js';
 export const D = { ex: null, all: null, byId: {}, byName: {}, groups: [], merged: {}, desc: {}, foods: [], foodById: {}, over: {} };
 export async function loadData() {
@@ -27,13 +27,26 @@ export async function loadDesc(l = lang()) {
   D.desc[l] = Object.assign({}, d || {}, (D.over.desc && D.over.desc[l]) || {});
   return D.desc[l];
 }
+// the user's own exercises (P2-5): db.myEx = [{ id, key, n, g, eq }]. key = the name it was made with, its history stays under it when it is renamed.
+// They are kept out of D.ex, so the automatic program and the injury replacements never pick them.
+D.mine = []; let mineSig = '';
+export function useMine(list) {
+  const sig = JSON.stringify(list || []); if (sig === mineSig || !D.all) return; mineSig = sig;
+  D.mine.forEach(e => { if (D.byId[e.id] === e) delete D.byId[e.id]; if (D.byName[e.n.eg] === e) delete D.byName[e.n.eg]; });
+  D.mine = (Array.isArray(list) ? list : []).filter(x => x && /^u[a-z0-9]+$/.test(x.id) && x.key && !x.del && D.groups.some(g => g.key === x.g)).map(x => { const n = String(x.n || x.key); return { id: x.id, own: true, n: { eg: x.key, ar: n, en: n }, g: x.g, eq: EQ_NAMES[x.eq] ? x.eq : 'bw', pat: '', cmp: false, mp: [], ms: [], alt: D.ex.filter(e => e.g === x.g).slice(0, 8).map(e => e.id) }; });
+  D.mine.forEach(e => { D.byId[e.id] = e; if (!D.byName[e.n.eg]) D.byName[e.n.eg] = e; });
+}
 // an exercise stored in an old program by its Egyptian name still resolves
 export const exFind = key => { const k = String(key || '').replace(/#pl$/, ''); return D.byId[k] || D.byName[k] || null; };
 // 2.4.0: exercise names show in English in Egyptian and Arabic too (descriptions and muscle names stay in the app language)
 export const exName = e => e ? (isArabic() ? e.n.en : (tx('ex:' + e.id) || e.n[lang()] || e.n.en)) : '';
 export const exKey = e => e.n.eg; // weights/history are keyed by the Egyptian name (same as the old app)
 export const groupName = k => { const g = D.groups.find(x => x.key === k); return g ? (tx('group:' + k) || g.n[lang()] || (isArabic() ? g.n.ar : g.n.en)) : k; };
-export const EQ_NAMES = { bar: ['بار', 'بار', 'Barbell'], db: ['دمبل', 'دمبل', 'Dumbbell'], machine: ['جهاز', 'جهاز', 'Machine'], cable: ['كابل', 'كابل', 'Cable'], bw: ['وزن جسم', 'وزن الجسم', 'Bodyweight'], smith: ['سميث', 'سميث', 'Smith'], band: ['أستيك', 'شريط مقاومة', 'Band'], kb: ['كيتل بل', 'كيتل بل', 'Kettlebell'] };
+// the exact part an exercise trains (upper chest, side shoulder ...). A swap is only ever offered inside the same part.
+export const partsOf = g => { const x = D.groups.find(z => z.key === g); return (x && x.parts) || []; };
+export const partName = k => { for (const g of D.groups) { const p = (g.parts || []).find(z => z.key === k); if (p) return p.n[lang()] || (isArabic() ? p.n.ar : p.n.en); } return ''; };
+export const partTag = e => e && e.sub && partsOf(e.g).length > 1 ? partName(e.sub) : ''; // empty when the muscle has one part only
+export const EQ_NAMES = { bar: ['بار', 'بار', 'Barbell'], db: ['دمبل', 'دمبل', 'Dumbbell'], machine: ['جهاز', 'جهاز', 'Machine'], cable: ['كابل', 'كابل', 'Cable'], bw: ['وزن جسم', 'وزن الجسم', 'Bodyweight'], smith: ['سميث', 'سميث', 'Smith'], band: ['أستيك', 'شريط مقاومة', 'Band'], kb: ['كيتل بل', 'كيتل بل', 'Kettlebell'], other: ['أداة تانية', 'أداة أخرى', 'Other'] };
 export const eqName = k => { const a = EQ_NAMES[k] || [k, k, k]; return L(a[0], a[1], a[2]); };
 // foods for the user's food region. swap-only items (kabsa in Egypt) appear only in swap lists.
 const ED = { eg: 'eg', gulf: 'gulf', intl: 'intl' };
@@ -44,3 +57,7 @@ export function foodsFor(forSwap = false, region = food()) {
 export const foodName = (f, region = food()) => f ? (tx('food:' + f.id) || (!isArabic() ? f.n.en : (region === 'gulf' ? f.n.gulf : (region === 'intl' ? (f.n.gulf || f.n.eg) : f.n.eg)))) : '';
 export const foodState = f => f ? (isArabic() ? f.st.ar : f.st.en) : '';
 export const foodMeasure = f => f ? (isArabic() ? f.m.ar : f.m.en) : '';
+// search text: Arabic letters people type in more than one way count as the same letter, and marks are ignored
+export const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim().replace(/(^| )(ال)?ارز(?= |$)/g, '$1$2رز');
+// every typed word is somewhere in one of the names
+export const finds = (q, names) => { const w = norm(q).split(' ').filter(Boolean); return !w.length || names.some(x => { const t = norm(x); return w.every(z => t.includes(z)); }); };

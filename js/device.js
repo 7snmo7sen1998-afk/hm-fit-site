@@ -4,6 +4,8 @@ import { L } from './i18n.js';
 import { isNative } from './billing.js';
 import { toast } from './ui.js';
 import { iftarToday, fajrToday } from './ramadan.js';
+import { suppRems, suppName } from './supps.js';
+import { hasFood } from './ent.js';
 const P = k => (isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins[k]) || null;
 // ---------- screen stays on during a workout ----------
 let wantOn = false, isOn = false, lock = null;
@@ -58,7 +60,7 @@ export async function askExact() {
   const N = LN(); if (!N || !N.checkExactNotificationSetting || window.Capacitor.getPlatform() !== 'android') return true;
   try { const r = await N.checkExactNotificationSetting(); if (r.exact_alarm === 'granted') return true; await N.changeExactNotificationSetting(); return (await N.checkExactNotificationSetting()).exact_alarm === 'granted'; } catch (e) { return true; }
 }
-const REST_ID = 300, LONG = 28; // ids: 1-99 workout days, 101-199 weigh-ins, 201-224 water (daily, repeating), 300 rest
+const REST_ID = 300, LONG = 28; // ids: 1-99 workout days, 101-199 weigh-ins, 201-224 water (daily, repeating), 231-249 supplements (daily, repeating), 300 rest
 const at = (d, t) => { const [h, m] = String(t).split(':').map(Number), x = new Date(d); x.setHours(h || 0, m || 0, 0, 0); return x; };
 // the next 4 weeks are planned again every time the app opens, so a day you already trained is skipped
 export function remindList(now = new Date()) {
@@ -70,6 +72,7 @@ export function remindList(now = new Date()) {
     if (r.we && wd === r.weDay && !(i === 0 && weighed)) { const t = at(d, r.weTime); if (t > now) out.push({ id: 101 + i, channelId: remCh(), title: L('وقت الوزن', 'حان وقت الوزن', 'Time to weigh in'), body: L('اتوزن قبل الفطار وسجّل الرقم.', 'تَوزّن قبل الفطور وسجّل الرقم.', 'Weigh in before breakfast and log it.'), schedule: { at: t, allowWhileIdle: true }, extra: { go: 'body' } }); }
   }
   if (r.wa) waterTimes(r).forEach((t, i) => out.push({ id: 201 + i, channelId: remCh(), title: L('اشرب مية', 'اشرب ماء', 'Drink water'), body: db.profile.ramadan ? L('كوباية مية قبل السحور.', 'كوب ماء قبل السحور.', 'A glass of water before suhoor.') : L('كوباية مية دلوقتي.', 'كوب ماء الآن.', 'A glass of water now.'), schedule: { on: { hour: t[0], minute: t[1] }, allowWhileIdle: true }, extra: { go: 'food' } }));
+  if (hasFood()) suppRems().forEach(([s, i, t]) => { const [h, m] = t.split(':').map(Number); out.push({ id: 231 + i, channelId: remCh(), title: suppName(s), body: L('ميعاد المكمل بتاعك.', 'موعد مكمّلك.', 'Time for your supplement.'), schedule: { on: { hour: h, minute: m }, allowWhileIdle: true }, extra: { go: 'supps/' + s.k } }); });
   return out;
 }
 // water: every N hours between two times, the same every day (at most 24)
@@ -125,6 +128,8 @@ export async function notifyNow(title, body, go = '') {
   try { await N.schedule({ notifications: [{ id: 400 + Math.floor(Math.random() * 90), channelId: isAndroid() ? 'coach' : undefined, title, body: body || ' ', schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true }, extra: { go } }] }); } catch (e) { }
 }
 export const setRem = o => { db.profile.rem = Object.assign(rem(), o); save(); planReminders(); };
+// Ramadan mode off: the workout reminder goes back to its time and the water reminder to the day
+export function stopRamadan() { const p = db.profile; p.ramadan = false; delete p.ramAt; const t = p.remBeforeRam; delete p.remBeforeRam; setRem(t ? { time: t } : {}); }
 // ---------- sharing ----------
 const copied = t => { try { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => { }); } catch (e) { } toast(L('اتنسخ', 'تم النسخ', 'Copied')); };
 export async function shareText({ title = 'HMFit', text = '', url = '' }) {
