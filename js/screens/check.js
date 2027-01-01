@@ -7,7 +7,7 @@ import { icon, esc, btn, toast, lockpanel, confirmSheet, tag } from '../ui.js';
 import { AI, BODY_PER_MONTH } from '../config.js';
 import { feat } from '../remote.js';
 import { partName } from '../data.js';
-import { hasWorkout } from '../ent.js';
+import { trainAI } from '../ent.js';
 import { ping, buzz } from '../device.js';
 import { ask, leftOf, errText, propose, draw } from '../ai.js';
 import { sugCard } from './coach.js';
@@ -43,7 +43,7 @@ ${r.focus.map((f, i) => { const id = 'body' + at + ':' + i; f.s = f.s && f.s.don
 route('bodycheck', {
   full: true, render: () => {
     const hdr = `<div class="row"><button type="button" class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><h2 class="grow">${L('تحليل الجسم', 'تحليل الجسم', 'Body check')}</h2></div>`;
-    if (!hasWorkout()) return hdr + lockpanel(L('تحليل الجسم مع باقات التمرين', 'تحليل الجسم مع باقات التمرين', 'Body check comes with the training plans'), '', L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
+    if (!trainAI()) return hdr + lockpanel(L('تحليل الجسم مع الكوتش الذكي', 'تحليل الجسم مع المدرب الذكي', 'The body check comes with the smart coach'), '', L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
     if (!AI.bodyEndpoint || !feat('bodyCheck', true)) return hdr + `<div class="card"><p class="p">${L('تحليل الجسم جاي قريب.', 'تحليل الجسم قريبًا.', 'Body check is coming soon.')}</p></div>`;
     if (!S.user) return hdr + `<div class="card"><p class="p">${errText('signin')}</p>${btn(L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', '', '', 'data-v="signin"')}</div>`;
     if (!(Number(db.profile.age) >= 18)) return hdr + `<div class="card"><p class="p">${L('تحليل الجسم من 18 سنة وفوق بس. لو سنك مش مكتوب، كمّل بياناتك.', 'تحليل الجسم لمن هم 18 عامًا فأكثر فقط. إن لم يكن عمرك مسجلًا، أكمل بياناتك.', 'Body check is for adults, 18 and over. If your age is missing, complete your details.')}</p></div>`;

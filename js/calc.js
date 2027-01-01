@@ -234,34 +234,6 @@ export function targetChange() {
   return { from: { k: s.k, p: s.p }, to: { k: t.kcal, p: t.protein }, fields, dropped: !!(s.old ? n(p.kcalOverride) > 0 : s.d && !kcalAdjOf(p)), rule: !fields.length };
 }
 // ---------- programs ----------
-// [library id, sets, reps]
-export const PROGRAMS = {
-  fb_beg: { free: true, days: 3, ic: 'dumbbell', name: ['جسم كامل للمبتدئ', 'جسم كامل للمبتدئ', 'Beginner full body'], sub: ['3 أيام · 8 أسابيع', '3 أيام · 8 أسابيع', '3 days · 8 weeks'],
-    plan: [['Full A', [['e46', 3, '8-10'], ['e04', 4, '10-12'], ['e13', 4, '10-12'], ['e51', 3, '10-12'], ['e25', 3, '12-15'], ['e34', 2, '10-12'], ['e38', 2, '10-12'], ['e56', 2, '12-15'], ['e58', 2, '12-15']]],
-      ['Full B', [['e49', 3, '10-12'], ['e67', 3, '8-10'], ['e15', 4, '10-12'], ['n50', 3, '10-12'], ['e24', 3, '10-12'], ['e87', 2, '10-12'], ['e70', 2, '10-12'], ['n62', 2, '12-15'], ['e77', 2, '12-15']]],
-      ['Full C', [['n44', 3, '10-12'], ['e106', 3, '10-12'], ['n01', 2, '10-12'], ['e21', 2, '12-15'], ['e74', 2, '12-15'], ['e104', 2, '12-15'], ['e57', 2, '12-15'], ['e76', 2, '10-15'], ['e62', 2, '12-15'], ['e78', 2, '12-15']]]] },
-  girls_fb: { free: false, days: 3, ic: 'dumbbell', name: ['بنات: جسم كامل وأرداف', 'للبنات: جسم كامل وأرداف', 'Women: Full Body & Glutes', 'Women: full body & glutes'], sub: ['3 أيام · 8 أسابيع', '3 أيام · 8 أسابيع', '3 days · 8 weeks'],
-    plan: [['Glutes A', [['e55', 3, '8-12'], ['n44', 3, '10-12'], ['e13', 4, '10-12'], ['e04', 4, '10-12'], ['e104', 3, '12-15'], ['e34', 2, '10-12'], ['e38', 2, '10-12'], ['e56', 2, '12-15'], ['e58', 2, '12-15']]],
-      ['Glutes B', [['e53', 3, '8-10'], ['e71', 3, '10-12'], ['e15', 4, '10-12'], ['e67', 3, '8-12'], ['e22', 3, '10-12'], ['e87', 2, '10-12'], ['e70', 2, '10-12'], ['n62', 2, '12-15'], ['e77', 2, '12-15']]],
-      ['Glutes C', [['e49', 3, '10-12'], ['e106', 2, '10-12'], ['e51', 3, '10-12'], ['n01', 2, '10-12'], ['e25', 3, '12-15'], ['e21', 2, '12-15'], ['e74', 2, '12-15'], ['e57', 2, '12-15'], ['e62', 2, '12-15'], ['e76', 2, '10-15'], ['e78', 2, '12-15']]]] },
-  ul4: { free: false, days: 4, ic: 'dumbbell', name: ['Upper / Lower', 'Upper / Lower', 'Upper / Lower'], sub: ['4 أيام · متوسط', '4 أيام · متوسط', '4 days · intermediate'],
-    plan: [['Upper A', [['e01', 4, '6-8'], ['e13', 3, '8-10'], ['e22', 3, '8-10'], ['e15', 3, '10-12'], ['e03', 2, '8-12'], ['e25', 2, '12-15'], ['e34', 2, '10-12'], ['e38', 2, '10-12'], ['e77', 2, '12-15']]],
-      ['Lower A', [['e46', 4, '6-8'], ['e53', 4, '8-10'], ['e71', 3, '8-10'], ['e104', 2, '12-15'], ['e21', 2, '12-15'], ['e56', 3, '10-15'], ['e59', 2, '10-12']]],
-      ['Upper B', [['e67', 4, '8-10'], ['e16', 2, '8-10'], ['e100', 2, '10-12'], ['e74', 3, '12-15'], ['e26', 2, '12-15'], ['e70', 3, '10-12'], ['e87', 3, '10-12'], ['e76', 3, '10-15'], ['e78', 2, '12-15']]],
-      ['Lower B', [['e55', 4, '8-10'], ['e48', 3, '10-12'], ['e50', 2, '12-15'], ['e52', 3, '10-12'], ['e57', 2, '12-15'], ['e61', 2, '12-15'], ['e62', 2, '12-15']]]] },
-  ppl6: { free: false, days: 6, ic: 'dumbbell', name: ['Push · Pull · Legs', 'Push · Pull · Legs', 'Push · Pull · Legs'], sub: ['6 أيام · متقدم', '6 أيام · متقدم', '6 days · advanced'],
-    plan: [['Push', [['e01', 3, '6-8'], ['e22', 4, '8-10'], ['e06', 2, '12-15'], ['e25', 3, '12-15'], ['e38', 4, '10-12'], ['e59', 3, '10-12']]],
-      ['Pull', [['e20', 3, '5-6'], ['e13', 3, '8-10'], ['e15', 3, '10-12'], ['e74', 3, '12-15'], ['e69', 3, '8-10'], ['e77', 2, '12-15']]],
-      ['Legs', [['e46', 4, '6-8'], ['e53', 3, '8-10'], ['e50', 2, '12-15'], ['e51', 3, '10-12'], ['e104', 3, '12-15'], ['e56', 4, '10-15']]],
-      ['Push 2', [['e66', 4, '6-8'], ['e03', 3, '8-10'], ['e87', 4, '10-12'], ['e26', 2, '12-15'], ['e61', 3, '12-15'], ['e62', 2, '12-15']]],
-      ['Pull 2', [['e12', 3, '6-10'], ['e16', 2, '8-10'], ['e34', 3, '10-12'], ['e76', 4, '10-15'], ['e33', 2, '10-12'], ['e78', 2, '12-15']]],
-      ['Legs 2', [['e48', 3, '8-10'], ['e71', 3, '10-12'], ['e55', 3, '8-10'], ['e105', 2, '12-15'], ['e52', 4, '10-12'], ['e57', 4, '12-15']]]] },
-  // Hassan's own program (owner accounts only, see ADMINS). Machines, 3 days. 4th item = note shown under the exercise.
-  hassan: { free: true, admin: true, days: 3, ic: 'star', name: ['تمريني: أبر · لور · فل بادي', 'تمريني: علوي · سفلي · كامل', 'My Program: Upper · Lower · Full Body', 'My program: Upper · Lower · Full'], sub: ['3 أيام · أجهزة', '3 أيام · أجهزة', '3 days · machines'],
-    plan: [['Upper', [['e04', 3, '6-10'], ['e100', 3, '8-12'], ['e14', 2, '10-12', ['قبضة محايدة', 'قبضة محايدة', 'Neutral grip']], ['e73', 2, '8-12'], ['e26', 3, '12-15'], ['e38', 2, '10-15'], ['e70', 2, '10-12']]],
-      ['Lower & Abs', [['e49', 3, '10-12', ['الرجلين عالي على الدواسة', 'القدمان أعلى المنصة', 'Feet high on the platform']], ['e51', 3, '10-12'], ['e50', 3, '12-15', ['خفيف وبطيء', 'وزن خفيف وببطء', 'Light and slow']], ['n55', 3, '8-12'], ['e57', 3, '12-15'], ['e61', 2, '10-15']]],
-      ['Full Body', [['e73', 3, '8-12'], ['e18', 3, '8-12', ['جهاز بسند صدر', 'جهاز بمسند صدر', 'Chest-supported machine']], ['e52', 3, '10-12'], ['e26', 2, '12-15'], ['n23', 2, '12-15'], ['e87', 2, '10-15'], ['n35', 2, '10-12', ['جهاز بريتشر', 'جهاز بريتشر', 'Machine preacher']]]]] }
-};
 const mkEx = (id, sets, rep, note) => { const e = D.byId[id]; const x = { id, name: e ? exKey(e) : id, muscle: e ? e.g : '', sets: Array.from({ length: sets }, () => ({ w: '', r: '' })), rep }; if (note) x.note = note; return x; };
 // "1-2 reps in reserve" on the big lifts of a day, and small muscles two by two with no rest between them, so a day stays about 60-75 minutes
 const RIR = ['سيب عدة أو اتنين في المخزون', 'اترك تكرارًا أو تكرارين في المخزون', 'Leave 1-2 reps in reserve'];
@@ -272,9 +244,56 @@ function finishDay(d) {
   for (let i = 0; i + 1 < L.length; i++) if (small(L[i]) && small(L[i + 1]) && e(L[i]).g !== e(L[i + 1]).g && L[i].sets.length === L[i + 1].sets.length) { L[i].ss = true; i++; }
   return d;
 }
-export function programFrom(key, name) {
-  const P = PROGRAMS[key], own = d => (P.admin ? d : finishDay(d));
-  return { id: uid36(), name, tpl: key, startedAt: Date.now(), days: P.plan.map(([dn, exs]) => own({ id: uid36(), name: dn, exercises: exs.map(x => mkEx(...x)) })) };
+// ---------- the 96 ready programs: 4 splits x 3 to 6 days x level x men/women, in data/programs.json (made by tools/programs.py). No AI. They still need the coach's review. ----------
+export const READY_DAYS = [3, 4, 5, 6], LEVELS = ['beg', 'mid', 'adv'];
+export const readyDays = d => Math.max(3, Math.min(6, Math.round(n(d)) || 3));
+// the splits for these answers, the most suitable one first
+export function readyList(days, level, gender) {
+  const d = readyDays(days), l = LEVELS.includes(level) ? level : 'mid', g = gender === 'f' ? 'f' : 'm';
+  return ((D.ready && D.ready.programs) || []).filter(p => p.d === d && p.l === l && p.g === g).sort((a, b) => b.best - a.best);
+}
+export const readyKey = (days, level, gender) => (readyList(days, level, gender)[0] || { k: '' }).k; // the most suitable one
+export const readyProg = key => (D.ready && D.ready.programs.find(x => x.k === key)) || null;
+export function readyFrom(key) {
+  const P = readyProg(key); if (!P) return null;
+  return { id: uid36(), name: P.n, tpl: 'r_' + key, startedAt: Date.now(), goal: (db.profile || {}).goal || '', days: P.days.map(([name, , x]) => finishDay({ id: uid36(), name, exercises: x.map(q => mkEx(...q)) })) };
+}
+// why another split suits better: 'six' (a beginner on 6 days), 'once' (a muscle trained about once a week), 'hard' (a split made for later), or ''
+export const readyWhy = P => !P || (P.best && !(P.l === 'beg' && P.d === 6)) ? '' : P.l === 'beg' && P.d === 6 ? 'six' : P.s === 'bro' || P.s === 'ppl' ? 'once' : P.l === 'beg' && ['arnold', 'pplpp', 'pp2'].includes(P.s) ? 'hard' : '';
+// ---------- before and after the workout: a short warm-up and stretches for that day's muscles, from the library ----------
+const WARM = { up: [['p115', '8'], ['n29', '15'], ['p109', '12'], ['p111', '10']], low: [['p113', '8'], ['n49', '12'], ['p074', '10'], ['p081', '12']] };
+const STRETCH = [['p125', ['chest', 'shoulders', 'biceps']], ['p114', ['back', 'shoulders', 'triceps']], ['p126', ['quads']], ['p124', ['hamstrings']], ['p113', ['glutes', 'adductors']], ['p116', ['calves']], ['p123', ['quads', 'glutes', 'abs']], ['p115', ['back', 'abs']]];
+const LOW_G = ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'];
+const okNow = id => { const e = D.byId[id], p = db.profile || {}; return !!e && !injuryBad(e, p.injury, p.injLv) && gearOk(e, db.program && db.program.home ? { home: db.program.home } : p.gear && p.gear.length ? p.gear : null); };
+const musclesOf = xs => xs.map(x => (exFind(x.id || x.name) || {}).g).filter(Boolean);
+export function warmSteps(xs) {
+  const g = musclesOf(xs), low = g.filter(k => LOW_G.includes(k)).length, up = g.filter(k => ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'traps'].includes(k)).length;
+  if (!low && !up) return []; const both = low > 1 && up > 1, a = WARM.up.filter(x => okNow(x[0])), b = WARM.low.filter(x => okNow(x[0]));
+  return both ? a.slice(0, 2).concat(b.slice(0, 2)) : low > up ? b : a;
+}
+export function stretchSteps(xs) { const g = musclesOf(xs), c = k => g.filter(z => z === k).length; return STRETCH.map(([id, m]) => [id, m.reduce((s, k) => s + c(k), 0)]).filter(x => x[1] && okNow(x[0])).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]); }
+// ---------- "keep it, change the exercises, or a new program?" ----------
+export const ASK_WEEKS = 8, ASK_AGAIN = 28;
+// the main lifts of the routine: trained 3 times or more in the last 3 weeks with nothing better than before
+export function stalled(p = db.program, now = Date.now()) {
+  const from = dateKey(now - 21 * 864e5), names = [...new Set((p ? p.days : []).flatMap(d => d.exercises.filter(x => (exFind(x.id || x.name) || {}).cmp).slice(0, 2).map(x => x.name)))]; let seen = 0; const out = [];
+  for (const name of names) for (const key of [name, name + '#pl']) { const H = exHist(key), v = h => Math.max(n(h.rm), n(h.max), n(h.reps) && !(n(h.max) > 0) ? n(h.reps) : 0), old = H.filter(h => h.k < from), cur = H.filter(h => h.k >= from); if (!old.length || cur.length < 3) continue; seen++; if (Math.max(...cur.map(v)) <= Math.max(...old.map(v))) out.push(name); }
+  return out.length >= 2 && out.length * 2 >= seen ? out : [];
+}
+// '' or why to ask: 'fit' (the days, the level or the goal changed), 'stall', 'time'
+export function progAsk(now = Date.now()) {
+  const p = db.program, u = db.profile || {}; if (!p || p.week || p.home || db.live || deloadOn() || n(p.askAt) > now) return '';
+  const P = String(p.tpl || '').startsWith('r_') ? readyProg(p.tpl.slice(2)) : null;
+  if (P && n(u.days) >= 3 && (P.d !== readyDays(u.days) || (u.level && P.l !== u.level) || (p.goal && u.goal && p.goal !== u.goal))) return 'fit';
+  const wk = (now - n(p.startedAt)) / 6048e5; if (!n(p.startedAt)) return '';
+  return wk >= 4 && stalled(p, now).length ? 'stall' : wk >= ASK_WEEKS && Object.keys(p.doneDays || {}).length >= ASK_WEEKS ? 'time' : '';
+}
+export function askLater(now = Date.now()) { const p = db.program, u = db.profile || {}; if (!p) return; p.askAt = now + ASK_AGAIN * 864e5; if (p.goal) p.goal = u.goal || p.goal; }
+// the same days, sets and reps with the closest other exercise for each part. The old exercises keep their history.
+export function freshExercises(p = db.program) {
+  const u = db.profile || {}, gear = u.gear && u.gear.length ? u.gear : null, now = new Set(p.days.flatMap(d => d.exercises.map(x => x.id))); let c = 0;
+  p.days.forEach(d => d.exercises.forEach(x => { const e = D.byId[x.id]; if (!e || x.o) return; const b = (e.alt || []).map(id => D.byId[id]).find(a => a && !now.has(a.id) && !!a.cmp === !!e.cmp && a.pat === e.pat && ['bar', 'db', 'machine', 'cable', 'smith'].includes(a.eq) && !injuryBad(a, u.injury, u.injLv) && gearOk(a, gear)); if (!b) return; now.add(b.id); x.id = b.id; x.name = exKey(b); delete x.u; x.sets.forEach(q => { q.w = ''; q.r = ''; }); c++; }));
+  p.startedAt = Date.now(); delete p.askAt; return c;
 }
 export const emptyProgram = (name, days = 3) => ({ id: uid36(), name, tpl: 'custom', startedAt: Date.now(), days: Array.from({ length: days }, (_, i) => ({ id: uid36(), name: 'Day ' + (i + 1), exercises: [] })) });
 export const newEx = id => mkEx(id, 3, '8-12');
@@ -596,9 +615,10 @@ export const planFit = (meals, tg) => { const s = totalsOf(meals.flat()), T4 = g
 // how far a day is: small up to about 2%, steep from 3.5% on
 const cost4 = r => { let s = 0; for (let m = 0; m < 4; m++) { const e = Math.abs(r[m]), o = e - 0.035; s += 2500 * e * e; if (o > 0) s += 40000 * o * o + 300 * o; } return s; };
 // rows of the day: a = share of each target in one gram, lo/hi = allowed grams, g0 = the amount in the template
+// whole eggs never grow past what eggCap gave this day
 const rowsOf = (items, T4) => items.map(x => { const f = D.foodById[x.id], st = stepOf(f), a = [f.k, f.p, f.c, f.f].map((v, m) => v / 100 / T4[m]);
   if (x.lock) return { x, st, a, lo: x.g, hi: x.g, g: x.g, g0: x.g, fix: true };
-  const hi = Math.max(st, Math.floor(Math.max(mostOf(f), x.g) / st) * st), veg = f.g === 'veg', g0 = x.g; return { x, st, a, lo: Math.min(hi, Math.max(st, Math.ceil(x.g * (veg ? 0.6 : 0.35) / st) * st)), hi: veg ? Math.min(hi, Math.max(st, Math.ceil(x.g * 1.4 / st) * st)) : hi, g: g0, g0 }; });
+  const hi = x.id === 'egg' ? x.g : Math.max(st, Math.floor(Math.max(mostOf(f), x.g) / st) * st), veg = f.g === 'veg', g0 = x.g; return { x, st, a, lo: Math.min(hi, Math.max(st, Math.ceil(x.g * (veg ? 0.6 : 0.35) / st) * st)), hi: veg ? Math.min(hi, Math.max(st, Math.ceil(x.g * 1.4 / st) * st)) : hi, g: g0, g0 }; });
 const missing = xs => { const r = [-1, -1, -1, -1]; for (const i of xs) for (let m = 0; m < 4; m++) r[m] += i.a[m] * i.g; return r; };
 // the amounts closest to the template that reach the four numbers (least squares; a food that hits its limit stays there)
 function solve(xs) {
@@ -627,9 +647,9 @@ function polish(xs) {
 }
 const fitDay = (items, T4) => { const xs = rowsOf(items, T4); solve(xs); return polish(xs); };
 // what can be added when the day is still short: [food, first amount, best meal]
-const EXTRA = [['greek_yogurt', 170, 2], ['egg_white', 99, 0], ['egg', 100, 0], ['tuna_water', 112, 3], ['chicken_breast', 100, 1], ['quraish', 100, 3], ['cottage', 113, 3], ['turkey_slices', 84, 3], ['shrimp', 100, 3], ['beef_lean', 80, 1], ['tofu', 100, 1], ['whey', 30, 2], ['rice_white', 160, 1], ['rice_basmati', 160, 1], ['potato', 150, 3], ['oats', 40, 0], ['bread_baladi', 50, 3], ['bread_ww', 60, 3], ['bread_pita_white', 60, 3], ['banana', 120, 2], ['apple', 150, 2], ['dates', 24, 2], ['almonds', 20, 2], ['peanuts', 20, 2], ['walnuts', 20, 2], ['avocado', 70, 3], ['peanut_butter', 16, 0], ['tahini', 15, 1], ['salmon', 100, 3], ['olive_oil', 7, 1], ['lentils', 150, 1], ['chickpeas', 120, 1]];
+const EXTRA = [['greek_yogurt', 170, 2], ['egg_white', 99, 0], ['tuna_water', 112, 3], ['chicken_breast', 100, 1], ['quraish', 100, 3], ['cottage', 113, 3], ['turkey_slices', 84, 3], ['shrimp', 100, 3], ['beef_lean', 80, 1], ['tofu', 100, 1], ['whey', 30, 2], ['rice_white', 160, 1], ['rice_basmati', 160, 1], ['potato', 150, 3], ['oats', 40, 0], ['bread_baladi', 50, 3], ['bread_ww', 60, 3], ['bread_pita_white', 60, 3], ['banana', 120, 2], ['apple', 150, 2], ['dates', 24, 2], ['almonds', 20, 2], ['peanuts', 20, 2], ['walnuts', 20, 2], ['avocado', 70, 3], ['peanut_butter', 16, 0], ['tahini', 15, 1], ['salmon', 100, 3], ['olive_oil', 7, 1], ['lentils', 150, 1], ['chickpeas', 120, 1]];
 // an allergy removed a whole group (all dairy): protein food for protein food, anything else for fruit or starch
-const INSTEAD = { prot: ['turkey_slices', 'tuna_water', 'chicken_breast', 'egg', 'shrimp', 'beef_lean', 'tofu', 'camel', 'gizzards', 'lentils', 'chickpeas', 'whey'], other: ['apple', 'orange', 'banana', 'oats', 'potato', 'rice_white', 'rice_basmati', 'olive_oil', 'almonds'] };
+const INSTEAD = { prot: ['turkey_slices', 'tuna_water', 'chicken_breast', 'shrimp', 'beef_lean', 'tofu', 'camel', 'gizzards', 'lentils', 'chickpeas', 'whey'], other: ['apple', 'orange', 'banana', 'oats', 'potato', 'rice_white', 'rice_basmati', 'olive_oil', 'almonds'] };
 function safeFor(x, used, region) {
   const s = swapList(x.id, x.g, region).find(y => !used.has(y.id)) || null; if (s) return { id: s.id, g: s.g };
   const f = D.foodById[x.id], ok = new Set(foodsFor(true, region).map(z => z.id)), prot = isProt(f) || f.g === 'dairy'; const id = INSTEAD[prot ? 'prot' : 'other'].find(z => ok.has(z) && !isBlocked(z) && !used.has(z)); if (!id) return null;
@@ -637,17 +657,38 @@ function safeFor(x, used, region) {
 }
 // the meal an added food goes to when its usual one is not used
 const slotFor = (m, slots) => slots.includes(m) ? m : m === 2 ? slots[slots.length - 1] : slots[0];
+// ---- whole eggs (owner's decision): at most 7 a week and 2 a day in the plan, the rest are whites. With diabetes or high cholesterol: 3 a week, 1 a day.
+export const EGGS = { week: 7, day: 2, lowWeek: 3, lowDay: 1 }, EGG_IN = { shakshuka: 2 }; // a plate of shakshuka counts as 2
+const lowEgg = () => !!(db.profile && db.profile.lowEgg);
+const eggsOf = xs => xs.reduce((s, x) => s + (x.id === 'egg' ? x.g / 50 : EGG_IN[x.id] || 0), 0);
+// the eggs of each day of the week: every day that has eggs gets one first, then a second one while the week allows it
+function eggWeek(dayOf) {
+  const lo = lowEgg(), days = [0, 1, 2, 3, 4, 5, 6].map(d => dayOf(d).flat()), out = days.map(() => 0); let left = lo ? EGGS.lowWeek : EGGS.week;
+  if (!lo) days.forEach((xs, d) => { const q = xs.reduce((a, x) => a + (EGG_IN[x.id] || 0), 0); left -= q; if (q) out[d] = -1; }); // the dish already is that day's eggs
+  for (let turn = 1; turn <= (lo ? EGGS.lowDay : EGGS.day); turn++) days.forEach((xs, d) => { const e = xs.reduce((a, x) => a + (x.id === 'egg' ? x.g / 50 : 0), 0); if (left > 0 && out[d] >= 0 && out[d] === turn - 1 && e >= turn) { out[d] = turn; left--; } });
+  return out.map(x => Math.max(0, x));
+}
+function eggCap(meals, allow, region) {
+  let left = allow; const pool = new Set(foodsFor(true, region).map(f => f.id));
+  return meals.map(ms => { const out = [], add = (id, g) => { const o = out.find(y => y.id === id); if (o) o.g += g; else out.push({ id, g }); };
+    ms.forEach(x => {
+      if (EGG_IN[x.id] && lowEgg()) { const id = ['ful', 'quraish', 'cottage'].find(z => pool.has(z) && !isBlocked(z) && !ms.some(y => y.id === z)); return id ? add(id, id === 'ful' ? 170 : 150) : add('egg_white', 99); }
+      if (x.id !== 'egg') return add(x.id, x.g);
+      const q = Math.round(x.g / 50), yes = Math.min(q, left); left -= yes; if (yes) add('egg', yes * 50); if (q > yes) add('egg_white', (q - yes) * 33 + (yes ? 0 : 33)); });
+    return out; });
+}
 const planCache = new Map();
 const copy = ms => ms.map(m => m.map(x => ({ id: x.id, g: x.g })));
 export function planDay(dayIdx, tg, region = food()) {
   const ramadan = !!(db.profile && db.profile.ramadan), low = tg && tg.diet === 'low', base = ramadan ? TR : low ? TL : T, tpl = base[region] || base.eg, d = ((dayIdx % 7) + 7) % 7, count = mealCount(), slots = mealSlots();
-  let meals = [0, 1, 2, 3].map(m => (tpl[d * 4 + m] || []).map(([id, g]) => ({ id, g })).filter(x => D.foodById[x.id] && x.g > 0));
+  const raw = d => [0, 1, 2, 3].map(m => (tpl[d * 4 + m] || []).map(([id, g]) => ({ id, g })).filter(x => D.foodById[x.id] && x.g > 0)), dayOf = d => mealsFor(raw(d), count, ramadan, low, d, region);
   const block = [...blockedSet()].sort();
-  const key = tg && tg.kcal ? [region, ramadan, count, low, d, tg.kcal, tg.protein, tg.fat || '', tg.carbs || '', block.join(), D.foods.length, D.foods.reduce((s, f) => s + f.k + f.p * 7 + f.f * 3 + f.c * 2, 0)].join('|') : ''; // the last part changes when the admin edits a food
+  const key = tg && tg.kcal ? [region, ramadan, count, low, lowEgg(), d, tg.kcal, tg.protein, tg.fat || '', tg.carbs || '', block.join(), D.foods.length, D.foods.reduce((s, f) => s + f.k + f.p * 7 + f.f * 3 + f.c * 2, 0)].join('|') : ''; // the last part changes when the admin edits a food
   if (key && planCache.has(key)) return copy(planCache.get(key));
-  meals = mealsFor(meals, count, ramadan, low, d, region);
+  let meals = dayOf(d);
   if (block.length) { const used = new Set(meals.flat().map(x => x.id)); meals = meals.map(ms => ms.map(x => { if (!isBlocked(x.id)) return x; const s = safeFor(x, used, region); if (s) used.add(s.id); return s; }).filter(Boolean)); // many allergies at once: a meal is never left empty
     meals = meals.map((ms, m) => { if (ms.length || !slots.includes(m)) return ms; const id = ['potato', 'rice_white', 'chicken_breast', 'apple'].find(z => !isBlocked(z)); return id ? [{ id, g: 150 }] : ms; }); }
+  if (!isBlocked('egg')) meals = eggCap(meals, eggWeek(dayOf)[d], region);
   if (key) {
     const T4 = goalOf(tg), pool = new Set(foodsFor(true, region).map(f => f.id)), base0 = copy(meals); let cost = fitDay(meals.flat(), T4), tpl0 = base0;
     // still off: add one food, or take one away, whichever helps most (up to 5 times)
@@ -685,7 +726,7 @@ const goodSwap = (x, y) => { const a = D.foodById[x.id], b = y && D.foodById[y.i
 // every food of the same kind from this region, closest in the other numbers first
 export function swapList(id, grams, region = food()) {
   const a = D.foodById[id]; if (!a) return []; const kind = kindOf(a), was = ['p', 'c', 'f'].map(m => a[m] * grams / 100);
-  return foodsFor(true, region).filter(f => f.id !== id && kindOf(f) === kind && !isBlocked(f.id)).map(f => {
+  return foodsFor(true, region).filter(f => f.id !== id && f.id !== 'egg' && !(EGG_IN[f.id] && lowEgg()) && kindOf(f) === kind && !isBlocked(f.id)) /* whole eggs come from the plan only, so the week stays inside its limit */.map(f => {
     const g = swapGrams(a, grams, f), v = ['p', 'c', 'f'].map(m => f[m] * g / 100);
     return { id: f.id, g, k: Math.round(f.k * g / 100), p: Math.round(v[0] * 10) / 10, c: Math.round(v[1]), f: Math.round(v[2]), d: Math.abs(v[0] - was[0]) * 4 + Math.abs(v[1] - was[1]) * 4 + Math.abs(v[2] - was[2]) * 9 };
   }).filter(x => x.g > 0 && (kind === 'veg' || D.foodById[x.id][MAIN[kind]] * x.g / 100 <= a[MAIN[kind]] * grams / 100 * 1.35 + 4)).sort((x, y) => x.d - y.d); // a food whose smallest portion is far more than what it replaces is left out
@@ -734,7 +775,11 @@ export function setSwap(dayIdx, mi, ii, to, tg, region = food(), done = []) {
 // weekly shopping list: { id: { g, raw } }. raw = a cooked weight turned into what to buy.
 // Dry goods: calories of the cooked food / calories of the dry one (USDA), because cooking only adds water. Meat and fish lose about a quarter of their weight.
 const DRY = { rice_white: 0.36, rice_basmati: 0.36, rice_brown: 0.31, bulgur: 0.24, freekeh: 0.36, jareesh: 0.33, pasta: 0.43, vermicelli: 0.43, couscous: 0.3, quinoa: 0.33, lentils: 0.33, chickpeas: 0.43, white_beans: 0.42, black_beans: 0.39 };
-export const buyWeight = (f, g) => f.st.en !== 'cooked' ? { g, raw: false } : DRY[f.id] ? { g: g * DRY[f.id], raw: true } : f.g.startsWith('prot_') ? { g: g / 0.75, raw: true } : { g, raw: false };
+// boiled or roasted vegetables lose about a tenth; leaves (spinach, molokhia) shrink too differently to give one number
+const VEG_COOK = ['potato', 'sweet_potato', 'corn', 'zucchini', 'eggplant', 'okra', 'cabbage', 'cauliflower', 'broccoli', 'green_beans', 'peas', 'asparagus'];
+export const buyWeight = (f, g) => f.st.en !== 'cooked' ? { g, raw: false } : DRY[f.id] ? { g: g * DRY[f.id], raw: true } : f.g.startsWith('prot_') ? { g: g / 0.75, raw: true } : VEG_COOK.includes(f.id) ? { g: g / 0.9, raw: true } : { g, raw: false };
+// the weight before cooking, for the plan screen: 0 = the food is not weighed cooked, or there is no good number
+export const beforeCooking = (f, g) => { const b = f ? buyWeight(f, g) : null; return b && b.raw ? Math.round(b.g / 5) * 5 : 0; };
 export function shoppingList(tg, region = food(), weeks = 1) {
   const tot = {};
   for (let d = 0; d < 7; d++) planDayWithSwaps(d, tg, region).flat().forEach(x => { tot[x.id] = (tot[x.id] || 0) + x.g * weeks; });

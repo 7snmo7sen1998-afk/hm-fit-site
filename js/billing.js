@@ -20,7 +20,7 @@ export async function billingLogin(uid) { const P = RC(); if (ready && P && uid)
 function fromInfo(info) {
   const a = (info && info.entitlements && info.entitlements.active) || {};
   const E = BILLING.entitlements; subs = (info && info.activeSubscriptions) || [];
-  if (a[E.full] || (a[E.workout] && a[E.food])) return 'full'; return a[E.workout] ? 'workout' : a[E.food] ? 'food' : null;
+  if (a[E.full] || (a[E.workout] && a[E.food])) return 'full'; const p = a[E.workout] ? 'workout' : a[E.food] ? 'food' : null; return p && a[E.ai] ? p + '_ai' : p;
 }
 async function refresh() { const P = RC(); try { const r = await P.getCustomerInfo(); setStorePlan(fromInfo(r.customerInfo)); } catch (e) { } }
 // {full:{m,q,y}, workout:{...}, food:{...}}: the store's own price for this person's country, and the introductory price when the
@@ -29,7 +29,7 @@ export async function prices() {
   const P = RC(); if (!ready || !P) return null;
   try {
     const o = await P.getOfferings();
-    const pkgs = (o.current && o.current.availablePackages) || []; const out = { full: {}, workout: {}, food: {} };
+    const pkgs = (o.current && o.current.availablePackages) || []; const out = { full: {}, workout: {}, food: {}, workout_ai: {}, food_ai: {} };
     // the App Store lists the introductory price even for people who already used it: ask who can still get it. Google Play sends it only to those who can.
     const fresh = {}; if (platform() === 'ios') try { Object.assign(fresh, await P.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: pkgs.map(x => x.product.identifier) })); } catch (e) { }
     const may = id => platform() !== 'ios' || !!(fresh[id] && fresh[id].status === 2);

@@ -1,9 +1,9 @@
 // HMFit v2 config. Everything you may need to change lives here.
 // 1.1.0: the name people see starts again at 1.1.0. VERSION keeps rising (2.5.0) so older installed apps still
 // see the update, and VERSION_CODE is the Play Store version code (version.json "code").
-export const VERSION = '2.6.0';
-export const VERSION_NAME = '1.2.0';
-export const VERSION_CODE = 20600;
+export const VERSION = '2.7.0';
+export const VERSION_NAME = '1.3.0';
+export const VERSION_CODE = 20700;
 // Web push (website only): Firebase console > Project settings > Cloud Messaging > Web Push certificates > key pair.
 // Empty = the website shows the inbox but doesn't offer notifications. The phone app doesn't need it.
 export const VAPID_KEY = '';
@@ -36,12 +36,16 @@ export const MEDIA_LOCAL = './media/';
 export const BILLING = {
   rcAndroidKey: '',
   rcIosKey: '',
-  entitlements: { full: 'full', workout: 'workout', food: 'food' },
-  // product ids in Play Console / App Store Connect (prices come from the store, per country)
+  // the "ai" entitlement goes on every *_ai product (next to workout or food); the full plan always has the AI
+  entitlements: { full: 'full', workout: 'workout', food: 'food', ai: 'ai' },
+  // product ids in Play Console / App Store Connect (prices come from the store, per country).
+  // workout_* and food_* (no AI) are sold in Egypt only; workout_ai_* and food_ai_* are sold in every country
   products: {
     full: { m: 'full_monthly', q: 'full_quarterly', y: 'full_yearly' },
     workout: { m: 'workout_monthly', q: 'workout_quarterly', y: 'workout_yearly' },
-    food: { m: 'food_monthly', q: 'food_quarterly', y: 'food_yearly' }
+    food: { m: 'food_monthly', q: 'food_quarterly', y: 'food_yearly' },
+    workout_ai: { m: 'workout_ai_monthly', q: 'workout_ai_quarterly', y: 'workout_ai_yearly' },
+    food_ai: { m: 'food_ai_monthly', q: 'food_ai_quarterly', y: 'food_ai_yearly' }
   }
 };
 
@@ -52,13 +56,14 @@ export const BILLING = {
 const one = (m, q, y) => ({ workout: { m, q, y }, food: { m, q, y } }), group = (single, full) => ({ full: { m: full[0], q: full[1], y: full[2] }, ...one(...single) });
 const GULF = [[19.99, 49.99, 149.99], [29.99, 74.99, 199.99]];
 export const PRICE_DEFAULT = {
-  EGP: group([199, 499, 1499], [349, 899, 2499]), SAR: group(...GULF), AED: group(...GULF), QAR: group(...GULF),
+  // Egypt: training or food alone is without the AI; *_ai is the same plan with the smart coach. Everywhere else workout/food include it.
+  EGP: { ...group([149, 379, 1099], [299, 749, 2199]), workout_ai: { m: 199, q: 499, y: 1499 }, food_ai: { m: 199, q: 499, y: 1499 } }, SAR: group(...GULF), AED: group(...GULF), QAR: group(...GULF),
   ARAB: group([4.99, 12.99, 39.99], [7.99, 19.99, 52.99]), USD: group([6.99, 16.99, 49.99], [11.99, 29.99, 79.99])
 };
 // Egypt launch offer. The store applies it by itself (an introductory price); the website shows it only while Admin > Settings turns it on.
 // Monthly: the offer price for the first 3 months. 3 months / year: the first payment only. Then the normal price.
-export const OFFER_DEFAULT = { EGP: group([149, 379, 1099], [249, 649, 1799]) };
-export const PRICE_V = 3;
+export const OFFER_DEFAULT = {}; // no launch offer now (cancelled 2026-12-31)
+export const PRICE_V = 4;
 
 // Paid AI features run on a server you control. Leave '' and the screens show "coming soon".
 export const AI = {

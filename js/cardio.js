@@ -4,11 +4,12 @@
 import { route, act, go, rerender, V } from './core.js';
 import { db, save, dateKey } from './store.js';
 import { L, LF } from './i18n.js';
-import { icon, esc, btn, toast } from './ui.js';
+import { icon, esc, btn, toast, lockpanel } from './ui.js';
 import { D, exName } from './data.js';
 import { mediaHTML } from './media.js';
 import { awake, beep, buzz, soundReady } from './device.js';
 import { n } from './calc.js';
+import { hasWorkout } from './ent.js';
 
 // minutes to offer, the default, and the energy cost (MET, Compendium of Physical Activities 2024, moderate pace)
 const C = {
@@ -26,14 +27,20 @@ const weekMin = () => { const c = db.cardio || {}; let s = 0; for (let i = 0; i 
 
 // home card, right under today's workout
 export function cardioCard() {
+  const open = hasWorkout(); // cardio and the step counter come with the workout plan; what was logged before stays visible inside
   const m = minToday(), k = cardioKcalToday();
-  const sub = m ? LF('النهارده: {0} دقيقة · حوالي {1} سعر', 'اليوم: {0} دقيقة · نحو {1} سعرة', 'Today: {0} min · about {1} kcal', [m, k]) : L('مشي، جري، عجلة ونط، بمؤقت', 'مشي وجري ودراجة ونط، بمؤقت', 'Walk, run, bike and jump, with a timer');
-  return `<button type="button" class="card cardioc" data-a="go" data-v="cardio" aria-label="${esc(L('كارديو', 'كارديو', 'Cardio'))}"><img src="./img/art/cardio-sm.webp" alt="" width="120" height="155" loading="lazy"><span class="col grow" style="gap:4px"><span class="kicker"><b>02</b><span>${L('كارديو', 'كارديو', 'Cardio')}</span></span><b class="ct">${m ? L('كمّل الكارديو', 'أكمل الكارديو', 'More cardio') : L('ابدأ كارديو', 'ابدأ الكارديو', 'Start cardio')}</b><span class="p sm">${sub}</span></span><span class="cgo">${icon('play', 20)}</span></button>`;
+  const sub = !open ? L('كارديو بمؤقت وعدّاد خطواتك.', 'كارديو بمؤقت وعدّاد خطواتك.', 'Timed cardio and your step counter.') : m ? LF('النهارده: {0} دقيقة · حوالي {1} سعر', 'اليوم: {0} دقيقة · نحو {1} سعرة', 'Today: {0} min · about {1} kcal', [m, k]) : L('مشي، جري، عجلة ونط، بمؤقت', 'مشي وجري ودراجة ونط، بمؤقت', 'Walk, run, bike and jump, with a timer');
+  return `<button type="button" class="card cardioc" data-a="go" data-v="cardio" aria-label="${esc(L('كارديو', 'كارديو', 'Cardio'))}"><img src="./img/art/cardio-sm.webp" alt="" width="120" height="155" loading="lazy"><span class="col grow" style="gap:4px"><span class="kicker"><b>02</b><span>${L('كارديو', 'كارديو', 'Cardio')}</span></span><b class="ct">${m ? L('كمّل الكارديو', 'أكمل الكارديو', 'More cardio') : L('ابدأ كارديو', 'ابدأ الكارديو', 'Start cardio')}</b><span class="p sm">${sub}</span></span><span class="cgo">${icon(open ? 'play' : 'lock', 20)}</span></button>`;
 }
 
+function lockedView() {
+  const c = db.cardio || {}, days = Object.keys(c).filter(k => (c[k] || []).length).sort().reverse().slice(0, 30);
+  return `<div class="topbar"><button class="ibtn clear" data-a="back" aria-label="${L('رجوع', 'رجوع', 'Back')}">${icon('back', 20)}</button><span class="t">${L('كارديو', 'كارديو', 'Cardio')}</span><span style="width:40px"></span></div>${lockpanel(L('الكارديو والخطوات مع باقة التمارين', 'الكارديو والخطوات مع باقة التمارين', 'Cardio and steps come with the workout plan'), L('12 تمرين كارديو بمؤقت، وعدّاد خطوات اليوم من موبايلك.', '12 تمرين كارديو بمؤقت، وعدّاد خطوات اليوم من هاتفك.', '12 timed cardio exercises, and today’s steps from your phone.'), L('شوف الباقات', 'اطّلع على الباقات', 'See plans'))}${days.length ? `<div class="card flat">${days.map(k => `<div class="item"><span class="col grow" style="gap:2px"><span>${esc(c[k].map(x => D.byId[x.id] ? exName(D.byId[x.id]) : '').filter(Boolean).join(L('، ', '، ', ', ')))}</span><span class="p sm ltr" style="text-align:start">${esc(k)}</span></span><span class="num p" style="font-size:13px">${LF('{0} دقيقة', '{0} دقيقة', '{0} min', [c[k].reduce((a, x) => a + (Number(x.min) || 0), 0)])}</span></div>`).join('')}</div>` : ''}`;
+}
 route('cardio', {
   full: true, render: () => {
     const run = V.cd;
+    if (!hasWorkout() && !run) return lockedView();
     if (run) return timerView(run);
     const items = ORDER.map(id => D.byId[id]).filter(Boolean);
     const m = minToday(), w = weekMin();

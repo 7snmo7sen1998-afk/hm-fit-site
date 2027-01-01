@@ -21,6 +21,29 @@ async function landmarker() {
 const timeout = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
+// the person cut out of the photo (for the number that stands behind the body): a PNG of the photo with a soft-edged mask, or null
+let sg = null, sgL = null;
+async function segmenter() {
+  if (sg) return sg;
+  if (!sgL) sgL = (async () => {
+    const abs = p => new URL(p, location.href).href, v = await import(abs(MP + 'vision_bundle.mjs')), files = await v.FilesetResolver.forVisionTasks(abs(MP + 'wasm'));
+    for (const delegate of ['GPU', 'CPU']) { try { return (sg = await v.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: abs(MP + 'selfie_segmenter.tflite'), delegate }, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false })); } catch (e) { } }
+    return null;
+  })().catch(() => null);
+  return sgL;
+}
+export async function findPerson(src) {
+  const img = await timeout(loadImg(src).catch(() => null), 8000), m = img && img.width && await timeout(segmenter(), 15000); if (!m) return null;
+  let out = null; const r = m.segment(img); try {
+    const k = r.confidenceMasks && r.confidenceMasks[r.confidenceMasks.length - 1]; if (!k) return null; const f = k.getAsFloat32Array(), w = k.width, h = k.height; let on = 0;
+    const mc = document.createElement('canvas'); mc.width = w; mc.height = h; const mx = mc.getContext('2d'), d = mx.createImageData(w, h);
+    for (let i = 0; i < f.length; i++) { const a = Math.max(0, Math.min(1, (f[i] - 0.35) / 0.4)); if (a > 0.5) on++; d.data[i * 4 + 3] = Math.round(a * 255); } mx.putImageData(d, 0, 0);
+    const share = on / f.length; if (share > 0.04 && share < 0.92) { const sc = Math.min(1, 1440 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); const x = c.getContext('2d');
+      x.drawImage(mc, 0, 0, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.drawImage(img, 0, 0, c.width, c.height); out = { url: c.toDataURL('image/png'), share }; }
+  } finally { r.close && r.close(); }
+  return out;
+}
+
 // face geometry on the 270 x 480 stage (the photo is drawn with object-fit: cover, centred)
 export async function findFace(src, W = 270, H = 480) {
   const img = await timeout(loadImg(src).catch(() => null), 8000);

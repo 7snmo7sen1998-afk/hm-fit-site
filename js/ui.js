@@ -10,6 +10,8 @@ const IC = {
   play: '<path d="M8 5l11 7-11 7z"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   barcode: '<path d="M4 5v14M7 5v14M10 5v10M13 5v14M16 5v10M20 5v14"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', swap: '<path d="M7 4L4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7"/>', check: '<path d="M5 12l5 5 9-10"/>',
+  bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  steps: '<path d="M8 3.5c1.7 0 2.5 2 2.5 4.5S9.7 12.5 8 12.5 5.5 10.5 5.5 8 6.3 3.5 8 3.5zM6 15h4v2.5a2 2 0 0 1-4 0zM16 6.5c1.7 0 2.5 2 2.5 4.5s-.8 4.5-2.5 4.5-2.5-2-2.5-4.5.8-4.5 2.5-4.5zM14 18h4v.5a2 2 0 0 1-4 0z"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>', back: '<path d="M9 6l6 6-6 6"/>', fwd: '<path d="M15 6l-6 6 6 6"/>',
   flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
@@ -43,39 +45,49 @@ export const toggle = (on, act, label, extra = '') => `<button type="button" rol
 export function seg(items, on, act) {
   return `<div class="seg" role="tablist">${items.map((t, i) => `<button type="button" role="tab" aria-selected="${i === on}" class="${i === on ? 'on' : ''}" data-a="${act}" data-v="${i}">${t}</button>`).join('')}</div>`;
 }
-// girls themes (1.1.0): filled, rounded tab icons with a heart, a star and a flower
-const GI = {
-  home: '<path d="M12 3.2 2.8 10.4c-.5.4-.2 1.2.4 1.2H5v7.6c0 .9.7 1.6 1.6 1.6h10.8c.9 0 1.6-.7 1.6-1.6v-7.6h1.8c.6 0 .9-.8.4-1.2z"/><path fill="var(--gi-in,#fff)" d="M12 17.6s-3.4-2-3.4-4.2a1.8 1.8 0 0 1 3.4-.8 1.8 1.8 0 0 1 3.4.8c0 2.2-3.4 4.2-3.4 4.2z"/>',
-  dumbbell: '<rect x="1.6" y="8.6" width="3.2" height="6.8" rx="1.6"/><rect x="4.6" y="6.4" width="3.6" height="11.2" rx="1.8"/><rect x="15.8" y="6.4" width="3.6" height="11.2" rx="1.8"/><rect x="19.2" y="8.6" width="3.2" height="6.8" rx="1.6"/><rect x="8" y="10.6" width="8" height="2.8" rx="1.4"/>',
-  food: '<path d="M12 7.4c-1.4-1.6-4.6-1.9-6.4.2-2 2.3-1.4 6.6.7 9.6 1.4 2 3 3.4 4.4 2.8.6-.3.9-.4 1.3-.4s.7.1 1.3.4c1.4.6 3-.8 4.4-2.8 2.1-3 2.7-7.3.7-9.6-1.8-2.1-5-1.8-6.4-.2z"/><path d="M12.6 6.8c.2-2 1.3-3.4 3.3-3.8-.1 2-1.3 3.4-3.3 3.8z"/>',
-  body: '<path d="m12 2.4 2.5 5.1 5.6.8-4.1 3.9 1 5.6-5-2.6-5 2.6 1-5.6-4.1-3.9 5.6-.8z"/><rect x="6" y="19" width="12" height="2.6" rx="1.3"/>',
-  more: '<circle cx="12" cy="6.2" r="3.4"/><circle cx="17.6" cy="10.2" r="3.4"/><circle cx="15.4" cy="16.8" r="3.4"/><circle cx="8.6" cy="16.8" r="3.4"/><circle cx="6.4" cy="10.2" r="3.4"/><circle cx="12" cy="12" r="2.6" fill="var(--gi-in,#fff)"/>'
+// tab bar icons (1.3.0, from the approved kit): the plate with fork and knife, and a strong man or a girl with dumbbells for "Body"
+const TI = {
+  home: '<path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/>',
+  dumbbell: '<path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/>',
+  food: '<circle cx="12" cy="12.5" r="5.4"/><circle cx="12" cy="12.5" r="2.9" opacity=".55"/><path d="M2.6 3.5v5.2a1.4 1.4 0 0 0 2.8 0V3.5M4 9.9V21M21.4 3.5c-1.8 1.1-2.4 4.2-2.4 7.6h2.4V21"/>',
+  body: '<circle cx="12" cy="4.3" r="2.2" fill="currentColor" stroke="none"/><path d="M8.3 8.1Q12 7.2 15.7 8.1L14.4 14.6Q12 15.2 9.6 14.6Z" fill="currentColor" stroke="none"/><path d="M8.4 9C6.4 9.4 4.4 9.8 4.3 6.4M15.6 9C17.6 9.4 19.6 9.8 19.7 6.4M10.6 15 9.9 21M13.4 15l.7 6" stroke-width="2.3"/><circle cx="4.3" cy="5.3" r="1.6" fill="currentColor" stroke="none"/><circle cx="19.7" cy="5.3" r="1.6" fill="currentColor" stroke="none"/><circle cx="6.1" cy="8.5" r="1.7" fill="currentColor" stroke="none"/><circle cx="17.9" cy="8.5" r="1.7" fill="currentColor" stroke="none"/>',
+  bodyF: '<circle cx="12" cy="4.4" r="2.1" fill="currentColor" stroke="none"/><path d="M13.4 2.9c2.6-.6 3.9 1.3 3.2 4.1-.5-1.4-1.3-2.1-2.6-2.2" fill="currentColor" stroke="none"/><path d="M10 8.1Q12 7.5 14 8.1L13.3 11.6Q14.7 13.3 14.4 15.2H9.6Q9.3 13.3 10.7 11.6Z" fill="currentColor" stroke="none"/><path d="M10.1 9 6 10.2M13.9 9 18 10.2M10.7 15.2 10.2 21M13.3 15.2l.5 5.8" stroke-width="2"/><path d="M4.6 8.6v3.4M7 8.6v3.4M17 8.6v3.4M19.4 8.6v3.4" stroke-width="2.2"/>',
+  camera: '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.7l1.5-2.5h6.6L16.8 7h2.7A1.5 1.5 0 0 1 21 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><circle cx="12" cy="13" r="3.6"/>',
+  more: '<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>'
 };
+const HEART = '<path d="M12 20.5S3.5 15.3 3.5 9.4A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 8.5 2.1c0 5.9-8.5 11.1-8.5 11.1z"/>';
+export const sparkle = (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.8 6.7 6.7 1.8-6.7 1.8L12 19.5l-1.8-6.7L3.5 11l6.7-1.8z"/></svg>`;
+export const heart = (size = 16, cls = '') => `<svg class="hbeat ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${HEART}</svg>`;
 export const isGirlTheme = () => typeof document !== 'undefined' && document.documentElement.dataset.girl === '1';
-export const gicon = (name, size = 22) => GI[name] ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${GI[name]}</svg>` : icon(name, size);
+export const tabIcon = (name, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TI[name === 'body' && isGirlTheme() ? 'bodyF' : name]}</svg>`;
 // heart-shaped ring for the girls themes: the same value, drawn around a heart
+let rgN = 0; // the big ring fills with the theme's two ring colours
+const rgDef = id => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--rg1)"/><stop offset="1" style="stop-color:var(--rg2)"/></linearGradient></defs>`;
 export function heartRing(v, m, size, inner, col) {
   const pct = Math.max(0, Math.min(1, m ? v / m : 0)); const sw = Math.max(7, Math.round(size / 11));
+  const gid = col ? '' : 'rg' + (++rgN), stroke = col || `url(#${gid})`;
   const d = 'M50 90C22 70 6 52 6 33 6 18 17 8 30 8c9 0 16 5 20 13 4-8 11-13 20-13 13 0 24 10 24 25 0 19-16 37-44 57z';
   const half = ['M50 90C22 70 6 52 6 33 6 18 17 8 30 8c9 0 16 5 20 13', 'M50 90C78 70 94 52 94 33 94 18 83 8 70 8c-9 0-16 5-20 13']; // the two sides fill up together from the tip, so it always looks like a heart
-  return `<div class="hring" style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="-4 -2 108 102" aria-hidden="true">
+  return `<div class="hring" style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="-4 -2 108 102" aria-hidden="true">${gid ? rgDef(gid).replace('<linearGradient ', '<linearGradient gradientUnits="userSpaceOnUse" ').replace('x2="1" y2="1"', 'x2="100" y2="92"') : ''}
 <path d="${d}" fill="none" stroke="var(--s2)" stroke-width="${sw * 100 / size}" stroke-linejoin="round"/>
-${half.map(h => `<path d="${h}" fill="none" stroke="${col}" stroke-width="${sw * 100 / size}" stroke-linecap="${pct ? 'round' : 'butt'}" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="${100 * (1 - pct)}" data-rp="${pct}" data-rc="100"/>`).join('')}</svg>
+${half.map(h => `<path d="${h}" fill="none" stroke="${stroke}" stroke-width="${sw * 100 / size}" stroke-linecap="${pct ? 'round' : 'butt'}" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="${100 * (1 - pct)}" data-rp="${pct}" data-rc="100"/>`).join('')}</svg>
 <div style="position:absolute;inset:0;padding-bottom:${Math.round(size * .1)}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">${inner}</div></div>`;
 }
-export function ring(v, m, size = 128, inner = '', col = 'var(--acc)') {
+export function ring(v, m, size = 128, inner = '', col = '') { // no colour given: the gradient on the big ring, the accent on small ones
+  if (!col && size < 100) col = 'var(--acc)';
   if (isGirlTheme() && size >= 64) return heartRing(v, m, size, inner, col);
   const sw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring-w')) || 14;
   const cap = (getComputedStyle(document.documentElement).getPropertyValue('--ring-cap') || 'round').trim();
+  const gid = col ? '' : 'rg' + (++rgN), stroke = col || `url(#${gid})`;
   const r = (size - sw) / 2, c = 2 * Math.PI * r, pct = Math.max(0, Math.min(1, m ? v / m : 0));
-  return `<div style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" style="transform:rotate(-90deg)">
+  return `<div style="position:relative;width:${size}px;height:${size}px;flex-shrink:0"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" style="transform:rotate(-90deg)">${gid ? rgDef(gid) : ''}
 <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--s2)" stroke-width="${sw}"/>
-<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" data-rp="${pct}" data-rc="${c}"/></svg>
+<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" data-rp="${pct}" data-rc="${c}"/></svg>
 <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">${inner}</div></div>`;
 }
 export function linechart(pts, { col = 'var(--acc)', labels = null, w = 330, h = 120, label = '' } = {}) {
   if (!pts.length) return '';
-  if (pts.length === 1) pts = [pts[0], pts[0]];
+  if (pts.length === 1) return `<svg width="100%" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" style="display:block">${[0, 1, 2].map(k => `<line x1="0" x2="${w}" y1="${12 + k * (h - 34) / 2}" y2="${12 + k * (h - 34) / 2}" stroke="var(--line)" stroke-width="1"/>`).join('')}<line x1="40" x2="${w - 20}" y1="${12 + (h - 34) / 2}" y2="${12 + (h - 34) / 2}" stroke="${col}" stroke-width="2" stroke-dasharray="3 7" stroke-opacity=".45"/><circle cx="40" cy="${12 + (h - 34) / 2}" r="6" fill="${col}"/><circle cx="40" cy="${12 + (h - 34) / 2}" r="11" fill="${col}" fill-opacity=".2"/>${labels && labels[0] ? `<text x="40" y="${h - 4}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(labels[0])}</text>` : ''}</svg>`; // the first point: a dot, and a dashed line that waits for the next one
   const lo = Math.min(...pts), hi = Math.max(...pts), n = pts.length;
   const xs = pts.map((_, i) => 12 + i * (w - 24) / (n - 1)), ys = pts.map(v => 12 + (hi - v) * (h - 34) / ((hi - lo) || 1));
   const poly = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');

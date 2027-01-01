@@ -1,7 +1,7 @@
 // HMFit admin (website only). Owner = ADMINS in config.js (full access). Assistants = staff/{email} {perms:[section keys]}.
 // Everything here writes to Firestore; the app reads config/* on start, so no code change or app update is needed.
 import { extendSub, staffMay, safeImg } from './sub.js';
-import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT, OFFER_DEFAULT, PRICE_V, VAPID_KEY } from '../config.js';
+import { FB_CONFIG, ADMINS, APPCHECK_KEY, PRICE_DEFAULT, PRICE_V, VAPID_KEY } from '../config.js';
 import { icon, esc, btn, tag, fmt, toast, sheet, closeSheet, confirmSheet, toggle } from '../ui.js';
 const SECTIONS = [['home', 'home', 'الرئيسية'], ['chats', 'chat', 'المحادثات'], ['users', 'user', 'المشتركين'], ['pay', 'star', 'المدفوعات'], ['money', 'chart', 'الفلوس والتقارير'], ['notify', 'bell', 'الإشعارات'], ['offers', 'trophy', 'الأكواد والعروض'], ['control', 'gear', 'التحكم في التطبيق'], ['content', 'dumbbell', 'المحتوى'], ['texts', 'globe', 'النصوص واللغات'], ['marketing', 'spark', 'التسويق'], ['notes', 'send', 'الملاحظات'], ['health', 'info', 'صحة التطبيق'], ['audit', 'book', 'سجل اللي اتعمل'], ['settings', 'gear', 'الإعدادات']];
 const S = { user: null, owner: false, perms: [], sec: (() => { try { return localStorage.getItem('hmadm_sec') || 'home'; } catch (e) { return 'home'; } })(), vc: {}, run: 0, light: (() => { try { return localStorage.getItem('hmadm_light') === '1'; } catch (e) { return false; } })(), users: null, chats: [], chat: null, unsub: null, lang: 'eg', base: {}, pack: null };
@@ -9,9 +9,9 @@ const $ = s => document.querySelector(s); const app = () => $('#adm');
 let fs;
 const D = 86400000, now = () => Date.now();
 const day = t => t ? new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-const planName = p => ({ full: 'الكاملة', workout: 'التمارين', food: 'الأكل' })[p] || 'الكاملة';
-const realPlan = p => (p === 'workout' || p === 'food' ? p : 'full');
-const PLAN_OPTS = sel => ['full', 'workout', 'food'].map(p => `<option value="${p}" ${p === sel ? 'selected' : ''}>${planName(p)}</option>`).join('');
+const planName = p => ({ full: 'الكاملة', workout: 'التمارين من غير AI', food: 'الأكل من غير AI', workout_ai: 'التمارين + AI', food_ai: 'الأكل + AI' })[p] || 'الكاملة';
+const ALLP = ['full', 'workout_ai', 'food_ai', 'workout', 'food'], realPlan = p => (ALLP.includes(p) ? p : 'full'), basePlan = p => realPlan(p).replace('_ai', ''); // basePlan: which part, with or without the AI
+const PLAN_OPTS = sel => ALLP.map(p => `<option value="${p}" ${p === sel ? 'selected' : ''}>${planName(p)}</option>`).join('');
 const activeSub = u => u.subUntil && u.subUntil > now() && !u.blocked;
 const can = k => S.owner || S.perms.includes(k);
 const A = {};
@@ -102,8 +102,10 @@ A.chatSend = () => { const r = $('#rep'); chatSend(r.value).then(() => { r.value
 // gift codes + store offers note
 // content: exercises (hide, names, descriptions, media status) and foods (values, hide)
 async function getDoc(id) { const d = await fs.collection('config').doc(id).get(); return d.exists ? d.data() : {}; }
+// the 96 ready programs with the days open to read; every one is marked until the coach has read it (the mark is the "review" field in data/programs.json)
+const progsHTML = (R, ex) => { const by = Object.fromEntries(ex.items.map(e => [e.id, e])); return `<p class="small">البرامج دي متاحة لمشتركين باقة التمارين. للتجربة: افتح المستخدم من "المشتركين" واعمله "إهداء اشتراك".</p>${R.programs.map(p => `<details class="card" style="padding:12px"><summary style="cursor:pointer"><b class="ltr">${esc(p.n)}</b> · ${p.g === 'f' ? 'بنات' : 'شباب'} · ${p.d} أيام · ${({ beg: 'مبتدئ', mid: 'متوسط', adv: 'متقدم' })[p.l]} ${p.best ? tag('الأنسب', 'acc') : ''} ${p.review !== 'ok' && R.review ? tag('محتاج مراجعة الكوتش', 'lock') : tag('اتراجع', 'acc')}</summary>${p.days.map(([dn, , dx]) => { return `<p style="margin:12px 0 4px"><b class="ltr">${esc(dn)}</b></p><ul style="margin:0">${dx.map(x => `<li class="ltr">${esc(by[x[0]] ? by[x[0]].n.en : x[0])}: ${x[1]} × ${esc(x[2])}</li>`).join('')}</ul>`; }).join('')}</details>`).join('')}`; };
 VIEWS.content = async () => {
-  const [ex, foods, content, manifest] = await Promise.all([fetch('./data/exercises.json').then(r => r.json()), fetch('./data/foods.json').then(r => r.json()), getDoc('content'), fetch('./media/manifest.json').then(r => r.ok ? r.json() : []).catch(() => [])]);
+  const [progs, ex, foods, content, manifest] = await Promise.all([fetch('./data/programs.json').then(r => r.json()), fetch('./data/exercises.json').then(r => r.json()), fetch('./data/foods.json').then(r => r.json()), getDoc('content'), fetch('./media/manifest.json').then(r => r.ok ? r.json() : []).catch(() => [])]);
   S.ex = ex; S.foods = foods; S.content = content; const man = {}; (Array.isArray(manifest) ? manifest : manifest.items || []).forEach(m => { man[m.id] = m; });
   const hid = new Set(content.exHidden || []), fh = new Set(content.foodsHidden || []), fo = content.foods || {};
   const t = S.ctab || 'ex';
@@ -111,8 +113,8 @@ VIEWS.content = async () => {
     return `<tr><td class="ltr">${e.id}</td><td><b>${esc(e.n.eg)}</b><div class="small">${esc(e.n.en)}</div></td><td>${m ? tag(m.kind === 'video' ? 'فيديو' : 'صورة', 'acc') + (m.v ? ` <span class="small">${esc(m.v)}</span>` : '') : tag('مفيش', 'lock')}</td><td>${toggle(!hid.has(e.id), 'exHide', 'ظاهر', `data-v="${e.id}"`)}</td><td>${btn('عدّل الشرح', 'exEdit', 'soft xs', '', `data-v="${e.id}"`)}</td></tr>`; }).join('');
   const foodRows = foods.filter(f => !S.cq || (f.n.eg + f.n.en + f.id).toLowerCase().includes(S.cq.toLowerCase())).map(f => { const v = Object.assign({}, f, fo[f.id] || {});
     return `<tr><td><b>${esc(f.n.eg)}</b><div class="small">${esc(f.n.en)} · ${esc(f.ed.join(', '))}</div></td><td>${esc(f.g)}</td>${['k', 'p', 'c', 'fi', 'f'].map(k => `<td><input type="number" step="0.1" value="${v[k]}" data-food="${f.id}" data-k="${k}" style="width:76px"></td>`).join('')}<td class="small">${esc(f.src || '')}</td><td>${toggle(!fh.has(f.id), 'foodHide', 'ظاهر', `data-v="${f.id}"`)}</td></tr>`; }).join('');
-  return `<h1>المحتوى</h1><div class="row wrap" style="gap:8px"><button class="chip ${t === 'ex' ? 'on' : ''}" data-a="ctab" data-v="ex">التمارين (${ex.items.length})</button><button class="chip ${t === 'food' ? 'on' : ''}" data-a="ctab" data-v="food">الأكل (${foods.length})</button><input class="input" id="cq" placeholder="دوّر" value="${esc(S.cq || '')}" style="max-width:240px">${btn('دوّر', 'cFind', 'soft xs', 'search')}</div>
-${t === 'ex' ? `<p class="small">الفيديو بيتغيّر بالبرومت بتاع "بدّل فيديوهات" على اللاب. هنا تخفي تمرين أو تعدّل شرحه بأي لغة.</p><div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الرقم</th><th>التمرين</th><th>الميديا</th><th>ظاهر</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>`
+  return `<h1>المحتوى</h1><div class="row wrap" style="gap:8px"><button class="chip ${t === 'ex' ? 'on' : ''}" data-a="ctab" data-v="ex">التمارين (${ex.items.length})</button><button class="chip ${t === 'food' ? 'on' : ''}" data-a="ctab" data-v="food">الأكل (${foods.length})</button><button class="chip ${t === 'prog' ? 'on' : ''}" data-a="ctab" data-v="prog">البرامج (${progs.programs.length})</button><input class="input" id="cq" placeholder="دوّر" value="${esc(S.cq || '')}" style="max-width:240px">${btn('دوّر', 'cFind', 'soft xs', 'search')}</div>
+${t === 'prog' ? progsHTML(progs, ex) : t === 'ex' ? `<p class="small">الفيديو بيتغيّر بالبرومت بتاع "بدّل فيديوهات" على اللاب. هنا تخفي تمرين أو تعدّل شرحه بأي لغة.</p><div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الرقم</th><th>التمرين</th><th>الميديا</th><th>ظاهر</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>`
       : `<p class="small">القيم لكل 100 جم. اللي فيه "estimate" تقديري ومحتاج مراجعة. التعديل بيوصل للتطبيق لما يفتح.</p>${btn('احفظ قيم الأكل', 'foodSave', 'sm', 'check', 'style="width:auto"')}<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الصنف</th><th>المجموعة</th><th>سعرات</th><th>بروتين</th><th>كارب (بالألياف)</th><th>ألياف</th><th>دهون</th><th>المصدر</th><th>ظاهر</th></tr></thead><tbody>${foodRows}</tbody></table></div>`}`;
 };
 A.ctab = el => { S.ctab = el.dataset.v; render(); };
@@ -286,7 +288,7 @@ A.nfCount = async el => {
   try {
     const [toks, us] = await Promise.all([fs.collection('pushTokens').limit(20000).get(), loadUsers()]);
     const um = {}; us.forEach(u => { um[u._id] = u; }); const b = nfDoc(false); let n = 0; const by = { android: 0, ios: 0, web: 0 }, miss = {};
-    toks.docs.forEach(d => { const t = d.data(), u = t.uid && um[t.uid]; const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender || '', plan: u && activeSub(u) ? realPlan(u.plan) : 'free' };
+    toks.docs.forEach(d => { const t = d.data(), u = t.uid && um[t.uid]; const me = { uid: t.uid || '', lang: ['eg', 'ar', 'en'].includes(t.lang) ? t.lang : 'en', gender: t.gender || '', plan: u && activeSub(u) ? basePlan(u.plan) : 'free' };
       if (nfMatch(b, me)) { n++; by[t.plat] = (by[t.plat] || 0) + 1; } else if (!nfFilled(me.lang)) miss[me.lang] = (miss[me.lang] || 0) + 1; });
     const ms = Object.entries(miss).map(([k, v]) => `${fmt(v)} لغتهم ${(NL.find(x => x[0] === k) || [0, k])[1]} وانت ما كتبتش بيها`).join('، ');
     S.nfCnt = `هتوصل لحوالي <b>${fmt(n)}</b> جهاز (أندرويد ${fmt(by.android)}، آيفون ${fmt(by.ios)}، الموقع ${fmt(by.web)}) من ${fmt(toks.size)} جهاز مفعّل الإشعارات.${ms ? '<br>' + ms + '.' : ''}`;
@@ -327,7 +329,7 @@ VIEWS.settings = async () => {
   const f = await getDoc('features'); const staff = S.owner ? (await fs.collection('staff').get().catch(() => ({ docs: [] }))).docs : [];
   const sw = (k, t, d, def) => `<div class="item"><span class="col grow" style="gap:1px"><b>${t}</b><span class="small">${d}</span></span>${toggle(f[k] != null ? !!f[k] : def, 'featTog', t, `data-v="${k}"`)}</div>`;
   return `<h1>الإعدادات</h1><div class="card flat">${sw('coachChat', 'شات الكوتش', 'المشتركين بفلوس يكلّموك من التطبيق', true)}${sw('photo', 'تصوير الأكل', 'محتاج خدمة الذكاء الاصطناعي تتوصل الأول', true)}${sw('barcode', 'الباركود', 'من Open Food Facts', true)}</div>
-${pricesCard(f.prices && f.prices.v === PRICE_V ? f.prices : {}, !!(f.prices && f.prices.v !== PRICE_V), f.offer === true)}
+${pricesCard(f.prices && f.prices.v === PRICE_V ? f.prices : {}, !!(f.prices && f.prices.v !== PRICE_V))}
 <div class="card"><h2>الثيمات</h2><p class="p">ليل وليمون ببلاش، ورمل وزيتون وحديد والهوية الحالية مع أي باقة.</p></div>
 ${S.owner ? `<div class="card"><h2>فريق الإدارة</h2><p class="small">ضيف إيميل مساعد واختار الأقسام اللي يشوفها. انت دايمًا ليك كل الصلاحيات.</p>
 ${staff.map(d => `<div class="item"><span class="grow ltr">${esc(d.id)}</span><span class="small">${esc((d.data().perms || []).map(p => (SECTIONS.find(s => s[0] === p) || [0, 0, p])[2]).join('، '))}</span>${btn('امسح', 'staffDel', 'ghost xs', '', `data-v="${esc(d.id)}"`)}</div>`).join('')}
@@ -335,21 +337,22 @@ ${staff.map(d => `<div class="item"><span class="grow ltr">${esc(d.id)}</span><s
 };
 // list prices the app shows when the store price is not loaded (website). The store charges what is set per country in Play Console / App Store Connect.
 const PGROUP = { EGP: ['مصر', 'جنيه'], SAR: ['السعودية', 'ريال'], AED: ['الإمارات', 'درهم'], QAR: ['قطر', 'ريال قطري'], ARAB: ['باقي الدول العربية', 'دولار'], USD: ['باقي العالم', 'دولار'] };
-const PLANS3 = ['full', 'workout', 'food'], PERS = ['m', 'q', 'y'];
-function pricesCard(cur, stale, offer) {
+const PLANS3 = c => c === 'EGP' ? ['full', 'workout', 'workout_ai', 'food', 'food_ai'] : ['full', 'workout', 'food'], PERS = ['m', 'q', 'y'];
+// outside Egypt the training and food plans always come with the AI
+const prName = (c, pl) => c === 'EGP' || pl === 'full' ? planName(pl) : planName(pl + '_ai');
+function pricesCard(cur, stale) {
   const cell = (c, pl, per) => { const v = cur[c] && cur[c][pl] && cur[c][pl][per], d = PRICE_DEFAULT[c][pl][per];
-    return `<td><input class="input ltr" style="width:90px;height:36px" inputmode="decimal" aria-label="${PGROUP[c][0]} ${planName(pl)}" data-pr="${c}.${pl}.${per}" value="${esc(v != null ? v : d)}" placeholder="—"></td>`; };
-  const table = c => `<details ${c === 'EGP' ? 'open' : ''}><summary style="cursor:pointer;padding:8px 0"><b>${PGROUP[c][0]}</b> <span class="small">${PGROUP[c][1]}</span></summary><div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${PLANS3.map(pl => `<tr><td><b>${planName(pl)}</b></td>${PERS.map(per => cell(c, pl, per)).join('')}</tr>`).join('')}</table></div></details>`;
+    return `<td><input class="input ltr" style="width:90px;height:36px" inputmode="decimal" aria-label="${PGROUP[c][0]} ${prName(c, pl)}" data-pr="${c}.${pl}.${per}" value="${esc(v != null ? v : d)}" placeholder="—"></td>`; };
+  const table = c => `<details ${c === 'EGP' ? 'open' : ''}><summary style="cursor:pointer;padding:8px 0"><b>${PGROUP[c][0]}</b> <span class="small">${PGROUP[c][1]}</span></summary><div class="scroll"><table class="tbl"><tr><th></th><th>شهري</th><th>3 شهور</th><th>سنوي</th></tr>${PLANS3(c).map(pl => `<tr><td><b>${prName(c, pl)}</b></td>${PERS.map(per => cell(c, pl, per)).join('')}</tr>`).join('')}</table></div></details>`;
   return `<div class="card"><h2>الأسعار</h2><p class="small">دي الأسعار اللي بتظهر في صفحة الباقات على الموقع، وفي التطبيق لحد ما سعر المتجر يحمّل. اللي بيتدفع هو السعر اللي انت حاطه لكل دولة في Google Play Console وApp Store Connect، فخلّيهم زي بعض. الخانة الفاضية معناها السعر ما يظهرش.</p>
 ${stale ? '<p class="small" style="color:var(--warn,#f5a524)">كان فيه أسعار متسجّلة قبل كده بالنظام القديم، والتطبيق مبقاش بياخدها. اللي قدامك دلوقتي هي الأسعار الجديدة. لو عاوز تغيّر حاجة غيّرها واحفظ.</p>' : ''}
 ${Object.keys(PGROUP).map(table).join('')}
-${btn('احفظ الأسعار', 'pricesSave', 'sm', 'check', 'style="width:auto"')}
-<div class="item"><span class="col grow" style="gap:1px"><b>عرض الإطلاق على الموقع (مصر بس)</b><span class="small">بيظهر على الموقع بس: ${PLANS3.map(pl => planName(pl) + ' ' + PERS.map(p => OFFER_DEFAULT.EGP[pl][p]).join('/')).join(' · ')}. الخصم الفعلي بيتعمل من المتجر، فشغّله لما العرض يبقى شغال هناك، واقفله من الاتنين مع بعض (المتفق عليه: 31 مايو).</span></span>${toggle(offer, 'featTog', 'عرض الإطلاق', 'data-v="offer"')}</div></div>`;
+${btn('احفظ الأسعار', 'pricesSave', 'sm', 'check', 'style="width:auto"')}</div>`;
 }
 A.pricesSave = () => {
-  const out = { v: PRICE_V }; for (const c of Object.keys(PGROUP)) { out[c] = {}; for (const pl of PLANS3) out[c][pl] = {}; }
+  const out = { v: PRICE_V }; for (const c of Object.keys(PGROUP)) { out[c] = {}; for (const pl of PLANS3(c)) out[c][pl] = {}; }
   for (const el of document.querySelectorAll('[data-pr]')) { const [c, pl, per] = el.dataset.pr.split('.'); const t = el.value.trim().replace(/,/g, ''); if (t && !(Number(t) > 0)) return toast('رقم غلط: ' + t); out[c][pl][per] = t ? Number(t) : ''; }
-  fs.collection('config').doc('features').set({ prices: out }, { merge: true }).then(() => { toast('الأسعار اتحفظت'); log('prices', '', Object.keys(PGROUP).map(c => c + ' ' + PLANS3.map(p => PERS.map(x => out[c][p][x] === '' ? '-' : out[c][p][x]).join('/')).join(' ')).join(' · ').slice(0, 480)); render(); }).catch(e => toast(e.message));
+  fs.collection('config').doc('features').set({ prices: out }, { merge: true }).then(() => { toast('الأسعار اتحفظت'); log('prices', '', Object.keys(PGROUP).map(c => c + ' ' + PLANS3(c).map(p => PERS.map(x => out[c][p][x] === '' ? '-' : out[c][p][x]).join('/')).join(' ')).join(' · ').slice(0, 480)); render(); }).catch(e => toast(e.message));
 };
 A.featTog = el => { const on = !el.classList.contains('on'); fs.collection('config').doc('features').set({ [el.dataset.v]: on }, { merge: true }).then(() => { log(on ? 'feat-on' : 'feat-off', el.dataset.v); render(); }).catch(e => toast(e.message)); };
 A.staffAdd = () => { const e = $('#stE').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return toast('إيميل غلط'); const perms = [...document.querySelectorAll('[data-perm]:checked')].map(x => x.dataset.perm);
@@ -368,7 +371,7 @@ async function grant(uid, plan, days, extra, req) {
   });
   uPatch(uid, up); return up;
 }
-const kept = (plan, up) => up.plan !== plan ? ' (بقى على الباقة الكاملة)' : '';
+const kept = (plan, up) => up.plan !== plan ? ` (بقى على باقة ${planName(up.plan)})` : '';
 async function serverOn() { // the Cloud Functions write a heartbeat every 5 minutes once they are deployed (needs Blaze)
   if (S.srvAt && now() - S.srvAt < 120000) return S.srv;
   try { const d = await fs.collection('config').doc('server').get(); S.srv = !!(d.exists && d.data().alive > now() - 20 * 60000); } catch (e) { S.srv = false; }
@@ -378,8 +381,8 @@ const blazeNote = t => `<div class="blz">${icon('info', 16)}<span>${t || 'محت
 const money = (n, c) => (c === 'EGP' ? Math.round(n).toLocaleString('en-US') + ' ج' : '$' + (Math.round(n * 100) / 100).toLocaleString('en-US'));
 const ago = t => { if (!t) return '—'; const m = Math.round((now() - t) / 60000); if (m < 1) return 'دلوقتي'; if (m < 60) return 'من ' + m + ' د'; const h = Math.round(m / 60); if (h < 24) return 'من ' + h + ' س'; const d = Math.round(h / 24); return d < 30 ? 'من ' + d + ' يوم' : day(t); };
 const startOf = k => { const d = new Date(); d.setHours(0, 0, 0, 0); if (k === 'week') d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); if (k === 'month') d.setDate(1); return d.getTime(); };
-const planOf = u => u.blocked ? 'blocked' : activeSub(u) ? realPlan(u.plan) : (u.subUntil ? 'expired' : 'free');
-const PL = { full: ['الكاملة', 'acc'], workout: ['التمارين', 'acc'], free: ['مجاني', ''], expired: ['خلص', ''], blocked: ['موقوف', 'lock'] };
+const planOf = u => u.blocked ? 'blocked' : activeSub(u) ? basePlan(u.plan) : (u.subUntil ? 'expired' : 'free');
+const PL = { full: ['الكاملة', 'acc'], workout: ['التمارين', 'acc'], food: ['الأكل', 'acc'], free: ['مجاني', ''], expired: ['خلص', ''], blocked: ['موقوف', 'lock'] };
 const LANGS = { eg: 'مصري', ar: 'عربي', en: 'English' }, FOODS = { eg: 'مصر', gulf: 'الخليج', intl: 'عالمي' };
 const atRisk = us => us.filter(u => activeSub(u) && (u.lastSeen || 0) < now() - 7 * D);
 function bars(vals, labels, h = 120, col = 'var(--acc)') { // small bar chart, no library
@@ -401,7 +404,7 @@ VIEWS.home = async () => {
   const [sg, sl] = perDay(us, u => u.firstSeen || 0, 14);
   const srv = await serverOn();
   return `<h1>صباح الخير 👋</h1><p class="small">${S.uAt ? 'آخر تحديث ' + ago(S.uAt) : ''}${S.uFull ? ' · ' + fmt(us.length) + ' حساب' : ''}</p>
-<div class="grid">${card(fmt(newT), 'جداد النهارده', 'users', newT ? 'good' : '', fmt(new7) + ' في 7 أيام')}${card(fmt(act.length), 'مشتركين فعّالين', 'users', '', fmt(act.filter(u => realPlan(u.plan) === 'full').length) + ' كاملة · ' + fmt(act.filter(u => u.plan === 'workout').length) + ' تمارين · ' + fmt(act.filter(u => u.plan === 'food').length) + ' أكل')}
+<div class="grid">${card(fmt(newT), 'جداد النهارده', 'users', newT ? 'good' : '', fmt(new7) + ' في 7 أيام')}${card(fmt(act.length), 'مشتركين فعّالين', 'users', '', fmt(act.filter(u => realPlan(u.plan) === 'full').length) + ' كاملة · ' + fmt(act.filter(u => basePlan(u.plan) === 'workout').length) + ' تمارين · ' + fmt(act.filter(u => basePlan(u.plan) === 'food').length) + ' أكل')}
 ${can('money') ? card(money(sumCur(rev, 'EGP'), 'EGP'), 'فلوس الشهر بالجنيه', 'money', 'good', money(sumCur(rev, 'USD'), 'USD') + ' بالدولار') : ''}${card(fmt(S.pendN), 'طلبات دفع مستنية', 'pay', S.pendN ? 'warn' : '')}${card(fmt(unread), 'رسايل كوتش جديدة', 'chats', unread ? 'warn' : '')}${card(fmt(risk), 'ممكن يلغوا', '!goRisk', risk ? 'warn' : '', 'مشتركين ما فتحوش من أسبوع')}${card(fmt(soon), 'اشتراكهم بيخلص خلال 7 أيام', '!goSoon')}${card(fmt(us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length), 'فتحوا التطبيق آخر 7 أيام', 'users')}</div>
 <div class="card"><h2>تسجيلات جديدة آخر 14 يوم</h2>${bars(sg, sl)}</div>
 ${srv ? '' : blazeNote('الإشعارات، ومسح الحسابات بالكامل، وتنبيهات الدفع والرسايل ليك، كلها هتشتغل لما تفعّل Blaze وClaude Code يرفع الفانكشنز.')}`;
@@ -547,7 +550,7 @@ A.payOk = el => {
       try {
         await grant(pid, plan, days, null, fs.collection('payreq').doc(pid));
         const cur = o.cur || (o.region === 'eg' ? 'EGP' : 'USD'); fs.collection('revenue').add({ uid: pid, type: 'WEB_PAYMENT', amount: Number(o.price) || 0, cur, src: 'web', plan, at: now(), by: S.user.email }).catch(() => { });
-        pushTo([pid], 'اشتراكك اتفعّل ✓', 'شكرًا! ' + ({ workout: 'باقة التمارين', food: 'باقة الأكل' }[plan] || 'الباقة الكاملة') + ' اتفتحت لك دلوقتي.').catch(() => { });
+        pushTo([pid], 'اشتراكك اتفعّل ✓', 'شكرًا! ' + ({ workout: 'باقة التمارين', food: 'باقة الأكل' }[basePlan(plan)] || 'الباقة الكاملة') + ' اتفتحت لك دلوقتي.').catch(() => { });
         log('pay-ok', o.email || pid, (o.price || '') + ' ' + cur); toast('اتفعل واتبعتله إشعار'); render();
       } catch (e) { toast(e.message); }
     }); });

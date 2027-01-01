@@ -1,11 +1,12 @@
 import { route } from '../core.js';
 import { unread } from '../push.js';
 import { cardioCard } from '../cardio.js';
+import { stepsCard } from '../steps.js';
 import { openSnap, anyData, sharesThisWeek } from '../photo.js';
 import { ANY } from '../stickers.js';
 import { db, S, dateKey } from '../store.js';
 import { L, LF, fmtDate, isEN, isArabic, weekStart, dayNames } from '../i18n.js';
-import { icon, esc, btn, num, ring, tag, bar, fmt, kicker, ibtn } from '../ui.js';
+import { icon, esc, btn, num, ring, tag, bar, fmt, kicker, ibtn, heart } from '../ui.js';
 import { streak, targets, eatenToday, burnedToday, nextDay, doneToday, weightSeries, deloadDue, deloadOn, startDeload, snoozeDeload, targetChange, seenTarget } from '../calc.js';
 import { act, go, rerender, V } from '../core.js';
 import { save } from '../store.js';
@@ -13,7 +14,7 @@ import { emptyState } from '../fx.js';
 import { cu } from '../motion.js';
 import { iftarToday, cityName } from '../ramadan.js';
 import { toast } from '../ui.js';
-import { hasFood, hasWorkout, isPaid } from '../ent.js';
+import { hasFood, hasWorkout, isPaid, hasAI, trainAI, foodAI } from '../ent.js';
 import { AI } from '../config.js';
 import { hero } from '../ui.js';
 import { exFind, exName } from '../data.js';
@@ -45,6 +46,10 @@ act('deloadEnd', () => { db.deload = Object.assign({}, db.deload, { until: 0 });
 const RAMADAN = [[Date.UTC(2027, 0, 28), Date.UTC(2027, 2, 10)], [Date.UTC(2028, 0, 18), Date.UTC(2028, 1, 27)]];
 // 1.1.0 add-on: "HMFit Cam" — snap a gym photo any time with a sticker (day name, date, streak) and share it.
 // The little phone on the left plays 3 real stickers one after the other, so people see what they'll get.
+// two home cards can be hidden with the small x, and come back from More > Home cards
+export const homeOff = k => !!((db.profile.homeOff || {})[k]);
+const hideable = (k, html) => homeOff(k) || !html ? '' : `<div class="hidew">${html}<button type="button" class="ibtn sm clear hidex" data-a="homeHide" data-v="${k}" aria-label="${L('اخفي الكارت', 'إخفاء البطاقة', 'Hide this card')}">${icon('x', 14)}</button></div>`;
+act('homeHide', el => { db.profile.homeOff = Object.assign({}, db.profile.homeOff, { [el.dataset.v]: 1 }); save(); rerender(); toast(L('اتخفى. ترجّعه من المزيد، شكل الرئيسية.', 'تم إخفاؤها. أعدها من المزيد، شكل الرئيسية.', 'Hidden. Bring it back from More, Home cards.'), 3500); });
 function snapCard() {
   const g = db.profile.gender === 'f', a = anyData(), ids = g ? ['b_day', 'b_glow', 'b_logo'] : ['a_go', 'a_day', 'a_logo'];
   const layers = ids.map((id, i) => { const st = ANY.find(x => x.id === id); return `<div class="sv sv${i + 1}">${st ? st.html(a) : ''}</div>`; }).join('');
@@ -66,10 +71,10 @@ act('ramOpen', () => { if (!hasFood()) return go('plans'); go('more'); setTimeou
 // ---------- smart coach (AI) showcase: food photo = food or full plan, body check = workout or full plan ----------
 // The AI runs later on Firebase Cloud Functions (config.js AI endpoints). Until then subscribers get a short "coming soon".
 export function coachCard() {
-  const soon = !AI.photoEndpoint && !AI.bodyEndpoint; const paid = isPaid(), eats = hasFood(), trains = hasWorkout();
+  const soon = !AI.photoEndpoint && !AI.bodyEndpoint; const paid = hasAI(), eats = foodAI(), trains = trainAI(), withAI = L('مع الكوتش الذكي', 'مع المدرب الذكي', 'With the smart coach');
   const tile = (ic, t, s, need, a) => `<button type="button" class="card tight grow" data-a="${a}" style="cursor:pointer;color:var(--text);text-align:start;gap:6px;background:var(--s2)"><span style="color:var(--accT)">${icon(ic, 22)}</span><span style="font-size:14px;font-weight:700">${t}</span><span class="p xs" style="line-height:1.5">${s}</span>${need ? tag(need, 'lock', 'lock') : ''}</button>`;
-  const foodNeed = eats ? '' : L('باقة الأكل', 'باقة الطعام', 'Food plan');
-  const bodyNeed = trains ? '' : L('باقة التمارين', 'باقة التمارين', 'Workout plan');
+  const foodNeed = eats ? '' : hasFood() ? withAI : L('باقة الأكل', 'باقة الطعام', 'Food plan');
+  const bodyNeed = trains ? '' : hasWorkout() ? withAI : L('باقة التمارين', 'باقة التمارين', 'Workout plan');
   const ex = (k, h, body) => `<div class="col" style="gap:4px;padding:12px;border-radius:var(--r-sm);border:1px dashed var(--line)"><span class="p xs" style="color:var(--accT);font-weight:700">${k}</span><span style="font-size:13px;font-weight:600">${h}</span>${body}</div>`;
   const macro = (t, v, c) => `<span class="col" style="gap:2px;align-items:center;flex:1"><span class="num ltr" style="font-size:16px;color:${c}">${v}</span><span class="p xs">${t}</span></span>`;
   const sampleFood = ex(L('مثال على نتيجة صورة أكل', 'مثال على نتيجة صورة طعام', 'Example food photo result'), L('صدر فراخ مشوي 150 جم، كوباية رز، وطبق سلطة', 'صدر دجاج مشوي 150 جم، كوب أرز، وطبق سلطة', 'Grilled chicken breast 150 g, a cup of rice, a side salad'),
@@ -89,8 +94,8 @@ const artImgFixed = () => `<img class="art-img" src="./img/art/coach-sm.webp" al
 act('coachFold', () => { db.profile.coachMin = !db.profile.coachMin; save(); rerender(); });
 const coachSoonToast = () => toast(L('الكوتش الذكي بيتجهز، وهيشتغل عندك أول ما يجهز', 'المدرب الذكي قيد التجهيز، وسيعمل لديك فور جاهزيته', 'The smart coach is being set up and will turn on for you when ready'), 3200);
 act('coachSoon', coachSoonToast);
-act('coachFood', () => { if (!hasFood()) return go('plans'); if (!AI.photoEndpoint) return coachSoonToast(); V.logMode = 1; go('logfood'); });
-act('coachBody', () => { if (!hasWorkout()) return go('plans'); if (!AI.bodyEndpoint) return coachSoonToast(); go('bodycheck'); });
+act('coachFood', () => { if (!foodAI()) return go('plans'); if (!AI.photoEndpoint) return coachSoonToast(); V.logMode = 1; go('logfood'); });
+act('coachBody', () => { if (!trainAI()) return go('plans'); if (!AI.bodyEndpoint) return coachSoonToast(); go('bodycheck'); });
 // free users: the daily number stays visible but locked (food is in the full plan)
 function lockedNumber() {
   return `<button type="button" class="card tight" data-a="go" data-v="plans" style="cursor:pointer;color:var(--text);text-align:start"><div class="row" style="gap:12px"><span style="opacity:.45">${ring(0.72, 1, 64, `<span style="color:var(--muted)">${icon('lock', 18)}</span>`, 'var(--muted)')}</span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${L('رقمك اليومي: سعرات وبروتين', 'رقمك اليومي: سعرات وبروتين', 'Your daily calories and protein')}</span><span class="p sm">${L('محسوب على وزنك وطولك وهدفك، ومعاه نظام أكل كامل.', 'محسوب على وزنك وطولك وهدفك، ومعه نظام طعام كامل.', 'Worked out from your weight, height and goal, with a full meal plan.')}</span></span>${tag(L('باقة الأكل', 'باقة الطعام', 'Food plan'), 'lock', 'lock')}</div></button>`;
@@ -99,7 +104,7 @@ function greet() {
   const h = new Date().getHours(); const name = (db.profile.dname || (S.user && S.user.displayName) || '').split(' ')[0];
   const base = h < 12 ? L('صباح الخير', 'صباح الخير', 'Good morning') : h < 18 ? L('أهلًا', 'مرحبًا', 'Hello') : L('مساء الخير', 'مساء الخير', 'Good evening');
   const girl = db.profile.gender === 'f';
-  return base + (name ? (isArabic() ? ' يا ' : ', ') + esc(name) : girl && isArabic() ? L(' يا بطلة', ' يا بطلة', '') : '') + (girl ? ' <span class="gsp" aria-hidden="true">✦</span>' : '');
+  return base + (name ? (isArabic() ? ' يا ' : ', ') + esc(name) : girl && isArabic() ? L(' يا بطلة', ' يا بطلة', '') : '') + (girl ? ' ' + heart(18) : '');
 }
 // today's workout (1.1.0): same look as the cardio card. Shows the day whose turn it is, a running workout first,
 // and after a finished day a small "done" line while the next day takes its place.
@@ -161,6 +166,6 @@ ${btn(L('سجّل أكل', 'سجّل طعامًا', 'Log food'), 'go', 'soft sm'
     const al = alert ? `<div class="card tight"><div class="row" style="gap:12px"><span style="width:40px;height:40px;border-radius:var(--r-sm);background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--accT)">${icon('scale', 20)}</span><div class="col grow" style="gap:2px"><span style="font-size:14px;font-weight:600">${alert[0]}</span><span class="p sm">${alert[1]}</span></div>${alert[2] ? `<button class="ibtn sm" data-a="go" data-v="${alert[3]}" aria-label="${alert[0]}">${icon('fwd', 16)}</button>` : ''}</div></div>` : '';
     const an = annc(); const anText = an && an.active && (!an.until || an.until > Date.now()) && (!an.from || an.from <= Date.now()) && an.text ? (an.text[lang()] || an.text.en || '') : '';
     const anCard = anText ? `<div class="card tight" style="border:1.5px solid var(--acc)"><div class="row top" style="gap:12px">${icon('bell', 18)}<span class="grow" style="font-size:14px;white-space:pre-wrap">${esc(anText)}</span></div>${an.route ? btn(an.btn && an.btn[lang()] ? esc(an.btn[lang()]) : L('افتح', 'افتح', 'Open'), 'go', 'sm', '', `data-v="${esc(an.route)}" style="width:auto;align-self:flex-start"`) : ''}</div>` : '';
-    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${isPaid() ? '' : snapCard()}${anCard}${coachCard()}${targetCard()}${ringCard}${isPaid() ? snapCard() : ''}${wk}${cardioCard()}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
+    return `<div class="row"><div class="col grow" style="gap:2px"><span class="p">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1 class="sm">${greet()}</h1></div><div class="row" style="gap:6px"><span class="bellw">${ibtn('bell', L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), 'go', 'data-v="inbox"')}${unread() ? `<i class="bdot" aria-hidden="true"></i>` : ''}</span>${S.user ? '' : ibtn('user', L('سجّل دخول', 'تسجيل الدخول', 'Sign in'), 'go', 'data-v="signin"')}</div></div>${isPaid() ? '' : hideable('snap', snapCard())}${anCard}${coachCard()}${targetCard()}${hideable('ring', ringCard)}${isPaid() ? hideable('snap', snapCard()) : ''}${wk}${cardioCard()}${hasWorkout() ? stepsCard() : ''}${streakCard()}${deloadCard()}${ramadanCard()}${al}`;
   }
 });

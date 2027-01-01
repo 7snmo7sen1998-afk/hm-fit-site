@@ -1,18 +1,19 @@
 import { load, initFirebase, S, onChange, db, save, isAdmin, syncState } from './store.js';
 import { applyDir, L, LF, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
 import { refreshRemote, feat } from './remote.js';
-import { effectiveTheme, setStorePlan, GIRL_THEMES } from './ent.js';
+import { effectiveTheme, setStorePlan, planSettled, GIRL_THEMES } from './ent.js';
 import { loadData, useMine } from './data.js';
 import { englishNames, fixTimes } from './calc.js';
 import { loadMedia } from './media.js';
 import { billingInit, billingLogin } from './billing.js';
 import { A, R, V, parse, setRender, go, back, canBack, track, restore } from './core.js';
-import { icon, esc, closeSheet, toast, gicon, isGirlTheme } from './ui.js';
+import { icon, esc, closeSheet, toast, tabIcon, heart, isGirlTheme } from './ui.js';
 import { checkUpdate } from './update.js';
 import { maybeRate, firstUse } from './rate.js';
 import { proteinCelebrate, celebrate } from './fx.js';
 import { initWidget } from './widget.js';
-import { awake, initDevice, stopRamadan } from './device.js';
+import { initSteps } from './steps.js';
+import { awake, initDevice, stopRamadan, themeBars } from './device.js';
 import { ramadanOver } from './ramadan.js';
 import { report, flushErrors } from './report.js';
 import './screens/onboarding.js';
@@ -30,8 +31,10 @@ import { cardioRunning } from './cardio.js';
 import { initPush, pushSync, unread } from './push.js';
 import { ping } from './device.js';
 import { drawBg } from './bg.js';
+import { logoSVG } from './logo.js';
 
-const TABS = [['today', 'home', ['النهارده', 'اليوم', 'Today']], ['train', 'dumbbell', ['تمرين', 'التمرين', 'Train']], ['food', 'food', ['التغذية', 'التغذية', 'Nutrition']], ['body', 'body', ['جسمي', 'جسمي', 'Body']], ['more', 'more', ['المزيد', 'المزيد', 'More']]];
+const TABS = [['today', 'home', ['النهارده', 'اليوم', 'Today']], ['train', 'dumbbell', ['تمرين', 'التمرين', 'Train']], ['food', 'food', ['التغذية', 'التغذية', 'Nutrition']], ['body', 'body', ['جسمي', 'جسمي', 'Body']], ['camera', 'camera', ['كاميرا', 'الكاميرا', 'Camera']], ['more', 'more', ['المزيد', 'المزيد', 'More']]];
+let shown = '';
 export function applyTheme() {
   const t = effectiveTheme(); const root = document.documentElement;
   if (root.dataset.theme !== t) root.dataset.theme = t;
@@ -39,7 +42,7 @@ export function applyTheme() {
   try { localStorage.setItem('hmfit_theme', t); } catch (e) { }
   const link = document.getElementById('themeFont'); const href = `./fonts/${t}.css`;
   if (link && !link.href.endsWith(href.slice(1))) link.href = href;
-  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim();
+  const cs = getComputedStyle(root), bg = cs.getPropertyValue('--bg').trim(); if (bg && t !== shown) { shown = t; root.style.background = bg; themeBars(t, bg, /light/.test(cs.getPropertyValue('color-scheme'))); const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = bg; }
 }
 V._nav = 0;
 function render() {
@@ -52,13 +55,15 @@ function render() {
   if (!key) { go(db.profile.onboarded ? 'today' : 'start', true); return; }
   { const mt = feat('maint'); if (mt && mt.on && !isAdmin()) { // 1.1.0 add-on: the admin can put the app in maintenance (Admin > التحكم في التطبيق)
     const t = (mt.text && (mt.text[lang()] || mt.text.en)) || L('بنحسّن التطبيق دلوقتي، ارجع بعد شوية.', 'نحسّن التطبيق الآن، عد بعد قليل.', "We're improving the app right now. Please come back soon.");
-    app.innerHTML = `<main class="page" style="min-height:100vh;justify-content:center;text-align:center;align-items:center;gap:14px"><img src="./img/art/coach-sm.webp" alt="" width="160" height="160"><h1>${L('صيانة سريعة', 'صيانة سريعة', 'Quick maintenance')}</h1><p class="p" style="max-width:320px;white-space:pre-wrap">${esc(t)}</p></main>`; if (window.__hmIntroReady) window.__hmIntroReady(); return; } }
+    app.innerHTML = `<main class="page" style="min-height:100vh;justify-content:center;text-align:center;align-items:center;gap:14px"><img src="./img/intro-mascot.webp" alt="" width="184" height="160"><h1>${L('صيانة سريعة', 'صيانة سريعة', 'Quick maintenance')}</h1><p class="p" style="max-width:320px;white-space:pre-wrap">${esc(t)}</p></main>`; if (window.__hmIntroReady) window.__hmIntroReady(); return; } }
   const r = R[key];
   if (key !== 'feedback') V._prevView = key + (rest.length ? '/' + rest.join('/') : ''); // sent with a note, so the admin knows which screen it was about
   let html = '';
   try { html = r.render(rest, params); } catch (e) { console.error(e); report(e); html = `<div class="page"><h1>${L('حصلت مشكلة', 'حدثت مشكلة', 'Something went wrong')}</h1><p class="p">${esc(e && e.message)}</p></div>`; }
+  // the HMFit mark, small, on every screen: in the empty end of the top bar, or on a thin line above the page
+  if (!/pglogo|aria-label="HMFit"/.test(html)) { const gap = '<span style="width:40px"></span></div>'; html = html.includes(gap) ? html.replace(gap, `<span class="pglogo end">${logoSVG(22)}</span></div>`) : `<div class="pglogo">${logoSVG(22)}</div>` + html; }
   const tab = r.tab;
-  const tabbar = tab != null ? `<nav class="tabbar" aria-label="${L('التنقل', 'التنقل', 'Navigation')}"><div class="in">${TABS.map(([k, ic, t], i) => `<a href="#/${k}" class="${i === tab ? 'on' : ''}" ${i === tab ? 'aria-current="page"' : ''}><span class="gtab">${isGirlTheme() ? gicon(ic, 21) : icon(ic, 22, i === tab ? 2.3 : 1.8)}</span>${k === 'more' && V.coachUnread ? `<span class="tbadge">${V.coachUnread}</span>` : ''}<span>${L(...t)}</span></a>`).join('')}</div></nav>` : '';
+  const tabbar = tab != null ? `<nav class="tabbar" aria-label="${L('التنقل', 'التنقل', 'Navigation')}"><div class="in">${TABS.map(([k, ic, t], i) => k === 'camera' ? `<button type="button" data-a="snapAny"><span class="gtab">${tabIcon(ic)}</span><span class="tl">${L(...t)}</span></button>` : `<a href="#/${k}" class="${i === tab ? 'on' : ''}" ${i === tab ? 'aria-current="page"' : ''}><span class="gtab">${tabIcon(ic)}</span>${i === tab && isGirlTheme() ? heart(14, 'tbh') : ''}${k === 'more' && V.coachUnread ? `<span class="tbadge">${V.coachUnread}</span>` : ''}<span class="tl">${L(...t)}</span></a>`).join('')}</div></nav>` : '';
   const here = key + '/' + rest.join('/') + '|' + (key === 'train' ? (V.trainTab || 0) + (V.libG || '') : ''); const enter = here !== V._here; V._here = here; // a new screen slides in, a refresh of the same one does not
   app.innerHTML = `<main class="page${r.full ? ' full' : ''}${r.fill ? ' fill' : ''}${enter ? ' enter' : ''}" id="main">${html}</main>${tabbar}`;
   if (r.mount) try { r.mount(app.querySelector('main'), rest, params); } catch (e) { console.error(e); report(e); }
@@ -107,7 +112,7 @@ function backButton() {
   let lastUid = null;
   onChange(() => { if (lastUid && (!S.user || S.user.uid !== lastUid)) { chatReset(); setStorePlan(null); V.prices = undefined; V.pricesAsked = false; if (!S.user) lastUid = null; }
     if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); flushErrors(); } render(); });
-  billingInit().then(ok => { if (ok) render(); });
+  setTimeout(() => { planSettled(); applyTheme(); }, 8000); billingInit().then(ok => { planSettled(); if (ok || S.ready) render(); }, planSettled);
   render();
   if (window.__hmIntroReady) window.__hmIntroReady(); // the opening screen can leave now
   initPush(render, ping, toast); setTimeout(pushSync, 4000); // HMFit messages (admin broadcasts)
@@ -126,6 +131,7 @@ function backButton() {
     if (parse().key === 'more' && !document.querySelector('.sheet-back')) render(); });
   if (ramadanOver(db.profile)) { stopRamadan(); save(); setTimeout(() => toast(L('وضع رمضان اتقفل، كل سنة وانت طيب', 'أُوقف وضع رمضان، كل عام وأنتم بخير', 'Ramadan mode is off now. Happy Eid'), 4000), 2500); }
   addEventListener('hmfit-protein', () => setTimeout(proteinCelebrate, 400));
+  initSteps();
   initWidget(to => { closeSheet(); if (to === 'start') { const nd = db.program && db.program.days && db.program.days.length; if (db.live) return go('log'); V.trainTab = 0; return go(nd ? 'train' : 'today'); } go(to === 'food' ? 'logfood' : 'today'); });
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) navigator.serviceWorker.register('./sw.js').catch(() => { });
 })();

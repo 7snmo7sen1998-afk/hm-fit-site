@@ -51,5 +51,5 @@ act('aiSend', async () => {
   try { const r = await ask('coach', { text, past, ctx: context() }, AI.coachEndpoint); const seen = new Set();
     const acts = (Array.isArray(r.actions) ? r.actions : []).map(propose).filter(s => s && !seen.has(s.type + s.key) && seen.add(s.type + s.key)).slice(0, 3); c.list.push({ t: String(r.reply || ''), at: Date.now(), acts, fresh: 1 });
   } catch (e) { c.list.pop(); c.draft = text; toast(errText(e.code), 3200); } // the text comes back to the box
-  c.busy = false; if (V.ai === c) keep(); if (location.hash.startsWith('#/coach')) rerender();
+  c.busy = false; if (V.ai === c) keep(); if (location.hash.startsWith('#/smart')) rerender();
 });

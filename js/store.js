@@ -3,6 +3,7 @@
 import { FB_CONFIG, ADMINS, APPCHECK_KEY, VERSION_NAME, VERSION_CODE } from './config.js';
 const country = () => { try { const r = (Intl.DateTimeFormat().resolvedOptions().timeZone || ''); const m = { 'Africa/Cairo': 'EG', 'Asia/Riyadh': 'SA', 'Asia/Dubai': 'AE', 'Asia/Kuwait': 'KW', 'Asia/Qatar': 'QA', 'Asia/Bahrain': 'BH', 'Asia/Muscat': 'OM', 'Asia/Amman': 'JO', 'Asia/Baghdad': 'IQ', 'Africa/Casablanca': 'MA', 'Africa/Algiers': 'DZ', 'Africa/Tunis': 'TN', 'Africa/Tripoli': 'LY', 'Asia/Beirut': 'LB', 'Europe/London': 'GB', 'Europe/Berlin': 'DE', 'America/New_York': 'US', 'America/Chicago': 'US', 'America/Los_Angeles': 'US' }; return m[r] || (String(navigator.language || '').split('-')[1] || '').toUpperCase().slice(0, 2); } catch (e) { return ''; } };
 export const LS_KEY = 'hmfit_v4';
+export const OLD_THEMES = { night_lime: 'm1', classic: 'm1', iron: 'm2', sand_olive: 'm4', girl_rose: 'f1', girl_velvet: 'f2', girl_peach: 'f3' };
 const uid36 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const dateKey = t => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 export function blankProfile() {
@@ -21,6 +22,7 @@ export function migrate() {
     let r = p.region; try { r = localStorage.getItem('hmfit_region') || r; } catch (e) { }
     if (r === 'eg' || r === 'ar' || r === 'en') { p.lang = p.lang || r; p.food = p.food || ({ eg: 'eg', ar: 'gulf', en: 'intl' })[r]; }
   }
+  if (OLD_THEMES[p.theme]) p.theme = OLD_THEMES[p.theme]; // 1.3.0: the 7 old looks became 8 numbered ones
   if (p.goal === 'lose' || p.goal === 'gain' || p.goal === 'keep' || p.goal === 'fit') { } else p.goal = 'lose';
   db.weights = db.weights || {}; db.prs = db.prs || {}; db.body = db.body || []; db.whist = db.whist || {}; db.wdays = db.wdays || []; db.flog = db.flog || {};
   db.v = 5;
@@ -31,11 +33,15 @@ export function load() {
   migrate();
 }
 let cloudT = null, fullAt = 0;
+// 1.3.0: the phone copy is written at once; the account copy goes out at most once every 5 minutes, and always when the app is
+// left, a workout ends or the user signs out. If the app is killed before that, the next opening sends it (sync: _u is newer than _su).
+export const CLOUD_GAP = 300000, CLOUD_FIRST = 20000, CLOUD_NOW = 1500;
+export const cloudWait = (last, now, soon) => soon ? CLOUD_NOW : Math.max(CLOUD_FIRST, (last || 0) + CLOUD_GAP - now);
 const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(db)); return true; } catch (e) { return false; } };
 export function save(opts = {}) {
   db._u = Date.now(); const ok = store();
   if (!ok && !opts.quiet && Date.now() - fullAt > 60000) { fullAt = Date.now(); dispatchEvent(new Event('hmfit-full')); } // app.js tells the user; the cloud copy still goes out
-  if (!opts.local) { SY.dirty = true; clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 4000); }
+  if (!opts.local) { SY.dirty = true; if (opts.now) clearTimeout(cloudT); if (opts.now || !cloudT) cloudT = setTimeout(pushCloud, cloudWait(SY.at, Date.now(), opts.now)); }
   return ok;
 }
 // device-only data (progress photos never leave the phone)
@@ -73,7 +79,7 @@ export function pushCloud() {
   pushU = Math.max(pushU, u); SY.sent = Date.now(); if (SY.err === 'big') SY.err = ''; setTimeout(tellSync, 12500); tellSync();
   return userRef().collection('data').doc('main').set({ db: snap, updatedAt: Date.now(), u }, { merge: true })
     .then(() => userRef().set({ dataU: u, email: S.user.email || '', name: String(p.dname || S.user.displayName || '').slice(0, 80), region: p.lang || 'eg', lang: p.lang || '', food: p.food || '',
-      theme: p.theme || 'night_lime', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now(),
+      theme: p.theme || 'm1', height: p.height || '', weight: p.weight || '', goal: p.goal || '', lastSeen: Date.now(),
       firstSeen: db.first || (db.first = Date.now()), gender: p.gender || '', appV: VERSION_NAME + '/' + VERSION_CODE, country: country() }, { merge: true })) // 1.1.0: for the admin (new users, app versions, filters)
     .then(() => { if (S.user && S.user.uid === uid && db._uid === uid) { db._su = Math.max(db._su || 0, u); store(); if (!cloudT) SY.dirty = false; SY.err = ''; SY.at = Date.now(); SY.sent = 0; SY.tries = 0; clearTimeout(SY.t); tellSync(); } return true; })
     .catch(e => { if (S.user && S.user.uid === uid) syncFail(String(e && e.code || 'unknown').replace(/^firestore\//, '')); return false; });
@@ -176,7 +182,8 @@ export function initFirebase() {
   auth.onAuthStateChanged(onUser);
   try { auth.getRedirectResult().catch(() => { }); } catch (e) { }
   setTimeout(() => { if (!S.ready) { S.ready = true; emit(); } }, 6000);
-  addEventListener('online', () => { if (SY.err && SY.err !== 'big') pushCloud(); else flush(); tellSync(); }); addEventListener('offline', tellSync); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); addEventListener('pagehide', flush);
+  addEventListener('online', () => { if (SY.err && SY.err !== 'big') pushCloud(); else flush(); tellSync(); }); addEventListener('offline', tellSync); document.addEventListener('visibilitychange', () => { if (document.hidden && !(db.live && Date.now() - SY.at < CLOUD_GAP)) flush(); }); // the screen locks between sets: not a save each time
+  addEventListener('pagehide', flush);
 }
 // ---- sign-in. Native apps need @capacitor-firebase/authentication (popups don't work in a WebView).
 const native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

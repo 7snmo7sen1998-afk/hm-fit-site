@@ -3,7 +3,7 @@ import { act, go, V, rerender } from '../core.js';
 import { db, save } from '../store.js';
 import { L, LF, isEN } from '../i18n.js';
 import { icon, esc, btn, sheet, closeSheet, toast, confirmSheet } from '../ui.js';
-import { autoProgram, applyInjury, n } from '../calc.js';
+import { autoProgram, applyInjury, readyFrom, n } from '../calc.js';
 import { HOME } from '../gym.js';
 import { exFind, exName, partName } from '../data.js';
 import { hasWorkout } from '../ent.js';
@@ -16,6 +16,13 @@ export function setProgram(np) {
   if (weekOn()) endWeek(); const cur = db.program;
   if (np && np.home) { if (cur && !cur.home) db.progGym = cur; delete db.progHome; } else { if (cur && cur.home) db.progHome = cur; delete db.progGym; }
   db.program = np; V.selDay = null;
+}
+export const levelNames = () => [['beg', L('مبتدئ', 'مبتدئ', 'Beginner')], ['mid', L('متوسط', 'متوسط', 'Intermediate')], ['adv', L('متقدم', 'متقدم', 'Advanced')]];
+// puts a ready program in place of the routine. History, records and logged weights are in other parts of the database and are not touched.
+export function useReady(key) {
+  const P = hasWorkout() && !db.live ? readyFrom(key) : null; if (!P) return false;
+  setProgram(P); if (db.profile.injury || (db.profile.gear || []).length) applyInjury(db.program, db.profile.injury, db.profile.gear);
+  V.trainTab = 0; V.selDay = null; return true;
 }
 const other = () => (db.program && db.program.home ? 'progGym' : 'progHome');
 act('switchProg', () => {
@@ -47,11 +54,11 @@ act('weekBack', () => { if (busy()) return; endWeek(); save(); V.selDay = null; 
 // ---------- training at home (paid) ----------
 const homeSheet = () => `<h2>${L('تمارين البيت', 'تمارين المنزل', 'Home workouts')}</h2><p class="p sm">${L('علّم على اللي عندك، ولو مفيش حاجة سيبها فاضية. كرسي وحيطة وشنطة ضهر موجودين في كل بيت، فبنستخدمهم.', 'حدد ما لديك، وإن لم يكن لديك شيء فاتركها فارغة. الكرسي والحائط وحقيبة الظهر متوفرة في كل بيت فنستخدمها.', 'Tick what you have, or leave it empty. A chair, a wall and a backpack are in every home, so we use them.')}</p>
 <div class="row wrap" style="gap:8px" role="group">${HOME.map(x => chip(V.hmGear.includes(x[0]), 'hmGear', x[0], L(x[1], x[2], x[3]))).join('')}</div>
-<span class="p sm" style="font-weight:600">${L('كام يوم في الأسبوع؟', 'كم يومًا في الأسبوع؟', 'Days a week')}</span><div class="row wrap" style="gap:8px" role="group">${[2, 3, 4, 5, 6].map(d => chip(V.hmDays === d, 'hmDays', d, d)).join('')}</div>
+<span class="p sm" style="font-weight:600">${L('كام يوم في الأسبوع؟', 'كم يومًا في الأسبوع؟', 'Days a week')}</span><div class="row wrap" style="gap:8px" role="group">${[3, 4, 5, 6].map(d => chip(V.hmDays === d, 'hmDays', d, d)).join('')}</div>
 ${V.hmDays !== n(db.profile.days) ? `<p class="p xs">${L('أيام تمرينك في بياناتك هتتغير كمان، وسعراتك بتتحسب عليها.', 'ستتغير أيام تمرينك في بياناتك أيضًا، وتُحسب سعراتك عليها.', 'Your training days in your details change too, and your calories follow them.')}</p>` : ''}
 <p class="p xs">${L('روتين الجيم بتاعك بيفضل محفوظ وترجعله وقت ما تحب.', 'يبقى روتين النادي محفوظًا وتعود إليه متى شئت.', 'Your gym routine stays saved and you can go back to it any time.')}</p>${btn(L('ابنيلي روتين البيت', 'ابنِ لي روتين المنزل', 'Build my home routine'), 'hmGo', '', 'check')}`;
 let hmS = null;
-act('homeProg', () => { if (!hasWorkout()) return go('plans'); if (busy()) return; V.hmGear = (db.profile.homeGear || []).slice(); V.hmDays = Math.max(2, Math.min(6, n(db.profile.days) || 3)); hmS = sheet(homeSheet()); });
+act('homeProg', () => { if (!hasWorkout()) return go('plans'); if (busy()) return; V.hmGear = (db.profile.homeGear || []).slice(); V.hmDays = Math.max(3, Math.min(6, n(db.profile.days) || 3)); hmS = sheet(homeSheet()); });
 act('hmGear', el => { const g = V.hmGear, i = g.indexOf(el.dataset.v); if (i < 0) g.push(el.dataset.v); else g.splice(i, 1); redraw(hmS, homeSheet()); });
 act('hmDays', el => { V.hmDays = Number(el.dataset.v); redraw(hmS, homeSheet()); });
 const make = () => {

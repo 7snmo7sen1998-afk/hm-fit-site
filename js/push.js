@@ -115,7 +115,7 @@ export function initPush(rerender, ping, toast) {
       f.createChannel && f.createChannel({ id: 'news', name: L('رسايل HMFit', 'رسائل HMFit', 'HMFit messages'), description: L('عروض ومميزات جديدة ونصايح', 'عروض وميزات جديدة ونصائح', 'Offers, new features and tips'), importance: 4, visibility: 1, vibration: true, lights: true, lightColor: '#C8F542' }).catch(() => { });
       f.addListener('tokenReceived', e => { if (newsOn()) saveToken(e.token, window.Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'); });
       // the app is open: show it inside the app instead of the system bar
-      f.addListener('notificationReceived', e => { const n = (e && e.notification) || {}; refreshInbox(); try { ping(); } catch (x) { } toast(`${n.title ? n.title + ': ' : ''}${n.body || ''}`.slice(0, 160), 4500); });
+      f.addListener('notificationReceived', e => { const n = (e && e.notification) || {}; if (n.data && n.data.route === 'coach') return; /* the chat listener shows it */ refreshInbox(); try { ping(); } catch (x) { } toast(`${n.title ? n.title + ': ' : ''}${n.body || ''}`.slice(0, 160), 4500); });
       f.addListener('notificationActionPerformed', e => { const d = (e && e.notification && e.notification.data) || {}; refreshInbox().then(() => openFrom(d.route)); });
     } catch (e) { }
   }

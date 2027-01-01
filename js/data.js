@@ -2,7 +2,8 @@
 import { lang, food, L, tx, isArabic } from './i18n.js';
 export const D = { ex: null, all: null, byId: {}, byName: {}, groups: [], merged: {}, desc: {}, foods: [], foodById: {}, over: {} };
 export async function loadData() {
-  const [ex, foods] = await Promise.all([fetch('./data/exercises.json').then(r => r.json()), fetch('./data/foods.json').then(r => r.json())]);
+  const [ex, foods, ready] = await Promise.all([fetch('./data/exercises.json').then(r => r.json()), fetch('./data/foods.json').then(r => r.json()), fetch('./data/programs.json').then(r => r.json()).catch(() => null)]);
+  D.ready = ready;
   D.ex = ex.items; D.groups = ex.groups; D.merged = ex.merged || {};
   ex.items.forEach(i => { D.byId[i.id] = i; D.byName[i.n.eg] = i; D.byName[i.n.ar] = i; D.byName[i.n.en] = i; });
   Object.entries(D.merged).forEach(([old, kept]) => { if (D.byName[kept]) D.byName[old] = D.byName[kept]; });
@@ -55,7 +56,9 @@ export function foodsFor(forSwap = false, region = food()) {
   return D.foods.filter(f => !f.hidden && f.ed.includes(e) && (forSwap || !(e === 'eg' && f.so)));
 }
 export const foodName = (f, region = food()) => f ? (tx('food:' + f.id) || (!isArabic() ? f.n.en : (region === 'gulf' ? f.n.gulf : (region === 'intl' ? (f.n.gulf || f.n.eg) : f.n.eg)))) : '';
-export const foodState = f => f ? (isArabic() ? f.st.ar : f.st.en) : '';
+// only what changes in the pot is marked: its grams are the weight after cooking
+export const foodState = f => f && f.st.en === 'cooked' ? L('بعد الطبخ', 'بعد الطبخ', 'after cooking') : '';
+export const stateTag = f => { const t = foodState(f); return t ? `<span class="p xs">(${t})</span>` : ''; };
 export const foodMeasure = f => f ? (isArabic() ? f.m.ar : f.m.en) : '';
 // search text: Arabic letters people type in more than one way count as the same letter, and marks are ignored
 export const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim().replace(/(^| )(ال)?ارز(?= |$)/g, '$1$2رز');

@@ -1,4 +1,4 @@
-/* Runs before first paint: apply the saved theme and direction so there is no flash. */
+/* Runs before first paint: the saved direction and the font of the theme, so there is no flash. */
 (function () {
   // keep errors (even before the app has loaded) for js/report.js
   var trail = []; window.__hmStep = function (a) { trail.push(a); if (trail.length > 4) trail.shift(); };
@@ -15,9 +15,8 @@
   };
   addEventListener('error', function (e) { if (e.message) window.__hmErr(e.error || e.message, e.filename, e.lineno); });
   addEventListener('unhandledrejection', function (e) { window.__hmErr(e.reason); });
-  var t = 'night_lime';
-  try { t = localStorage.getItem('hmfit_theme') || t; var d = JSON.parse(localStorage.getItem('hmfit_v4') || 'null'); if (d && d.profile && d.profile.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) { }
-  if (!/^(night_lime|sand_olive|iron|classic|girl_rose|girl_velvet|girl_peach)$/.test(t)) t = 'night_lime';
-  document.documentElement.setAttribute('data-theme', t); if (/^girl_/.test(t)) document.documentElement.setAttribute('data-girl', '1');
+  // the look itself was already set by the small script at the top of index.html
+  var t = document.documentElement.getAttribute('data-theme') || 'm1';
+  try { var d = JSON.parse(localStorage.getItem('hmfit_v4') || 'null'); if (d && d.profile && d.profile.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) { }
   document.write('<link id="themeFont" rel="stylesheet" href="./fonts/' + t + '.css">');
 })();

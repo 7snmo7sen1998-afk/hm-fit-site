@@ -47,6 +47,8 @@ export const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } ca
 const LN = () => P('LocalNotifications');
 export const canRemind = () => !!LN();
 const DAYS = { 2: [0, 3], 3: [6, 1, 3], 4: [6, 0, 2, 3], 5: [6, 0, 1, 3, 4], 6: [6, 0, 1, 2, 3, 4] }; // first suggestion from the training days in the profile
+// the weekdays the user trains on: what they picked, as long as it still fits the number of days in the profile
+export const trainDays = () => { const p = db.profile, c = Math.max(2, Math.min(6, Number(p.days) || 3)), ok = a => Array.isArray(a) && a.length === c; return (ok(p.wd) ? p.wd : p.rem && ok(p.rem.days) ? p.rem.days : DAYS[c]).slice(); };
 export const rem = () => Object.assign({ wo: false, time: '18:00', days: DAYS[Number(db.profile.days)] || DAYS[3], we: false, weDay: 5, weTime: '09:00', rest: false, wa: false, waFrom: '10:00', waTo: '22:00', waEvery: 2 }, db.profile.rem || {});
 let granted = false;
 export const remGranted = () => granted;
@@ -160,3 +162,5 @@ export function restShow(end) { const H = HN(); if (!H) return; try { H.restShow
 export function restClear() { const H = HN(); if (!H) return; try { H.restClear().catch(() => { }); } catch (e) { } }
 // ---------- home-screen widget data ----------
 export function widgetUpdate(d) { const H = HN(); if (!H) return; try { H.widget(d).catch(() => { }); } catch (e) { } }
+// ---------- 1.3.0: status bar, window and the next start's splash screen follow the theme (Android app) ----------
+export function themeBars(id, bg, light) { const H = HN(); if (!H || !H.theme) return; try { H.theme({ id, bg, light }).catch(() => { }); } catch (e) { } }
