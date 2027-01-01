@@ -16,25 +16,39 @@ const activeSub = u => u.subUntil && u.subUntil > now() && !u.blocked;
 const can = k => S.owner || S.perms.includes(k);
 const A = {};
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && A[el.dataset.a]) { e.preventDefault(); A[el.dataset.a](el, e); } });
-function render() {
+// the files that ship with the site (texts, exercises, foods) are read once per visit, not at every tap
+const FILES = {};
+const file = (u, empty) => FILES[u] || (FILES[u] = fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); }).catch(e => { delete FILES[u]; if (empty !== undefined) return empty; throw e; }));
+// only the menu with its counters. A new message or payment calls this, so the open page is not loaded again and nothing typed in it is lost
+function drawNav() {
+  if (!$('#navl')) return;
+  const unread = S.chats.filter(c => !isDone(c)).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), pend = S.pendN || 0;
+  const badge = k => k === 'chats' && unread ? `<span class="badge">${unread}</span>` : k === 'pay' && pend ? `<span class="badge">${pend}</span>` : '';
+  $('#navl').innerHTML = SECTIONS.filter(([k]) => can(k)).map(([k, ic, t]) => `<button class="${S.sec === k ? 'on' : ''}" data-a="sec" data-v="${k}">${icon(ic, 18)}<span>${t}</span>${badge(k)}</button>`).join('');
+  $('#abot').innerHTML = TABS.filter(k => k === 'more' || can(k)).map(k => { const s = SECTIONS.find(x => x[0] === k) || ['more', 'more', 'المزيد']; const on = k === 'more' ? !TABS.includes(S.sec) : S.sec === k; return `<button class="${on ? 'on' : ''}" data-a="${k === 'more' ? 'moreSheet' : 'sec'}" data-v="${k}" aria-label="${s[2]}">${icon(s[1], 22)}<span>${k === 'more' ? 'المزيد' : s[2]}</span>${badge(k)}</button>`; }).join('');
+}
+let liveT; const live = (...secs) => { drawNav(); if (!secs.includes(S.sec)) return; clearTimeout(liveT); liveT = setTimeout(() => { if (secs.includes(S.sec)) render(true); }, 80); }; // news from the server: several at once draw the page once
+// news in the chats while a chat is open: the list, the thread and the header change, the reply box is left alone
+function chatPatch(m, h) {
+  const t = document.createElement('template'); t.innerHTML = h; const a = m.querySelector('#rep'), b = t.content.querySelector('#rep'); if (!a || !b || a.dataset.c !== b.dataset.c) return false;
+  for (const q of ['.chatl', '#thr', '.chatp > .row:first-child']) m.querySelector(q).innerHTML = t.content.querySelector(q).innerHTML;
+  const tabs = [...t.content.children].find(x => x.matches('.row')), old = [...m.children].find(x => x.matches('.row')); if (tabs && old) old.innerHTML = tabs.innerHTML; return true;
+}
+function render(news) { // news = true: the server sent something new, the page on the screen stays until the new one is ready
   if (!S.user) {
     app().innerHTML = `<main class="page adm-login"><img class="adm-mascot" src="./img/intro-mascot.webp" alt="" width="660" height="574"><img class="adm-mark" src="./img/hmfit-mark.svg" alt="HMFit"><h1>HMFit Admin</h1><p class="p">ادخل بحساب جوجل بتاع الإدارة.</p>${btn('دخول بجوجل', 'login', '', 'user')}</main>`;
     return;
   }
   if (!S.owner && !S.perms.length) { app().innerHTML = `<main class="page" style="max-width:420px;margin:0 auto"><h1>مش مسموح</h1><p class="p">الحساب ${esc(S.user.email)} مش في فريق HMFit Admin.</p>${btn('خروج', 'logout', 'ghost')}</main>`; return; }
-  const unread = S.chats.filter(c => !isDone(c)).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), pend = S.pendN || 0;
-  const badge = k => k === 'chats' && unread ? `<span class="badge">${unread}</span>` : k === 'pay' && pend ? `<span class="badge">${pend}</span>` : '';
-  const nav = SECTIONS.filter(([k]) => can(k)).map(([k, ic, t]) => `<button class="${S.sec === k ? 'on' : ''}" data-a="sec" data-v="${k}">${icon(ic, 18)}<span>${t}</span>${badge(k)}</button>`).join('');
-  const tabs = TABS.filter(k => k === 'more' || can(k)).map(k => { const s = SECTIONS.find(x => x[0] === k) || ['more', 'more', 'المزيد']; const on = k === 'more' ? !TABS.includes(S.sec) : S.sec === k; return `<button class="${on ? 'on' : ''}" data-a="${k === 'more' ? 'moreSheet' : 'sec'}" data-v="${k}" aria-label="${s[2]}">${icon(s[1], 22)}<span>${k === 'more' ? 'المزيد' : s[2]}</span>${badge(k)}</button>`; }).join('');
   if (!$('#main')) app().innerHTML = `<div class="adm"><nav><div class="adm-brand"><img src="./img/hmfit-mark.svg" alt="HMFit"><span>HMFit Admin</span></div><div id="navl"></div><div class="spacer"></div><span class="small" style="padding:0 8px">${esc(S.user.email)}</span><button data-a="logout">${icon('logout', 18)}<span>خروج</span></button></nav>
 <div class="admw"><header class="atop"><img class="atop-l" src="./img/hmfit-mark.svg" alt="HMFit"><div class="asearch">${icon('search', 16)}<input id="gq" type="search" placeholder="دوّر على مشترك أو كود أو رسالة" enterkeyhint="search" autocomplete="off"></div><button class="ibtn clear" data-a="themeTog" aria-label="فاتح أو غامق">${icon('moon', 20)}</button></header><div class="main" id="main"></div></div><nav class="abot" id="abot"></nav></div>`;
-  $('#navl').innerHTML = nav; $('#abot').innerHTML = tabs;
+  drawNav();
   const sec = S.sec, m = $('#main'), cached = S.vc[sec];
   m.dataset.sec = sec;
-  if (cached) { m.innerHTML = cached; m.classList.add('stale'); } else if (m.dataset.shown !== sec) m.innerHTML = '<div class="skel" style="height:34px;width:40%"></div><div class="grid">' + '<div class="skel" style="height:96px"></div>'.repeat(4) + '</div><div class="skel" style="height:260px"></div>';
+  if (news && cached && m.dataset.shown === sec) { /* keep what is on the screen */ } else if (cached) { m.innerHTML = cached; m.classList.add('stale'); } else if (m.dataset.shown !== sec) m.innerHTML = '<div class="skel" style="height:34px;width:40%"></div><div class="grid">' + '<div class="skel" style="height:96px"></div>'.repeat(4) + '</div><div class="skel" style="height:260px"></div>';
   m.dataset.shown = sec;
   const run = ++S.run;
-  (VIEWS[sec] || VIEWS.home)().then(h => { if (run !== S.run || S.sec !== sec) return; S.vc[sec] = h; const mm = $('#main'); if (!mm) return; const keep = mm.contains(document.activeElement) && document.activeElement.matches('input,textarea,select') ? document.activeElement : null; if (keep && cached) { mm.classList.remove('stale'); return; } mm.innerHTML = h; mm.classList.remove('stale'); if (sec === 'chats') { const t = $('#thr'); if (t) t.scrollTop = t.scrollHeight; } })
+  (VIEWS[sec] || VIEWS.home)().then(h => { if (run !== S.run || S.sec !== sec) return; S.vc[sec] = h; const mm = $('#main'); if (!mm) return; const keep = sec !== 'chats' && mm.contains(document.activeElement) && document.activeElement.matches('input,textarea,select') ? document.activeElement : null; if (keep && cached) { mm.classList.remove('stale'); return; } if (!(news && sec === 'chats' && chatPatch(mm, h))) mm.innerHTML = h; mm.classList.remove('stale'); if (sec === 'chats') { const t = $('#thr'); if (t) t.scrollTop = t.scrollHeight; } })
     .catch(e => { if (run !== S.run) return; const mm = $('#main'); if (mm) { mm.classList.remove('stale'); mm.innerHTML = `<p class="err">حصلت مشكلة: ${esc(e && e.message)}</p>${btn('جرّب تاني', 'sec', 'soft sm', 'refresh', `data-v="${sec}" style="width:auto"`)}`; } });
 }
 const TABS = ['home', 'chats', 'users', 'pay', 'more'];
@@ -78,15 +92,15 @@ const VIEWS = {};
 // chats. A resolved chat opens again by itself when the subscriber writes something new
 const isDone = c => !!c.resolved && !(Number(c.unreadAdmin) > 0);
 function listenChats() {
-  fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); if (S.sec === 'chats' || S.sec === 'home') render(); else { const b = document.querySelector('nav [data-v="chats"]'); if (b) render(); } }, () => { });
+  fs.collection('chats').orderBy('lastAt', 'desc').limit(200).onSnapshot(s => { S.chats = s.docs.map(d => Object.assign({ _id: d.id }, d.data())); live('chats', 'home'); }, () => { });
 }
 // 1.1.0: the subscriber's profile photo (small JPEG in chats/{uid}.avatar); tap to see it big
 const avOk = c => !!(c && safeImg(c.avatar));
 const chatAv = (c, sz) => avOk(c) ? `<img src="${c.avatar}" alt="" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;border-radius:999px;object-fit:cover;flex-shrink:0">` : `<span style="width:${sz}px;height:${sz}px;border-radius:999px;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0">${esc(String(c.name || c.email || '?').trim().charAt(0))}</span>`;
 A.avatarBig = el => { const c = S.chats.find(x => x._id === el.dataset.v); if (!avOk(c)) return; sheet(`<h2>${esc(c.name || c.email || '')}</h2><img src="${c.avatar}" alt="" style="width:100%;max-width:420px;border-radius:18px;display:block;margin:0 auto">`); };
 A.openChat = el => {
-  S.chat = el.dataset.v; S.msgs = []; S.vc.chats = null; if (S.unsub) S.unsub();
-  S.unsub = fs.collection('chats').doc(S.chat).collection('messages').orderBy('at').limitToLast(200).onSnapshot(s => { S.msgs = s.docs.map(d => d.data()); render(); setTimeout(() => { const t = $('#thr'); if (t) t.scrollTop = t.scrollHeight; }, 30); });
+  S.chat = el.dataset.v; S.msgs = []; S.vc.chats = null; if (S.unsub) S.unsub(); let first = true;
+  S.unsub = fs.collection('chats').doc(S.chat).collection('messages').orderBy('at').limitToLast(200).onSnapshot(s => { S.msgs = s.docs.map(d => d.data()); if (first) { first = false; render(); } else live('chats'); });
   const c0 = S.chats.find(x => x._id === S.chat) || {};
   fs.collection('chats').doc(S.chat).set(c0.resolved && !isDone(c0) ? { unreadAdmin: 0, resolved: false } : { unreadAdmin: 0 }, { merge: true });
 };
@@ -104,33 +118,40 @@ A.chatSend = () => { const r = $('#rep'); chatSend(r.value).then(() => { r.value
 async function getDoc(id) { const d = await fs.collection('config').doc(id).get(); return d.exists ? d.data() : {}; }
 // the 96 ready programs with the days open to read; every one is marked until the coach has read it (the mark is the "review" field in data/programs.json)
 const progsHTML = (R, ex) => { const by = Object.fromEntries(ex.items.map(e => [e.id, e])); return `<p class="small">البرامج دي متاحة لمشتركين باقة التمارين. للتجربة: افتح المستخدم من "المشتركين" واعمله "إهداء اشتراك".</p>${R.programs.map(p => `<details class="card" style="padding:12px"><summary style="cursor:pointer"><b class="ltr">${esc(p.n)}</b> · ${p.g === 'f' ? 'بنات' : 'شباب'} · ${p.d} أيام · ${({ beg: 'مبتدئ', mid: 'متوسط', adv: 'متقدم' })[p.l]} ${p.best ? tag('الأنسب', 'acc') : ''} ${p.review !== 'ok' && R.review ? tag('محتاج مراجعة الكوتش', 'lock') : tag('اتراجع', 'acc')}</summary>${p.days.map(([dn, , dx]) => { return `<p style="margin:12px 0 4px"><b class="ltr">${esc(dn)}</b></p><ul style="margin:0">${dx.map(x => `<li class="ltr">${esc(by[x[0]] ? by[x[0]].n.en : x[0])}: ${x[1]} × ${esc(x[2])}</li>`).join('')}</ul>`; }).join('')}</details>`).join('')}`; };
+// "previous / next" under a long list: only one page of it is on the screen
+const PP = 30;
+function pager(n, page, act) { const last = Math.max(0, Math.ceil(n / PP) - 1), p = Math.min(page || 0, last); return { a: p * PP, b: p * PP + PP, html: last ? `<div class="row" style="gap:8px;justify-content:center">${btn('السابق', act, 'ghost xs', '', `data-v="${p - 1}" ${p ? '' : 'disabled'} style="width:auto"`)}<span class="small">صفحة ${p + 1} من ${last + 1}</span>${btn('التالي', act, 'ghost xs', '', `data-v="${p + 1}" ${p < last ? '' : 'disabled'} style="width:auto"`)}</div>` : '' }; }
 VIEWS.content = async () => {
-  const [progs, ex, foods, content, manifest] = await Promise.all([fetch('./data/programs.json').then(r => r.json()), fetch('./data/exercises.json').then(r => r.json()), fetch('./data/foods.json').then(r => r.json()), getDoc('content'), fetch('./media/manifest.json').then(r => r.ok ? r.json() : []).catch(() => [])]);
+  const [progs, ex, foods, content, manifest] = await Promise.all([file('./data/programs.json'), file('./data/exercises.json'), file('./data/foods.json'), getDoc('content'), file('./media/manifest.json', [])]);
   S.ex = ex; S.foods = foods; S.content = content; const man = {}; (Array.isArray(manifest) ? manifest : manifest.items || []).forEach(m => { man[m.id] = m; });
   const hid = new Set(content.exHidden || []), fh = new Set(content.foodsHidden || []), fo = content.foods || {};
-  const t = S.ctab || 'ex';
-  const exRows = ex.items.filter(e => !S.cq || (e.n.eg + e.n.ar + e.n.en + e.id).toLowerCase().includes(S.cq.toLowerCase())).map(e => { const m = man[e.id];
+  const t = S.ctab || 'ex', fd = S.fd || (S.fd = {});
+  const exL = t !== 'ex' ? [] : ex.items.filter(e => !S.cq || (e.n.eg + e.n.ar + e.n.en + e.id).toLowerCase().includes(S.cq.toLowerCase())), fL = t !== 'food' ? [] : foods.filter(f => !S.cq || (f.n.eg + f.n.en + f.id).toLowerCase().includes(S.cq.toLowerCase()));
+  const pg = pager(t === 'food' ? fL.length : exL.length, S.cp, 'cPage');
+  const exRows = exL.slice(pg.a, pg.b).map(e => { const m = man[e.id];
     return `<tr><td class="ltr">${e.id}</td><td><b>${esc(e.n.eg)}</b><div class="small">${esc(e.n.en)}</div></td><td>${m ? tag(m.kind === 'video' ? 'فيديو' : 'صورة', 'acc') + (m.v ? ` <span class="small">${esc(m.v)}</span>` : '') : tag('مفيش', 'lock')}</td><td>${toggle(!hid.has(e.id), 'exHide', 'ظاهر', `data-v="${e.id}"`)}</td><td>${btn('عدّل الشرح', 'exEdit', 'soft xs', '', `data-v="${e.id}"`)}</td></tr>`; }).join('');
-  const foodRows = foods.filter(f => !S.cq || (f.n.eg + f.n.en + f.id).toLowerCase().includes(S.cq.toLowerCase())).map(f => { const v = Object.assign({}, f, fo[f.id] || {});
-    return `<tr><td><b>${esc(f.n.eg)}</b><div class="small">${esc(f.n.en)} · ${esc(f.ed.join(', '))}</div></td><td>${esc(f.g)}</td>${['k', 'p', 'c', 'fi', 'f'].map(k => `<td><input type="number" step="0.1" value="${v[k]}" data-food="${f.id}" data-k="${k}" style="width:76px"></td>`).join('')}<td class="small">${esc(f.src || '')}</td><td>${toggle(!fh.has(f.id), 'foodHide', 'ظاهر', `data-v="${f.id}"`)}</td></tr>`; }).join('');
+  const foodRows = fL.slice(pg.a, pg.b).map(f => { const v = Object.assign({}, f, fo[f.id] || {});
+    return `<tr><td><b>${esc(f.n.eg)}</b><div class="small">${esc(f.n.en)} · ${esc(f.ed.join(', '))}</div></td><td>${esc(f.g)}</td>${['k', 'p', 'c', 'fi', 'f'].map(k => `<td><input type="number" step="0.1" value="${esc(fd[f.id + '.' + k] != null ? fd[f.id + '.' + k] : v[k])}" data-food="${f.id}" data-k="${k}" style="width:76px"></td>`).join('')}<td class="small">${esc(f.src || '')}</td><td>${toggle(!fh.has(f.id), 'foodHide', 'ظاهر', `data-v="${f.id}"`)}</td></tr>`; }).join('');
   return `<h1>المحتوى</h1><div class="row wrap" style="gap:8px"><button class="chip ${t === 'ex' ? 'on' : ''}" data-a="ctab" data-v="ex">التمارين (${ex.items.length})</button><button class="chip ${t === 'food' ? 'on' : ''}" data-a="ctab" data-v="food">الأكل (${foods.length})</button><button class="chip ${t === 'prog' ? 'on' : ''}" data-a="ctab" data-v="prog">البرامج (${progs.programs.length})</button><input class="input" id="cq" placeholder="دوّر" value="${esc(S.cq || '')}" style="max-width:240px">${btn('دوّر', 'cFind', 'soft xs', 'search')}</div>
-${t === 'prog' ? progsHTML(progs, ex) : t === 'ex' ? `<p class="small">الفيديو بيتغيّر بالبرومت بتاع "بدّل فيديوهات" على اللاب. هنا تخفي تمرين أو تعدّل شرحه بأي لغة.</p><div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الرقم</th><th>التمرين</th><th>الميديا</th><th>ظاهر</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>`
-      : `<p class="small">القيم لكل 100 جم. اللي فيه "estimate" تقديري ومحتاج مراجعة. التعديل بيوصل للتطبيق لما يفتح.</p>${btn('احفظ قيم الأكل', 'foodSave', 'sm', 'check', 'style="width:auto"')}<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الصنف</th><th>المجموعة</th><th>سعرات</th><th>بروتين</th><th>كارب (بالألياف)</th><th>ألياف</th><th>دهون</th><th>المصدر</th><th>ظاهر</th></tr></thead><tbody>${foodRows}</tbody></table></div>`}`;
+${t === 'prog' ? progsHTML(progs, ex) : t === 'ex' ? `<p class="small">الفيديو بيتغيّر بالبرومت بتاع "بدّل فيديوهات" على اللاب. هنا تخفي تمرين أو تعدّل شرحه بأي لغة.</p><div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الرقم</th><th>التمرين</th><th>الميديا</th><th>ظاهر</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>${pg.html}`
+      : `<p class="small">القيم لكل 100 جم. اللي فيه "estimate" تقديري ومحتاج مراجعة. التعديل بيوصل للتطبيق لما يفتح.</p>${btn('احفظ قيم الأكل', 'foodSave', 'sm', 'check', 'style="width:auto"')}<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th>الصنف</th><th>المجموعة</th><th>سعرات</th><th>بروتين</th><th>كارب (بالألياف)</th><th>ألياف</th><th>دهون</th><th>المصدر</th><th>ظاهر</th></tr></thead><tbody>${foodRows}</tbody></table></div>${pg.html}`}`;
 };
-A.ctab = el => { S.ctab = el.dataset.v; render(); };
-A.cFind = () => { S.cq = $('#cq').value.trim(); render(); };
-const setContent = (up, act, target, detail) => fs.collection('config').doc('content').set(up, { merge: true }).then(() => { toast('اتحفظ'); log(act, target, detail); }).catch(e => toast(e.message));
+A.ctab = el => { S.ctab = el.dataset.v; S.cp = 0; render(); };
+A.cFind = () => { S.cq = $('#cq').value.trim(); S.cp = 0; render(); };
+A.cPage = el => { S.cp = Number(el.dataset.v); window.scrollTo(0, 0); render(); };
+document.addEventListener('input', e => { const d = e.target.dataset; if (d && d.food) (S.fd = S.fd || {})[d.food + '.' + d.k] = e.target.value; }); // food values typed on any page wait here until they are saved
+const setContent = (up, act, target, detail) => fs.collection('config').doc('content').set(up, { merge: true }).then(() => { toast('اتحفظ'); log(act, target, detail); return true; }).catch(e => { toast(e.message); });
 A.exHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ exHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }, on ? 'ex-hide' : 'ex-show', id).then(render); };
 A.foodHide = el => { const id = el.dataset.v; const on = el.classList.contains('on'); setContent({ foodsHidden: on ? firebase.firestore.FieldValue.arrayUnion(id) : firebase.firestore.FieldValue.arrayRemove(id) }, on ? 'food-hide' : 'food-show', id).then(render); };
 // B32: a value typed back to the original (or left empty) removes the old edit instead of leaving it there
 A.foodSave = () => {
   const up = {}, was = (S.content && S.content.foods) || {}, seen = [];
-  document.querySelectorAll('[data-food]').forEach(i => { const f = S.foods.find(x => x.id === i.dataset.food), k = i.dataset.k; if (!f) return; const old = was[f.id] && was[f.id][k] != null ? was[f.id][k] : null, v = i.value.trim() === '' ? f[k] : Number(i.value); if (!isFinite(v) || v < 0 || v === (old != null ? old : f[k])) return;
+  Object.entries(S.fd || {}).forEach(([id, value]) => { const at = id.lastIndexOf('.'), k = id.slice(at + 1), i = { value }, f = S.foods.find(x => x.id === id.slice(0, at)); if (!f) return; const old = was[f.id] && was[f.id][k] != null ? was[f.id][k] : null, v = i.value.trim() === '' ? f[k] : Number(i.value); if (!isFinite(v) || v < 0 || v === (old != null ? old : f[k])) return;
     (up[f.id] = up[f.id] || {})[k] = v === f[k] ? firebase.firestore.FieldValue.delete() : v; seen.push(`${f.id}.${k}: ${old != null ? old : f[k]} > ${v}`); });
-  if (!seen.length) return toast('مفيش تغيير'); setContent({ foods: up }, 'food-edit', seen.length + ' قيمة', seen.join(' · ')).then(render);
+  if (!seen.length) return toast('مفيش تغيير'); setContent({ foods: up }, 'food-edit', seen.length + ' قيمة', seen.join(' · ')).then(ok => { if (ok) S.fd = {}; render(); });
 };
 A.exEdit = async el => {
-  const id = el.dataset.v; const L = S.lang || 'eg'; const base = await fetch(`./data/ex-desc-${L}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  const id = el.dataset.v; const L = S.lang || 'eg'; const base = await file(`./data/ex-desc-${L}.json`, {});
   const over = ((S.content.desc || {})[L] || {})[id]; const d = Object.assign({ equip: '', setup: '', move: '', cues: [], avoid: [] }, base[id] || {}, over || {});
   const e = S.ex.items.find(x => x.id === id);
   const s = sheet(`<h2>${esc(e.n.eg)} <span class="small ltr">${id}</span></h2><div class="row wrap" style="gap:6px">${['eg', 'ar', 'en'].concat((S.langList || []).map(x => x.code).filter(c => !['eg', 'ar', 'en'].includes(c))).map(c => `<button class="chip ${c === L ? 'on' : ''}" data-l="${c}">${c}</button>`).join('')}</div>
@@ -141,31 +162,53 @@ ${[['equip', 'الأدوات'], ['setup', 'وضع البداية'], ['move', 'ا
     setContent({ desc: { [L]: { [id]: v } } }, 'ex-edit', id, L).then(() => { closeSheet(); }); };
 };
 // texts & languages
-async function loadLangList() { const d = await getDoc('langs'); const base = [{ code: 'en', name: 'English', dir: 'ltr' }, { code: 'ar', name: 'العربية', dir: 'rtl' }, { code: 'eg', name: 'المصري', dir: 'rtl' }]; const list = base.concat((d.list || []).filter(x => !base.find(b => b.code === x.code))); (d.list || []).forEach(x => { const b = list.find(y => y.code === x.code); Object.assign(b, x); }); S.langList = list; return list; }
+async function loadLangList() {
+  const [d, idx] = await Promise.all([getDoc('langs'), file('./lang/index.json', { langs: [] })]); const base = [{ code: 'en', name: 'English', dir: 'ltr' }, { code: 'ar', name: 'العربية', dir: 'rtl' }, { code: 'eg', name: 'المصري', dir: 'rtl' }];
+  const list = base.slice(); (idx.langs || []).concat(d.list || []).forEach(x => { const b = list.find(y => y.code === x.code); if (b) Object.assign(b, x); else list.push(Object.assign({}, x)); });
+  S.shipped = (idx.langs || []).map(x => x.code); S.langList = list; return list;
+}
+// The texts themselves ship with the app (lang/<code>.json). Firestore holds only the ones changed here (config/lang_<code>).
+const tPack = async L => { const [en, base, over] = await Promise.all([file('./lang/en.json'), file(`./lang/${L}.json`, { t: {} }), getDoc('lang_' + L)]); S.enT = en.t; S.base = base; S.over = over; S.tL = L; };
+const tHas = k => !!(S.over.t && S.over.t[k] != null) || !!(S.over.tfe && S.over.tfe[k] != null);
+const tBase = k => (S.base.t || {})[k] || '';
+const tVal = k => (S.over.t && S.over.t[k] != null) ? S.over.t[k] : tBase(k);
+const tFem = k => (S.over.tfe && S.over.tfe[k] != null) ? S.over.tfe[k] : ((S.base.tf || {})[tVal(k)] || '');
+const tGirls = () => S.tL === 'eg' || S.tL === 'ar';
+const tKeys = () => [...new Set(Object.keys(S.enT).concat(Object.keys(S.base.t || {})))].filter(Boolean);
+function tList() {
+  const q = (S.tq || '').toLowerCase(), f = S.tf || '', all = tKeys(), miss = k => !tVal(k);
+  const hit = all.filter(k => (f === 'miss' ? miss(k) : f === 'mine' ? tHas(k) : true) && (!q || k.toLowerCase().includes(q) || tVal(k).toLowerCase().includes(q) || tFem(k).toLowerCase().includes(q))); S.tShown = hit;
+  const pg = pager(hit.length, S.tp, 'tPage'), ch = (v, t) => `<button class="chip ${f === v ? 'on' : ''}" data-a="tFil" data-v="${v}">${t}</button>`, n = all.filter(miss).length, dir = (S.langList.find(x => x.code === S.tL) || {}).dir || 'ltr';
+  return `<div class="row wrap" style="gap:6px">${ch('', `الكل (${all.length})`)}${ch('mine', `اللي عدّلته (${all.filter(tHas).length})`)}${n || f === 'miss' ? ch('miss', `الناقص (${n})`) : ''}</div>
+<div class="card flat">${hit.slice(pg.a, pg.b).map((k, i) => `<button class="item" data-a="tEdit" data-v="${pg.a + i}"><span class="col grow" style="gap:2px;min-width:0;text-align:start"><span dir="${dir}" style="overflow-wrap:anywhere">${esc(tVal(k)) || '<span class="small">ناقص</span>'}</span><span class="small ltr" dir="ltr" style="overflow-wrap:anywhere">${esc(k.split('|')[0])}</span></span>${tHas(k) ? tag('معدّل', 'acc') : ''}${icon('edit', 16)}</button>`).join('') || `<p class="p">${f === 'mine' ? 'لسه ما عدّلتش حاجة في اللغة دي.' : 'مفيش نتايج.'}</p>`}</div>${pg.html}`;
+}
+const tDraw = () => { S.vc.texts = null; const b = $('#tList'); if (b) b.innerHTML = tList(); };
 VIEWS.texts = async () => {
-  const list = await loadLangList(); const L = S.tl || 'eg';
-  const en = await fetch('./lang/en.json').then(r => r.json()); const base = L === 'en' ? en : await fetch(`./lang/${L}.json`).then(r => r.ok ? r.json() : { t: {} }).catch(() => ({ t: {} }));
-  const over = await getDoc('lang_' + L); S.base = base; S.over = over;
-  const keys = Object.keys(en.t).filter(Boolean); const q = (S.tq || '').toLowerCase(); const missingOnly = S.tmiss;
-  const val = k => (over.t && over.t[k] != null) ? over.t[k] : (base.t && base.t[k] != null ? base.t[k] : '');
-  const rows = keys.filter(k => (!q || k.toLowerCase().includes(q) || String(val(k)).toLowerCase().includes(q)) && (!missingOnly || !val(k))).slice(0, 250);
-  const missing = keys.filter(k => !val(k)).length; const info = list.find(x => x.code === L) || {};
-  const fem = L === 'eg' || L === 'ar'; const fval = k => (over.tfe && over.tfe[k] != null) ? over.tfe[k] : ((base.tf || {})[val(k)] || '');
-  return `<h1>النصوص واللغات</h1><p class="small">كل نصوص التطبيق هنا. أي تعديل أو لغة جديدة بتظهر في التطبيق أول ما يتفتح، من غير كود ولا تحديث.</p>
-<div class="row wrap" style="gap:8px">${list.map(x => `<button class="chip ${x.code === L ? 'on' : ''}" data-a="tLang" data-v="${esc(x.code)}">${esc(x.name)}${x.enabled === false ? ' (مخفية)' : ''}</button>`).join('')}${btn('لغة جديدة', 'tNew', 'soft xs', 'plus')}</div>
-<div class="card tight"><div class="row wrap" style="gap:10px"><b>${esc(info.name || L)}</b><span class="small">${esc(L)} · ${info.dir === 'rtl' ? 'من اليمين' : 'من الشمال'} · ناقص ${missing} نص من ${keys.length}</span><span class="spacer"></span>${!['eg', 'ar', 'en'].includes(L) ? toggle(info.enabled !== false, 'tEnable', 'ظاهرة للناس', `data-v="${esc(L)}"`) + '<span class="small">ظاهرة للناس</span>' : ''}${btn('نزّل ملف للترجمة', 'tExport', 'ghost xs', 'down')}${btn('ارفع ترجمة', 'tImport', 'ghost xs', 'up')}</div></div>
-<div class="row wrap" style="gap:8px"><input class="input" id="tq" placeholder="دوّر في النصوص" value="${esc(S.tq || '')}" style="max-width:300px">${btn('دوّر', 'tFind', 'soft xs', 'search')}<button class="chip ${missingOnly ? 'on' : ''}" data-a="tMiss">الناقص بس</button>${btn('احفظ التعديلات', 'tSave', 'sm', 'check', 'style="width:auto"')}</div>
-<div class="card scroll" style="padding:6px"><table class="tbl"><thead><tr><th style="width:${fem ? 30 : 40}%">الأصل (إنجليزي)</th><th>${esc(info.name || L)}</th>${fem ? '<th>للبنات (صيغة المؤنث)</th>' : ''}</tr></thead><tbody>${rows.map(k => `<tr><td class="ltr small" dir="ltr">${esc(k)}</td><td><textarea rows="1" dir="${info.dir || 'ltr'}" data-key="${esc(k)}">${esc(val(k))}</textarea></td>${fem ? `<td><textarea rows="1" dir="rtl" data-fkey="${esc(k)}" placeholder="زي اللي جنبه">${esc(fval(k))}</textarea></td>` : ''}</tr>`).join('')}</tbody></table></div>${fem ? '<p class="small">خانة "للبنات" بتظهر للمشتركات اللي اختاروا تمرين البنات. لو فاضية، بيظهر النص العادي.</p>' : ''}<p class="small">بيظهر أول 250. دوّر عشان توصل لأي نص. أسماء التمارين والأكل للغة الجديدة: مفاتيح ex:e01 و food:rice_white و group:chest في ملف الترجمة.</p>`;
+  const L = S.tl || 'eg'; const [list] = await Promise.all([loadLangList(), tPack(L)]); const info = list.find(x => x.code === L) || {}, added = !S.shipped.includes(L);
+  return `<h1>النصوص واللغات</h1><p class="small">دوّر على أي جملة ودوس عليها تعدّلها. التعديل بيظهر في التطبيق أول ما يتفتح.</p>
+<div class="row wrap" style="gap:8px">${list.map(x => `<button class="chip ${x.code === L ? 'on' : ''}" data-a="tLang" data-v="${esc(x.code)}">${esc(x.name)}${x.enabled === false ? ' (مخفية)' : ''}</button>`).join('')}</div>
+<div class="asearch big">${icon('search', 16)}<input id="tq" type="search" placeholder="اكتب كلمة من الجملة" value="${esc(S.tq || '')}" enterkeyhint="search"></div>
+<div id="tList" class="col" style="gap:12px">${tList()}</div>
+<details class="afil"><summary>${icon('gear', 16)} ملفات الترجمة</summary><p class="small">مش محتاجها في الشغل اليومي: اللغات الأساسية بتنزل جاهزة مع التطبيق.</p><div class="row wrap" style="gap:8px">${btn('نزّل ملف للترجمة', 'tExport', 'ghost xs', 'down', 'style="width:auto"')}${btn('ارفع ترجمة', 'tImport', 'ghost xs', 'up', 'style="width:auto"')}${btn('لغة جديدة', 'tNew', 'ghost xs', 'plus', 'style="width:auto"')}${added ? toggle(info.enabled !== false, 'tEnable', 'ظاهرة للناس', `data-v="${esc(L)}"`) + '<span class="small">ظاهرة للناس</span>' : ''}</div></details>`;
 };
-A.tLang = el => { S.tl = el.dataset.v; render(); };
-A.tFind = () => { S.tq = $('#tq').value.trim(); render(); };
-A.tMiss = () => { S.tmiss = !S.tmiss; render(); };
-A.tSave = () => {
-  const L = S.tl || 'eg'; const t = {};
-  document.querySelectorAll('[data-key]').forEach(i => { const k = i.dataset.key; const b = S.base.t && S.base.t[k]; const o = S.over.t && S.over.t[k]; if (i.value !== (o != null ? o : (b || ''))) t[k] = i.value; });
-  const tfe = {}; document.querySelectorAll('[data-fkey]').forEach(i => { const k = i.dataset.fkey; const v0 = (S.over.t && S.over.t[k] != null) ? S.over.t[k] : ((S.base.t || {})[k] || ''); const was = (S.over.tfe && S.over.tfe[k] != null) ? S.over.tfe[k] : ((S.base.tf || {})[v0] || ''); if (i.value !== was) tfe[k] = i.value; });
-  const n = Object.keys(t).length + Object.keys(tfe).length; if (!n) return toast('مفيش تغيير');
-  fs.collection('config').doc('lang_' + L).set(Object.keys(tfe).length ? { t, tfe } : { t }, { merge: true }).then(() => { toast('اتحفظ ' + n + ' نص'); log('texts', L, n + ' نص'); render(); }).catch(e => toast(e.message));
+A.tLang = el => { S.tl = el.dataset.v; S.tp = 0; S.tf = ''; S.vc.texts = null; render(); };
+A.tFil = el => { S.tf = el.dataset.v; S.tp = 0; tDraw(); };
+A.tPage = el => { S.tp = Number(el.dataset.v); window.scrollTo(0, 0); tDraw(); };
+let tqT; document.addEventListener('input', e => { if (e.target.id === 'tq') { clearTimeout(tqT); tqT = setTimeout(() => { S.tq = e.target.value.trim(); S.tp = 0; tDraw(); }, 200); } });
+// what to write for one text: the new words, or remove the edit when it is empty or the same as the one that ships with the app
+const tPut = (now, was, orig) => { const v = now.trim() === '' || now === orig ? null : now; return v === null ? (was != null ? firebase.firestore.FieldValue.delete() : undefined) : v === was ? undefined : v; };
+function tApply(up) { ['t', 'tfe'].forEach(g => Object.entries(up[g] || {}).forEach(([k, v]) => { const m = S.over[g] = Object.assign({}, S.over[g]); if (typeof v === 'string') m[k] = v; else delete m[k]; })); }
+A.tEdit = el => {
+  const k = S.tShown[Number(el.dataset.v)], L = S.tL; if (k == null) return; const girls = tGirls(), dir = (S.langList.find(x => x.code === L) || {}).dir || 'ltr', femWas = tFem(k);
+  const s = sheet(`<h2>عدّل النص</h2><p class="small ltr" dir="ltr">${esc(k.split('|')[0])}</p>${/\{\d+\}/.test(k) ? '<p class="small">سيب {0} و{1} زي ما هم: التطبيق بيحط مكانهم الرقم أو الاسم.</p>' : ''}
+<label class="field">النص<textarea class="input" id="tV" dir="${dir}">${esc(tVal(k))}</textarea></label>${girls ? `<label class="field">للبنات (لو فاضي بيظهر النص العادي)<textarea class="input" id="tF" dir="rtl">${esc(femWas)}</textarea></label>` : ''}
+${btn('احفظ', '', '', 'check', 'id="tOk"')}${tHas(k) ? btn('رجّع النص الأصلي', '', 'ghost', 'refresh', 'id="tBack"') : ''}`);
+  const write = up => { const n = Object.keys(up.t || {}).length + Object.keys(up.tfe || {}).length; if (!n) { closeSheet(); return toast('مفيش تغيير'); }
+    fs.collection('config').doc('lang_' + L).set(up, { merge: true }).then(() => { log('texts', L, k.slice(0, 80)); if (S.tL === L) tApply(up); closeSheet(); toast('اتحفظ'); tDraw(); }).catch(e => toast(e.message)); };
+  s.querySelector('#tOk').onclick = () => { const v = s.querySelector('#tV').value, up = {}; const a = tPut(v, (S.over.t || {})[k], tBase(k)); if (a !== undefined) up.t = { [k]: a };
+    if (girls) { const fv = s.querySelector('#tF').value; if (fv !== femWas) { const b = tPut(fv, (S.over.tfe || {})[k], (S.base.tf || {})[v] || ''); if (b !== undefined) up.tfe = { [k]: b }; } }
+    write(up); };
+  const back = s.querySelector('#tBack'); if (back) back.onclick = () => { const up = {}, del = firebase.firestore.FieldValue.delete(); if ((S.over.t || {})[k] != null) up.t = { [k]: del }; if ((S.over.tfe || {})[k] != null) up.tfe = { [k]: del }; write(up); };
 };
 A.tNew = () => {
   const s = sheet(`<h2>لغة جديدة</h2><p class="p">اكتب كود اللغة (fr فرنساوي، es إسباني، pt برتغالي، tr تركي، hi هندي، id إندونيسي، de ألماني، ru روسي) واسمها بلغتها.</p>
@@ -178,7 +221,7 @@ A.tNew = () => {
 };
 A.tEnable = async el => { const code = el.dataset.v; const cur = await getDoc('langs'); const list = (cur.list || []).map(x => x.code === code ? Object.assign({}, x, { enabled: !el.classList.contains('on') }) : x); await fs.collection('config').doc('langs').set({ list }, { merge: true }); log(el.classList.contains('on') ? 'lang-off' : 'lang-on', code); render(); };
 A.tExport = async () => {
-  const L = S.tl || 'eg'; const en = await fetch('./lang/en.json').then(r => r.json()); const ex = await fetch('./data/exercises.json').then(r => r.json()); const foods = await fetch('./data/foods.json').then(r => r.json());
+  const L = S.tl || 'eg'; const [en, ex, foods] = await Promise.all([file('./lang/en.json'), file('./data/exercises.json'), file('./data/foods.json')]);
   const t = {}; Object.keys(en.t).forEach(k => { t[k] = (S.over.t && S.over.t[k]) || (S.base.t && S.base.t[k]) || ''; });
   if (!['eg', 'ar', 'en'].includes(L)) { ex.items.forEach(e => { t['ex:' + e.id] = (S.over.t && S.over.t['ex:' + e.id]) || ''; }); foods.forEach(f => { t['food:' + f.id] = (S.over.t && S.over.t['food:' + f.id]) || ''; }); ex.groups.forEach(g => { t['group:' + g.key] = (S.over.t && S.over.t['group:' + g.key]) || ''; }); }
   const src = { note: 'Translate every value into ' + L + '. Keys are the English source; "English|Arabic" keys share one English word with different meanings. ex:/food:/group: keys are exercise, food and muscle names (English names in _source). Keep {0} placeholders.', _source: Object.fromEntries(ex.items.map(e => ['ex:' + e.id, e.n.en]).concat(foods.map(f => ['food:' + f.id, f.n.en]), ex.groups.map(g => ['group:' + g.key, g.n.en]))), t };
@@ -186,7 +229,7 @@ A.tExport = async () => {
 };
 A.tImport = () => {
   const s = sheet(`<h2>ارفع ترجمة</h2><p class="p">اختار ملف JSON فيه {"t": {...}} زي اللي بينزل من "نزّل ملف للترجمة".</p><input type="file" accept=".json,application/json" id="tf" class="input">${btn('ارفع', '', '', 'up', 'id="tfOk"')}`);
-  s.querySelector('#tfOk').onclick = async () => { const f = s.querySelector('#tf').files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const t = j.t || j; const clean = {}; Object.entries(t).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) clean[k] = v.slice(0, 2000); });
+  s.querySelector('#tfOk').onclick = async () => { const f = s.querySelector('#tf').files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const t = j.t || j; const clean = {}; Object.entries(t).forEach(([k, v]) => { if (typeof v !== 'string' || !v.trim()) return; const x = tPut(v.slice(0, 2000), (S.over.t || {})[k], tBase(k)); if (x !== undefined) clean[k] = x; }); if (!Object.keys(clean).length) { closeSheet(); return toast('الملف زي الموجود، مفيش تغيير'); } // only what differs is stored
     await fs.collection('config').doc('lang_' + (S.tl || 'eg')).set({ t: clean }, { merge: true }); log('texts', S.tl || 'eg', Object.keys(clean).length + ' نص من ملف'); closeSheet(); toast('اترفع ' + Object.keys(clean).length + ' نص'); render(); } catch (e) { toast('الملف مش مظبوط: ' + e.message); } };
 };
 // errors: automatic reports from the app (js/report.js), the same fault from many people shown once
@@ -396,16 +439,15 @@ const sumCur = (list, cur) => list.filter(r => r.cur === cur && r.amount > 0).re
 
 // ---------- home ----------
 VIEWS.home = async () => {
-  const [us, pr, rev] = await Promise.all([loadUsers(), fs.collection('payreq').where('status', '==', 'pending').limit(100).get().catch(() => ({ size: 0 })), can('money') ? revenue(startOf('month')) : Promise.resolve([])]);
-  S.pendN = pr.size || 0;
+  if (!S.revM || now() - S.revAt > 60e3) { S.revAt = now(); S.revM = can('money') ? revenue(startOf('month')) : Promise.resolve([]); }
+  const [us, rev, srv] = await Promise.all([loadUsers(), S.revM, serverOn()]);
   const act = us.filter(activeSub), t0 = startOf('day'), newT = us.filter(u => (u.firstSeen || 0) >= t0).length, new7 = us.filter(u => (u.firstSeen || 0) >= now() - 7 * D).length;
   const unread = S.chats.filter(c => !isDone(c)).reduce((s, c) => s + (Number(c.unreadAdmin) || 0), 0), risk = atRisk(us).length, soon = act.filter(u => u.subUntil < now() + 7 * D).length;
   const card = (n, t, a, tone = '', sub = '') => `<button class="card kpi ${tone}" ${a ? (a[0] === '!' ? `data-a="${a.slice(1)}"` : `data-a="sec" data-v="${a}"`) : ''}><span class="num">${n}</span><span class="p">${t}</span>${sub ? `<span class="small">${sub}</span>` : ''}</button>`;
   const [sg, sl] = perDay(us, u => u.firstSeen || 0, 14);
-  const srv = await serverOn();
   return `<h1>صباح الخير 👋</h1><p class="small">${S.uAt ? 'آخر تحديث ' + ago(S.uAt) : ''}${S.uFull ? ' · ' + fmt(us.length) + ' حساب' : ''}</p>
 <div class="grid">${card(fmt(newT), 'جداد النهارده', 'users', newT ? 'good' : '', fmt(new7) + ' في 7 أيام')}${card(fmt(act.length), 'مشتركين فعّالين', 'users', '', fmt(act.filter(u => realPlan(u.plan) === 'full').length) + ' كاملة · ' + fmt(act.filter(u => basePlan(u.plan) === 'workout').length) + ' تمارين · ' + fmt(act.filter(u => basePlan(u.plan) === 'food').length) + ' أكل')}
-${can('money') ? card(money(sumCur(rev, 'EGP'), 'EGP'), 'فلوس الشهر بالجنيه', 'money', 'good', money(sumCur(rev, 'USD'), 'USD') + ' بالدولار') : ''}${card(fmt(S.pendN), 'طلبات دفع مستنية', 'pay', S.pendN ? 'warn' : '')}${card(fmt(unread), 'رسايل كوتش جديدة', 'chats', unread ? 'warn' : '')}${card(fmt(risk), 'ممكن يلغوا', '!goRisk', risk ? 'warn' : '', 'مشتركين ما فتحوش من أسبوع')}${card(fmt(soon), 'اشتراكهم بيخلص خلال 7 أيام', '!goSoon')}${card(fmt(us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length), 'فتحوا التطبيق آخر 7 أيام', 'users')}</div>
+${can('money') ? card(money(sumCur(rev, 'EGP'), 'EGP'), 'فلوس الشهر بالجنيه', 'money', 'good', money(sumCur(rev, 'USD'), 'USD') + ' بالدولار') : ''}${card(fmt(S.pendN || 0), 'طلبات دفع مستنية', 'pay', S.pendN ? 'warn' : '')}${card(fmt(unread), 'رسايل كوتش جديدة', 'chats', unread ? 'warn' : '')}${card(fmt(risk), 'ممكن يلغوا', '!goRisk', risk ? 'warn' : '', 'مشتركين ما فتحوش من أسبوع')}${card(fmt(soon), 'اشتراكهم بيخلص خلال 7 أيام', '!goSoon')}${card(fmt(us.filter(u => (u.lastSeen || 0) > now() - 7 * D).length), 'فتحوا التطبيق آخر 7 أيام', 'users')}</div>
 <div class="card"><h2>تسجيلات جديدة آخر 14 يوم</h2>${bars(sg, sl)}</div>
 ${srv ? '' : blazeNote('الإشعارات، ومسح الحسابات بالكامل، وتنبيهات الدفع والرسايل ليك، كلها هتشتغل لما تفعّل Blaze وClaude Code يرفع الفانكشنز.')}`;
 };
@@ -583,18 +625,19 @@ const CANNED0 = ['أهلًا! تحت أمرك، قولّي تفاصيل أكتر
 VIEWS.chats = async () => {
   if (!S.canned) { const c = await getDoc('admin').catch(() => ({})); S.canned = (c.canned && c.canned.length ? c.canned : CANNED0); }
   const tab = S.ctabc || 'open', all = S.chats.filter(c => tab === 'done' ? isDone(c) : !isDone(c));
-  const list = all.map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="gap:10px;${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}">${chatAv(c, 40)}<span class="col grow" style="gap:1px;min-width:0"><b class="ell">${esc(c.name || c.email || c._id)}</b><span class="small ell">${esc(c.lastText || '')}</span></span><span class="col" style="align-items:flex-end;gap:3px"><span class="small">${ago(c.lastAt)}</span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</span></button>`).join('') || '<p class="p">مفيش محادثات هنا.</p>';
+  const chN = S.chN || 40, list = all.slice(0, chN).map(c => `<button class="item" data-a="openChat" data-v="${c._id}" style="gap:10px;${S.chat === c._id ? 'background:var(--s2);border-radius:10px;padding:6px 8px' : ''}">${chatAv(c, 40)}<span class="col grow" style="gap:1px;min-width:0"><b class="ell">${esc(c.name || c.email || c._id)}</b><span class="small ell">${esc(c.lastText || '')}</span></span><span class="col" style="align-items:flex-end;gap:3px"><span class="small">${ago(c.lastAt)}</span>${Number(c.unreadAdmin) > 0 ? `<span class="tag acc">${Number(c.unreadAdmin)}</span>` : ''}</span></button>`).join('') + (all.length > chN ? btn(`اعرض الأقدم (${all.length - chN})`, 'chatMore', 'ghost xs') : '') || '<p class="p">مفيش محادثات هنا.</p>';
   let th = '';
   if (S.chat) {
     const c = S.chats.find(x => x._id === S.chat) || {}; const msgs = S.msgs || [];
     th = `<div class="card grow chatp"><div class="row" style="gap:10px"><button class="ibtn clear mob" data-a="chatBack" aria-label="رجوع">${icon('back', 20)}</button>${avOk(c) ? `<button type="button" data-a="avatarBig" data-v="${S.chat}" style="background:none;border:none;padding:0;cursor:zoom-in" aria-label="كبّر الصورة">${chatAv(c, 44)}</button>` : chatAv(c, 44)}<h2 class="grow ell">${esc(c.name || c.email || '')}</h2><button class="chip" data-a="userOpen" data-v="${S.chat}">بياناته</button><button class="chip ${c.resolved ? 'on' : ''}" data-a="chatDone" data-v="${S.chat}">${c.resolved ? '✓ اتحلت' : 'اتحلت'}</button></div>
 <div class="thread" id="thr">${msgs.map((m, i) => `<div class="bubble ${m.from === 'admin' ? 'me' : 'bot'}">${safeImg(m.img) ? `<img class="cimg" src="${m.img}" alt="" data-a="msgImg" data-v="${i}">` : ''}${m.img && m.text === '📷' ? '' : esc(m.text)}<div class="small">${ago(m.at)}${m.by && m.from === 'admin' ? ' · ' + esc(String(m.by).split('@')[0]) : ''}</div></div>`).join('')}</div>
 <div class="canned">${S.canned.map((q, i) => `<button class="chip" data-a="chatQuick" data-v="${i}">${esc(q.length > 34 ? q.slice(0, 34) + '…' : q)}</button>`).join('')}<button class="chip" data-a="cannedEdit" aria-label="عدّل الردود الجاهزة">${icon('edit', 14)}</button></div>
-<div class="row" style="gap:8px"><textarea id="rep" class="input" rows="2" placeholder="اكتب الرد" style="min-height:56px"></textarea>${btn('', 'chatSend', '', 'send', 'style="width:56px" aria-label="ابعت"')}</div></div>`;
+<div class="row" style="gap:8px"><textarea id="rep" data-c="${esc(S.chat)}" class="input" rows="2" placeholder="اكتب الرد" style="min-height:56px"></textarea>${btn('', 'chatSend', '', 'send', 'style="width:56px" aria-label="ابعت"')}</div></div>`;
   }
   return `<h1>المحادثات</h1><div class="row" style="gap:6px">${[['open', 'مفتوحة'], ['done', 'اتحلت']].map(([k, t]) => `<button class="chip ${tab === k ? 'on' : ''}" data-a="chatTab" data-v="${k}">${t} (${S.chats.filter(c => k === 'done' ? isDone(c) : !isDone(c)).length})</button>`).join('')}</div><div class="chatw ${S.chat ? 'has' : ''}"><div class="card flat chatl">${list}</div>${th}</div>`;
 };
-A.chatTab = el => { S.ctabc = el.dataset.v; render(); };
+A.chatTab = el => { S.ctabc = el.dataset.v; S.chN = 40; render(); };
+A.chatMore = () => { S.chN = (S.chN || 40) + 80; render(); };
 A.chatBack = () => { S.chat = null; if (S.unsub) S.unsub(); S.unsub = null; render(); };
 A.chatDone = el => { const c = S.chats.find(x => x._id === el.dataset.v) || {}; fs.collection('chats').doc(el.dataset.v).set({ resolved: !c.resolved, unreadAdmin: 0 }, { merge: true }).then(() => { log(c.resolved ? 'chat-reopen' : 'chat-done', c.email || el.dataset.v); }); };
 A.chatQuick = el => { const r = $('#rep'); if (r) { r.value = S.canned[Number(el.dataset.v)] || ''; r.focus(); } };
@@ -674,7 +717,7 @@ A.myPushOn = async el => {
     if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error(/iphone|ipad/i.test(navigator.userAgent) ? 'افتح HMFit Admin من الأيقونة على الشاشة الرئيسية الأول.' : 'المتصفح ده مش بيدعم الإشعارات.');
     if (await Notification.requestPermission() !== 'granted') throw new Error('الإشعارات مقفولة. افتحها من الإعدادات.');
     if (!await loadFM()) throw new Error('ملف الإشعارات مش موجود (vendor).');
-    const reg = await navigator.serviceWorker.ready, token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+    regSW(); const reg = await navigator.serviceWorker.ready, token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
     const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))).map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
     await fs.collection('adminTokens').doc(id).set({ token, email: S.user.email, at: now(), ua: navigator.userAgent.slice(0, 120) }); localStorage.setItem('hmadm_push', '1'); localStorage.setItem('hmadm_pushid', id); toast('تمام، التنبيهات هتوصلك'); render();
   } catch (e) { el.disabled = false; toast(e.message, 4500); }
@@ -695,6 +738,8 @@ A.openChatGo = el => { closeSheet(); S.sec = 'chats'; render(); A.openChat(el); 
 document.addEventListener('keydown', e => { if (e.target.id === 'gq' && e.key === 'Enter') { e.preventDefault(); gsearch(e.target.value); } });
 
 // ---------------- start ----------------
+// it downloads a copy of the whole site for offline use, so it waits until the admin is open and working
+const regSW = () => { if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { }); };
 function start() {
   document.documentElement.dataset.admlight = S.light ? '1' : '';
   const hs = location.hash.replace('#', ''); if (hs && SECTIONS.some(x => x[0] === hs)) S.sec = hs;
@@ -704,13 +749,13 @@ function start() {
   try { if (APPCHECK_KEY && firebase.appCheck) firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APPCHECK_KEY), true); } catch (e) { }
   fs = firebase.firestore();
   try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => { }); } catch (e) { } // opens fast with a weak connection: Firestore keeps a copy on this device
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { });
+  setTimeout(regSW, 15000);
   firebase.auth().getRedirectResult().catch(() => { });
   firebase.auth().onAuthStateChanged(async u => {
     S.user = u; S.owner = !!(u && u.emailVerified && ADMINS.includes(String(u.email || '').toLowerCase())); S.perms = []; S.vc = {};
     if (u && !S.owner) { try { const d = await fs.collection('staff').doc(String(u.email).toLowerCase()).get(); if (d.exists) S.perms = d.data().perms || []; } catch (e) { } }
     if (!S.owner && !S.perms.length) forget();
-    if (u && (S.owner || S.perms.length)) { if (!can(S.sec)) S.sec = SECTIONS.find(s => can(s[0]))[0]; if (can('chats')) listenChats(); if (can('pay')) fs.collection('payreq').where('status', '==', 'pending').onSnapshot(q => { const n = q.size; if (n !== S.pendN) { S.pendN = n; if (S.user) render(); } }, () => { }); }
+    if (u && (S.owner || S.perms.length)) { if (!can(S.sec)) S.sec = SECTIONS.find(s => can(s[0]))[0]; if (can('chats')) listenChats(); if (can('pay')) fs.collection('payreq').where('status', '==', 'pending').onSnapshot(q => { const n = q.size; if (n !== S.pendN) { S.pendN = n; live('home', 'pay'); } }, () => { }); }
     render();
   });
 }
