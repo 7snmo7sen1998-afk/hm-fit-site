@@ -1,4 +1,5 @@
 // 1.1.0 motion. After each render: rings and bars grow to their value (from 0 on a new screen, from the old value when
+import { numLocale } from './ui.js';
 // something changed, e.g. a logged meal), numbers marked .cu count up, and Today's cards come in one after another.
 // Nothing moves when the phone asks for reduced motion.
 import { V } from './core.js';
@@ -25,7 +26,7 @@ export function motion(root, enter) {
   root.querySelectorAll('.cu[data-to]').forEach((el, i) => {
     const k = 'n' + i, to = Number(el.dataset.to) || 0, d = Number(el.dataset.d) || 0; next[k] = to;
     const from = enter ? 0 : prev[k]; if (from == null || from === to) return;
-    const t0 = performance.now(), dur = 700, fmt = v => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+    const t0 = performance.now(), dur = 700, fmt = v => v.toLocaleString(numLocale, { maximumFractionDigits: d, minimumFractionDigits: d });
     const step = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) raf(step); };
     raf(step);
   });

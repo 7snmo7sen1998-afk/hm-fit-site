@@ -6,7 +6,7 @@ import { L, LF, lang } from './i18n.js';
 import { D, exName, exFind, exKey, partName } from './data.js';
 import { trainAI, foodAI } from './ent.js';
 import { gearOk } from './gym.js';
-import { ALLERGENS, myAllergies, allergyName } from './allergy.js';
+import { ALLERGENS, myAllergies, allergyName, vegOf } from './allergy.js';
 import { INJURIES, injuryBad, injLevel, safeAlt, applyInjury, newEx, weekSets, RANGE, targets, dietOf, paceOf, setPace, mealCount, eatenToday, weightSeries, exHist, n } from './calc.js';
 import { weekState, weekPlan, startWeek, DAY_SETS } from './week.js';
 export const train = () => trainAI(), eat = () => foodAI();
@@ -33,7 +33,7 @@ export function context() {
   const ws = weightSeries().slice(-4).map(b => [dateKey(b.ts), n(b.weight)]); if (ws.length) c.weights = ws; if (p.ramadan) c.ramadan = true;
   if (T) { const pr = db.program, st = pr && weekState(); Object.assign(c, { injuries: injuries().map(k => k + ':' + injLevel(k)), place: pr && pr.home ? 'home' : 'gym', minutes_per_workout: (p.coachQ || {}).time || 'unknown' });
     if (pr) { c.routine = pr.days.slice(0, 7).map(d => ({ day: d.name, ex: d.exercises.slice(0, 14).map(x => { const e = exFind(x.id || x.name), h = e ? exHist(exKey(e)) : [], l = h[h.length - 1]; return [e ? e.id : '', e ? e.n.en : x.name, x.sets.length + ' sets', l && l.max ? 'last ' + l.max + ' kg' : ''].filter(Boolean).join(' | '); }) })); c.week = { trained: st ? st.trained : 0, can_change_to: st ? st.options : [], temporary: !!pr.week }; } }
-  if (E) { const t = targets(), e = eatenToday(); if (t) c.food = { kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, style: dietOf(p), speed: paceOf(p), meals: mealCount(p), allergies: myAllergies(), eaten_today: { kcal: Math.round(e.k), protein: Math.round(e.p) } }; }
+  if (E) { const t = targets(), e = eatenToday(); if (t) c.food = { kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, style: dietOf(p), speed: paceOf(p), meals: mealCount(p), allergies: myAllergies(), vegetarian: vegOf() || 'no', eaten_today: { kcal: Math.round(e.k), protein: Math.round(e.p) } }; }
   return c;
 }
 // ---------- 2 to 4 quick questions about what is missing, answered with buttons inside the app (free, never a message) ----------

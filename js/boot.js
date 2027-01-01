@@ -17,6 +17,6 @@
   addEventListener('unhandledrejection', function (e) { window.__hmErr(e.reason); });
   // the look itself was already set by the small script at the top of index.html
   var t = document.documentElement.getAttribute('data-theme') || 'm1';
-  try { var d = JSON.parse(localStorage.getItem('hmfit_v4') || 'null'); if (d && d.profile && d.profile.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) { }
+  try { var d = JSON.parse(localStorage.getItem('hmfit_v4') || 'null'); var l = d && d.profile && d.profile.lang; if (l && l !== 'eg' && l !== 'ar') { document.documentElement.lang = l; document.documentElement.dir = 'ltr'; } } catch (e) { }
   document.write('<link id="themeFont" rel="stylesheet" href="./fonts/' + t + '.css">');
 })();

@@ -3,17 +3,50 @@
   {
    "code": "en",
    "name": "English",
-   "dir": "ltr"
+   "dir": "ltr",
+   "locale": "en-GB"
   },
   {
    "code": "ar",
    "name": "العربية",
-   "dir": "rtl"
+   "dir": "rtl",
+   "locale": "ar"
   },
   {
    "code": "eg",
    "name": "المصري",
-   "dir": "rtl"
+   "dir": "rtl",
+   "locale": "ar-EG"
+  },
+  {
+   "code": "de",
+   "name": "Deutsch",
+   "dir": "ltr",
+   "locale": "de-DE"
+  },
+  {
+   "code": "fr",
+   "name": "Français",
+   "dir": "ltr",
+   "locale": "fr-FR"
+  },
+  {
+   "code": "nl",
+   "name": "Nederlands",
+   "dir": "ltr",
+   "locale": "nl-NL"
+  },
+  {
+   "code": "tr",
+   "name": "Türkçe",
+   "dir": "ltr",
+   "locale": "tr-TR"
+  },
+  {
+   "code": "hi",
+   "name": "हिन्दी",
+   "dir": "ltr",
+   "locale": "hi-IN"
   }
  ]
 }

@@ -1,0 +1,20 @@
+/* Turkish letters the normal font files do not have (G and S with their marks, dotted I). Loaded only for Turkish. */
+@font-face { font-family: 'Readex Pro'; font-style: normal; font-weight: 400; font-display: swap; src: url(./ReadexPro-400-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Readex Pro'; font-style: normal; font-weight: 500; font-display: swap; src: url(./ReadexPro-500-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Readex Pro'; font-style: normal; font-weight: 600; font-display: swap; src: url(./ReadexPro-600-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Readex Pro'; font-style: normal; font-weight: 700; font-display: swap; src: url(./ReadexPro-700-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Cairo'; font-style: normal; font-weight: 400; font-display: swap; src: url(./Cairo-400-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Cairo'; font-style: normal; font-weight: 600; font-display: swap; src: url(./Cairo-600-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Cairo'; font-style: normal; font-weight: 700; font-display: swap; src: url(./Cairo-700-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Cairo'; font-style: normal; font-weight: 800; font-display: swap; src: url(./Cairo-800-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Cairo'; font-style: normal; font-weight: 900; font-display: swap; src: url(./Cairo-900-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Alexandria'; font-style: normal; font-weight: 500; font-display: swap; src: url(./Alexandria-500-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Alexandria'; font-style: normal; font-weight: 600; font-display: swap; src: url(./Alexandria-600-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Alexandria'; font-style: normal; font-weight: 700; font-display: swap; src: url(./Alexandria-700-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url(./BarlowCondensed-600-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url(./BarlowCondensed-700-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Baloo Bhaijaan 2'; font-style: normal; font-weight: 400 800; font-display: swap; src: url(./BalooBhaijaan2-var-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; }
+@font-face { font-family: 'Tajawal'; font-style: normal; font-weight: 400; font-display: swap; src: url(./Cairo-400-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; } /* Tajawal has no such letters */
+@font-face { font-family: 'Tajawal'; font-style: normal; font-weight: 500; font-display: swap; src: url(./Cairo-600-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; } /* Tajawal has no such letters */
+@font-face { font-family: 'Tajawal'; font-style: normal; font-weight: 700; font-display: swap; src: url(./Cairo-700-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; } /* Tajawal has no such letters */
+@font-face { font-family: 'Tajawal'; font-style: normal; font-weight: 800; font-display: swap; src: url(./Cairo-800-tr.woff2) format('woff2'); unicode-range: U+011E-011F, U+0130, U+015E-015F; } /* Tajawal has no such letters */

@@ -6,7 +6,7 @@ import { L, LF, food, isEN, lang, dayNames, fmtDate } from '../i18n.js';
 import { icon, esc, btn, num, tag, bar, fmt, kicker, ibtn, seg, sheet, closeSheet, toast, lockpanel, hero } from '../ui.js';
 import { targetCard } from './today.js';
 import { minorNote, DIET_NAME, mealsRow } from './onboarding.js';
-import { D, foodsFor, foodName, stateTag, foodMeasure, finds } from '../data.js';
+import { D, foodsFor, foodName, stateTag, foodMeasure, finds, searchFoods } from '../data.js';
 import { targets, planDay, beforeCooking, planDayWithSwaps, swapList, itemK, itemP, itemM, MEAL_NAMES, shoppingList, planFit, weekIndex, eatenToday, eatenOn, logFood, logDay, shiftDay, mealOf, mealNow, foodEntry, flogSet, flogDel, FLOG_DAYS, n, swapKey, setSwap, dietOf, kindOf, MAIN, mealSlots } from '../calc.js';
 import { shareText } from '../device.js';
 import { hasFood, foodAI } from '../ent.js';
@@ -115,7 +115,7 @@ route('logfood', {
     if (m === 0) {
       if (!FREE_FOOD_LOG_ON() && !hasFood()) return top + lockpanel(L('تسجيل الأكل مع باقة الأكل', 'تسجيل الطعام مع باقة الطعام', 'Food logging comes with the food plan'), '', L('شوف الباقات', 'اطّلع على الباقات', 'See plans'));
       const q = (V.fq || '').trim(), max = V.fMore || 30;
-      const all = foodsFor(true).filter(f => finds(q, [f.n.eg, f.n.gulf, f.n.en])), res = all.slice(0, max);
+      const all = searchFoods(q), res = all.slice(0, max);
       const mine = (db.myFoods || []).filter(f => finds(q, [f.n]));
       return `${top}<label class="row" style="height:48px;border-radius:var(--r-btn);background:var(--s1);border:1px solid var(--line);padding:0 16px;color:var(--muted)">${icon('search', 18)}<input id="fq" type="search" data-i="fq" value="${esc(V.fq || '')}" placeholder="${L('دوّر على أكل', 'ابحث عن طعام', 'Search food')}" style="flex:1;background:none;border:none;color:var(--text);height:100%;outline:none"></label>
 <div class="card flat">${mine.map(f => `<button class="item" data-a="myFoodAdd" data-v="${esc(f.id)}"><span class="grow">${esc(f.n)} <span class="p xs">${L('أكلي', 'طعامي', 'Mine')}</span>${alUnknown()}</span><span class="num p" style="font-size:13px">${f.k}/${esc(f.u)}</span></button>`).join('')}${res.map(f => `<button class="item" data-a="foodAdd" data-v="${f.id}"><span class="col grow" style="gap:1px"><span>${esc(foodName(f))} ${stateTag(f)}${alTags(allergiesOf(f.id), maybeOf(f.id))}</span><span class="p sm">${esc(foodMeasure(f))}</span></span><span class="num p" style="font-size:13px">${Math.round(f.k * f.m.g / 100) || Math.round(f.k)}</span></button>`).join('')}${all.length || mine.length ? '' : `<p class="p" style="padding:12px 0">${L('ملقيناش الصنف ده. جرّب اسم تاني، أو ضيفه من عندك.', 'لم نجد هذا الصنف. جرّب اسمًا آخر، أو أضفه بنفسك.', 'We could not find it. Try another name, or add your own.')}</p>`}</div>${all.length > max ? btn(LF('شوف كمان ({0})', 'عرض المزيد ({0})', 'Show more ({0})', [all.length - max]), 'fMore', 'soft sm', 'down') : ''}

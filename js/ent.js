@@ -4,7 +4,7 @@
 // The smart coach (AI): always in the full plan; 'workout_ai' / 'food_ai' = that plan with the AI (in Egypt it is an option, elsewhere it is included).
 import { S, isAdmin, db, OLD_THEMES } from './store.js';
 import { feat } from './remote.js';
-import { food, lang, L } from './i18n.js';
+import { food, lang, L, locale, isArabic } from './i18n.js';
 import { PRICE_DEFAULT, OFFER_DEFAULT, PRICE_V } from './config.js';
 let storePlan = null; // set by billing.js right after a store purchase (server webhook sets subUntil a bit later)
 export const setStorePlan = p => { storePlan = p; };
@@ -61,4 +61,6 @@ export function offerPrice(pl, per, c = currency()) {
   if (feat('offer', false) !== true) return null; const v = pick(null, OFFER_DEFAULT[c], pl, per), b = listPrice(pl, per, c); return v && b && v < b ? v : null;
 }
 const SIGN = { EGP: () => L('جنيه', 'جنيه', 'EGP'), SAR: () => L('ريال', 'ريال', 'SAR'), AED: () => L('درهم', 'درهم', 'AED'), QAR: () => L('ريال قطري', 'ريال قطري', 'QAR') };
-export const priceText = (x, c = currency()) => SIGN[c] ? Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + SIGN[c]() : '$' + Number(x).toFixed(2).replace(/\.00$/, '');
+// Arabic and English as they were; the other languages write the number and the sign their own way (79,99 $, $ 79,99, 2.199 EGP)
+const localPrice = (x, c) => { const usd = !SIGN[c], v = Number(x); return new Intl.NumberFormat(locale(), { style: 'currency', currency: usd ? 'USD' : c, currencyDisplay: usd ? 'narrowSymbol' : 'code', minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(v); };
+export const priceText = (x, c = currency()) => !isArabic() && lang() !== 'en' ? localPrice(x, c) : SIGN[c] ? Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + SIGN[c]() : '$' + Number(x).toFixed(2).replace(/\.00$/, '');

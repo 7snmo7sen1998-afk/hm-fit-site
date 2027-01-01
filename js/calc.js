@@ -1,6 +1,7 @@
 // Logic: workout history (same format as the old app), targets, programs, meal plans and swaps.
 import { db, dateKey, save } from './store.js';
-import { blockedSet, isBlocked } from './allergy.js';
+import { blockedSet, isBlocked, vegOf } from './allergy.js';
+import { WEEKS, SNACKS, vegWeek } from './meals.js';
 import { gearOk } from './gym.js';
 import { D, exFind, exKey, foodsFor, useMine, norm } from './data.js';
 import { food } from './i18n.js';
@@ -477,7 +478,7 @@ export function turnOrder(prog = db.program) {
   return prog.days.slice(k).concat(prog.days.slice(0, k));
 }
 // ---------- meal plans ----------
-const PROT_IDS = new Set(['greek_yogurt', 'quraish', 'cottage', 'white_cheese_lf', 'egg_white', 'whey', 'protein_milk', 'tuna_water']);
+const PROT_IDS = new Set(['greek_yogurt', 'quraish', 'cottage', 'white_cheese_lf', 'egg_white', 'whey', 'protein_milk', 'tuna_water', 'skyr', 'quark_low', 'quark', 'lor', 'paneer_lf', 'paneer']);
 const isProt = f => f.g.startsWith('prot_') || PROT_IDS.has(f.id);
 // meal templates: [food id, grams]. Scaled to the user's kcal + protein.
 const T = {
@@ -500,13 +501,13 @@ const T = {
     [['jareesh', 250], ['egg', 100], ['cucumber', 100]], [['chicken_thigh', 150], ['bulgur', 180], ['eggplant', 100], ['tomato', 100]], [['laban', 240], ['dates', 32], ['pistachios', 14]], [['tuna_water', 112], ['potato', 200], ['mixed_salad', 150], ['olive_oil', 10]]
   ],
   intl: [
-    [['oats', 60], ['greek_yogurt', 170], ['blueberries', 100], ['almonds', 15]], [['chicken_breast', 150], ['quinoa', 185], ['broccoli', 150], ['olive_oil', 10]], [['apple', 150], ['peanut_butter', 16]], [['salmon', 150], ['sweet_potato', 200], ['asparagus', 120]],
+    [['oats', 60], ['greek_yogurt', 170], ['blueberries', 100], ['almonds', 15]], [['chicken_breast', 150], ['quinoa', 185], ['broccoli', 150], ['olive_oil', 10]], [['quark_low', 150], ['apple', 150], ['hazelnuts', 14]], [['salmon', 150], ['sweet_potato', 200], ['asparagus', 120]],
     [['egg', 100], ['bread_ww', 60], ['avocado', 50], ['tomato', 100]], [['turkey_breast', 120], ['tortilla', 60], ['mixed_salad', 100], ['mozzarella', 30]], [['cottage', 200], ['strawberries', 150]], [['beef_lean', 150], ['rice_brown', 180], ['bell_pepper', 150], ['olive_oil', 10]],
-    [['greek_yogurt', 200], ['granola', 40], ['banana', 100]], [['tuna_water', 112], ['pasta', 200], ['mixed_salad', 100], ['olive_oil', 10]], [['protein_bar', 50], ['apple', 150]], [['chicken_breast', 150], ['potato', 250], ['green_beans', 150], ['butter', 10]],
+    [['skyr', 200], ['muesli', 50], ['banana', 100]], [['tuna_water', 112], ['pasta', 200], ['mixed_salad', 100], ['olive_oil', 10]], [['protein_bar', 50], ['apple', 150]], [['chicken_breast', 150], ['potato', 250], ['red_cabbage', 150], ['rapeseed_oil', 10]],
     [['egg', 100], ['egg_white', 66], ['bagel', 90], ['spinach', 60]], [['tofu', 200], ['rice_white', 160], ['broccoli', 150], ['olive_oil', 10]], [['greek_yogurt', 170], ['raspberries', 100], ['walnuts', 15]], [['cod', 200], ['couscous', 180], ['zucchini', 150], ['olive_oil', 10]],
-    [['egg', 100], ['bread_ww', 60], ['mushrooms', 100], ['cheddar', 20]], [['chicken_breast', 150], ['black_beans', 130], ['rice_brown', 120], ['bell_pepper', 120]], [['cottage', 150], ['pineapple', 165]], [['shrimp', 180], ['pasta', 180], ['zucchini', 150], ['olive_oil', 14]],
-    [['oats', 50], ['kefir', 240], ['strawberries', 150], ['chia', 12]], [['beef_mince_90', 130], ['potato', 220], ['mixed_salad', 150], ['olive_oil', 7]], [['greek_yogurt', 170], ['peach', 150], ['almonds', 14]], [['turkey_breast', 130], ['couscous', 160], ['cauliflower', 125], ['olive_oil', 10]],
-    [['bread_ww', 60], ['peanut_butter', 16], ['banana', 120], ['greek_yogurt', 170]], [['salmon', 140], ['rice_basmati', 180], ['asparagus', 150]], [['protein_milk', 330], ['apple', 150]], [['chicken_breast', 130], ['chickpeas', 120], ['mixed_salad', 150], ['olive_oil', 10]]
+    [['egg', 100], ['rye_bread', 90], ['mushrooms', 100], ['gouda', 20]], [['chicken_breast', 150], ['black_beans', 130], ['rice_brown', 120], ['bell_pepper', 120]], [['cottage', 150], ['pineapple', 165]], [['shrimp', 180], ['pasta', 180], ['zucchini', 150], ['olive_oil', 14]],
+    [['oats', 50], ['kefir', 240], ['strawberries', 150], ['chia', 12]], [['beef_mince_90', 130], ['potato', 220], ['mixed_salad', 150], ['olive_oil', 7]], [['greek_yogurt', 170], ['peach', 150], ['almonds', 14]], [['trout', 150], ['potato', 200], ['leek', 125], ['creme_fraiche', 20]],
+    [['bread_ww', 60], ['peanut_butter', 16], ['banana', 120], ['greek_yogurt', 170]], [['salmon', 140], ['rice_basmati', 180], ['asparagus', 150]], [['skyr', 200], ['plum', 140]], [['chicken_breast', 130], ['chickpeas', 120], ['mixed_salad', 150], ['olive_oil', 10]]
   ]
 };
 export const MEAL_NAMES = [['الفطار', 'الفطور', 'Breakfast'], ['الغدا', 'الغداء', 'Lunch'], ['سناك', 'وجبة خفيفة', 'Snack'], ['العشا', 'العشاء', 'Dinner'], ['سناك الضحى', 'وجبة خفيفة صباحية', 'Morning snack']];
@@ -533,12 +534,12 @@ const TL = {
   ],
   intl: [
     [['egg', 150], ['avocado', 70], ['bread_ww', 60], ['tomato', 100]], [['chicken_thigh', 180], ['quinoa', 150], ['broccoli', 150], ['olive_oil', 10]], [['greek_yogurt', 170], ['raspberries', 140], ['walnuts', 20]], [['salmon', 140], ['sweet_potato', 150], ['asparagus', 150], ['olive_oil', 7]],
-    [['greek_yogurt', 200], ['blueberries', 120], ['chia', 12], ['almonds', 20]], [['tuna_water', 168], ['mixed_salad', 150], ['avocado', 70], ['bread_ww', 90]], [['apple', 180], ['peanut_butter', 24]], [['beef_lean', 160], ['potato', 180], ['green_beans', 150], ['olive_oil', 14]],
-    [['egg', 100], ['cheddar', 28], ['spinach', 100], ['bread_ww', 90]], [['salmon', 160], ['rice_brown', 140], ['cauliflower', 125], ['olive_oil', 7]], [['cottage', 150], ['strawberries', 180], ['almonds', 20]], [['turkey_breast', 130], ['mixed_salad', 150], ['feta', 42], ['olive_oil', 10]],
+    [['quark_low', 250], ['blueberries', 120], ['flaxseed', 10], ['almonds', 20]], [['tuna_water', 168], ['mixed_salad', 150], ['avocado', 70], ['bread_ww', 90]], [['apple', 180], ['peanut_butter', 24]], [['beef_lean', 160], ['potato', 180], ['green_beans', 150], ['olive_oil', 14]],
+    [['egg', 100], ['gouda', 28], ['spinach', 100], ['rye_whole', 75]], [['salmon', 160], ['rice_brown', 140], ['cauliflower', 125], ['olive_oil', 7]], [['cottage', 150], ['strawberries', 180], ['almonds', 20]], [['turkey_breast', 130], ['mixed_salad', 150], ['feta', 42], ['olive_oil', 10]],
     [['egg', 150], ['mushrooms', 100], ['mozzarella', 28], ['bread_ww', 60]], [['chicken_breast', 170], ['couscous', 150], ['zucchini', 150], ['olive_oil', 14]], [['greek_yogurt', 170], ['kiwi', 90], ['walnuts', 20]], [['shrimp', 180], ['avocado', 70], ['mixed_salad', 150], ['bread_ww', 60]],
-    [['oats', 50], ['greek_yogurt', 170], ['almond_butter', 16], ['strawberries', 120]], [['beef_mince_90', 160], ['black_beans', 80], ['bell_pepper', 150], ['avocado', 50]], [['egg', 100], ['cucumber', 100]], [['cod', 200], ['potato', 180], ['asparagus', 150], ['olive_oil', 14]],
+    [['oats', 50], ['greek_yogurt', 170], ['almond_butter', 16], ['strawberries', 120]], [['beef_mince_90', 160], ['black_beans', 80], ['bell_pepper', 150], ['avocado', 50]], [['egg', 100], ['cucumber', 100]], [['cod', 200], ['potato', 180], ['brussels', 150], ['olive_oil', 14]],
     [['egg', 100], ['turkey_slices', 56], ['bagel', 75], ['tomato', 100]], [['salmon', 150], ['chickpeas', 80], ['mixed_salad', 150], ['olive_oil', 7]], [['kefir', 240], ['almonds', 28]], [['chicken_breast', 150], ['broccoli', 150], ['cheddar', 28], ['rice_brown', 90]],
-    [['cottage', 200], ['peach', 180], ['walnuts', 20]], [['ribeye', 150], ['sweet_potato', 180], ['asparagus', 150]], [['greek_yogurt', 170], ['blueberries', 100], ['almonds', 20]], [['egg', 150], ['spinach', 100], ['bread_ww', 90], ['olive_oil', 7]]
+    [['cottage', 200], ['peach', 180], ['walnuts', 20]], [['ribeye', 150], ['sweet_potato', 180], ['asparagus', 150]], [['skyr', 170], ['plum', 140], ['hazelnuts', 20]], [['egg', 150], ['spinach', 100], ['bread_ww', 90], ['olive_oil', 7]]
   ]
 };
 // Ramadan (1.1.0): suhoor with slow carbs, protein and water-rich food; iftar opens with dates, water and soup, then a
@@ -566,10 +567,10 @@ const TR = {
     [['oats', 60], ['greek_yogurt', 170], ['blueberries', 80], ['almonds', 20]], [['dates', 30], ['lentil_soup', 250], ['chicken_breast', 150], ['rice_basmati', 160], ['mixed_salad', 150]], [['banana', 120], ['peanut_butter', 16]], [['cottage', 150], ['cucumber', 100]],
     [['egg', 100], ['egg_white', 66], ['bread_ww', 60], ['avocado', 50], ['tomato', 100]], [['dates', 30], ['salmon', 150], ['quinoa', 180], ['broccoli', 150]], [['greek_yogurt', 170], ['apple', 150]], [['turkey_slices', 80], ['bread_ww', 40], ['lettuce', 100]],
     [['oats', 60], ['milk_low', 250], ['dates', 20], ['peanut_butter', 16]], [['dates', 30], ['lentil_soup', 250], ['beef_lean', 150], ['sweet_potato', 200], ['mixed_salad', 150]], [['yogurt', 170], ['raspberries', 80]], [['egg', 100], ['bread_ww', 40], ['cucumber', 100]],
-    [['egg', 100], ['cheddar', 30], ['bread_ww', 60], ['spinach', 80]], [['dates', 30], ['chicken_breast', 150], ['potato', 220], ['green_beans', 150], ['olive_oil', 10]], [['greek_yogurt', 170], ['banana', 100]], [['tuna_water', 112], ['rice_cakes', 20], ['cucumber', 100]],
-    [['greek_yogurt', 200], ['granola', 40], ['strawberries', 150]], [['dates', 24], ['lentil_soup', 250], ['turkey_breast', 140], ['rice_brown', 180], ['mixed_salad', 150]], [['apple', 150], ['almonds', 20]], [['egg', 100], ['bread_ww', 60], ['spinach', 90]],
+    [['egg', 100], ['gouda', 30], ['rye_bread', 90], ['spinach', 80]], [['dates', 30], ['chicken_breast', 150], ['potato', 220], ['green_beans', 150], ['olive_oil', 10]], [['greek_yogurt', 170], ['banana', 100]], [['tuna_water', 112], ['rice_cakes', 20], ['cucumber', 100]],
+    [['skyr', 200], ['muesli', 50], ['strawberries', 150]], [['dates', 24], ['lentil_soup', 250], ['turkey_breast', 140], ['rice_brown', 180], ['mixed_salad', 150]], [['apple', 150], ['almonds', 20]], [['egg', 100], ['bread_ww', 60], ['spinach', 90]],
     [['oats', 60], ['kefir', 240], ['banana', 120], ['chia', 12]], [['dates', 24], ['shrimp', 180], ['pasta', 180], ['zucchini', 150], ['olive_oil', 10]], [['cottage', 150], ['pineapple', 165]], [['chicken_breast', 100], ['tortilla', 50], ['lettuce', 100]],
-    [['egg', 100], ['bread_ww', 60], ['cottage', 100], ['tomato', 100]], [['dates', 24], ['lentil_soup', 250], ['cod', 180], ['potato', 220], ['green_beans', 125], ['olive_oil', 10]], [['protein_milk', 330], ['peach', 150]], [['turkey_slices', 84], ['bread_ww', 60], ['cucumber', 100]]
+    [['egg', 100], ['bread_ww', 60], ['cottage', 100], ['tomato', 100]], [['dates', 24], ['pea_soup', 250], ['cod', 180], ['potato', 220], ['green_beans', 125], ['olive_oil', 10]], [['protein_milk', 330], ['peach', 150]], [['turkey_slices', 84], ['bread_ww', 60], ['cucumber', 100]]
   ]
 };
 // ---------- how many meals (2 to 5) ----------
@@ -581,10 +582,10 @@ export const mealSlots = (p = db.profile) => (p && p.ramadan ? RAM_SLOTS : SLOTS
 // the second snack: the first of these with nothing the day already has
 const SNACK2 = [[['laban', 240], ['dates', 24]], [['yogurt', 170], ['apple', 150]], [['milk_skim', 245], ['banana', 120]], [['kefir', 240], ['strawberries', 150]], [['quraish', 100], ['orange', 130]], [['cottage', 113], ['pineapple', 165]], [['greek_yogurt', 170], ['strawberries', 150]], [['rice_cakes', 18], ['peanut_butter', 16]], [['egg', 100], ['cucumber', 100]], [['turkey_slices', 56], ['bread_ww', 30]], [['orange', 130], ['walnuts', 14]], [['apple', 150], ['cashews', 14]], [['guava', 150], ['pistachios', 14]], [['banana', 120], ['peanuts', 14]]];
 const SNACK2_LOW = [[['egg', 100], ['cucumber', 100]], [['greek_yogurt', 170], ['strawberries', 150]], [['cheddar', 28], ['walnuts', 14]], [['cottage', 113], ['tomato', 100]], [['turkey_slices', 56], ['olives', 30]], [['yogurt', 170], ['cashews', 14]], [['quraish', 100], ['cucumber', 100]], [['apple', 150], ['peanut_butter', 16]], [['strawberries', 150], ['pistachios', 14]]];
-const BOWL = new Set(['oats', 'granola', 'cornflakes', 'chia', 'honey', 'peanut_butter', 'almond_butter']); // breakfast bowls do not go on a dinner plate
+const BOWL = new Set(['oats', 'granola', 'cornflakes', 'chia', 'honey', 'peanut_butter', 'almond_butter', 'muesli', 'flaxseed', 'makhana', 'pekmez', 'jaggery']); // breakfast bowls do not go on a dinner plate
 function mealsFor(ms, count, ramadan, low, d, region) {
   if (count === 4) return ms; const out = copy(ms), put = (to, x) => { const o = out.flat().find(y => y.id === x.id); if (o) o.g += Math.round(x.g / 2); else out[to].push(x); };
-  if (count === 5) { const have = new Set(out.flat().map(x => x.id)), pool = new Set(foodsFor(true, region).map(f => f.id)), L = low ? SNACK2_LOW : SNACK2, ok = L.map((_, i) => L[(i + d * 2) % L.length]).filter(s => s.every(([id]) => pool.has(id) && !isBlocked(id))); const s = ok.find(q => q.every(([id]) => !have.has(id))) || ok[0] || [['apple', 150]]; out[4] = s.map(([id, g]) => ({ id, g })); return out; }
+  if (count === 5) { const have = new Set(out.flat().map(x => x.id)), pool = new Set(foodsFor(true, region).map(f => f.id)), S2 = low ? SNACK2_LOW : SNACK2, L = SNACKS[region] ? SNACKS[region].concat(S2) : S2, ok = L.map((_, i) => L[(i + d * 2) % L.length]).filter(s => s.every(([id]) => pool.has(id) && !isBlocked(id))); const s = ok.find(q => q.every(([id]) => !have.has(id))) || ok[0] || [['apple', 150]]; out[4] = s.map(([id, g]) => ({ id, g })); return out; }
   const kinds = m => new Set(out[m].map(x => kindOf(D.foodById[x.id])));
   if (ramadan) { // the late meal goes into suhoor and iftar, and with two meals the snack too
     const late = out[3]; out[3] = []; late.forEach(x => { const k = kindOf(D.foodById[x.id]); if (!kinds(0).has(k)) put(0, x); });
@@ -600,9 +601,11 @@ function mealsFor(ms, count, ramadan, low, d, region) {
 export const PLAN_LIMITS = { kcal: 0.05, protein: 0.05, carbs: 0.05, fat: 0.05 };
 // foods counted in pieces: [grams of one step]. An egg is never 85 g.
 const PIECE = { egg: 50, egg_white: 33 };
-const GRAM_STEP = Object.assign({ bread_baladi: 25, bread_ww: 15, bread_white: 14, bread_pita_white: 15, bread_fino: 15, bread_samoli: 35, bread_tamees: 25, bread_ragag: 15, bagel: 25, tortilla: 25, rice_cakes: 9, bakhsamat: 15, dates: 8, protein_bar: 30, tuna_water: 28, turkey_slices: 28, falafel: 17, olive_oil: 1, sunflower_oil: 1, ghee: 1, butter: 1, almonds: 2, walnuts: 2, cashews: 2, pistachios: 2, peanuts: 2, tahini: 3, peanut_butter: 2, almond_butter: 2, chia: 2 }, PIECE);
+const GRAM_STEP = Object.assign({ bread_baladi: 25, bread_ww: 15, bread_white: 14, bread_pita_white: 15, bread_fino: 15, bread_samoli: 35, bread_tamees: 25, bread_ragag: 15, bagel: 25, tortilla: 25, rice_cakes: 9, bakhsamat: 15, dates: 8, protein_bar: 30, tuna_water: 28, turkey_slices: 28, falafel: 17, olive_oil: 1, sunflower_oil: 1, ghee: 1, butter: 1, almonds: 2, walnuts: 2, cashews: 2, pistachios: 2, peanuts: 2, tahini: 3, peanut_butter: 2, almond_butter: 2, chia: 2,
+  roti: 20, jowar_roti: 25, paratha: 40, naan: 45, idli: 40, dosa: 40, simit: 55, lavash: 30, pide_bread: 25, rye_bread: 45, rye_whole: 25, baguette: 20, crispbread: 10, croissant: 30, dried_apricot: 8, dried_figs: 20, hazelnuts: 2, sunflower_seeds: 2, flaxseed: 2, mustard_oil: 1, rapeseed_oil: 1, pastirma: 15, sucuk: 10, sarma: 25, samosa: 40, baklava: 45 }, PIECE);
 // the most of one food in one meal (grams), so a big target adds food instead of one huge plate
-const MOST = { egg: 200, egg_white: 165, oats: 100, whey: 60, protein_bar: 60, olives: 60, chia: 24, lentil_soup: 400, granola: 80, cornflakes: 90, rice_cakes: 54, tuna_water: 224, dates: 64, avocado: 140, honey: 21, protein_milk: 330, turkey_slices: 140, white_cheese_lf: 120, labneh: 90, cheddar: 56, romi: 56, mozzarella: 84, feta: 84, halawa: 30, hummus: 100, falafel: 102, beef_liver: 150, sujuk_eg: 150, sausage_chicken: 150, turkey_bacon: 48 };
+const MOST = { egg: 200, egg_white: 165, oats: 100, whey: 60, protein_bar: 60, olives: 60, chia: 24, lentil_soup: 400, granola: 80, cornflakes: 90, rice_cakes: 54, tuna_water: 224, dates: 64, avocado: 140, honey: 21, protein_milk: 330, turkey_slices: 140, white_cheese_lf: 120, labneh: 90, cheddar: 56, romi: 56, mozzarella: 84, feta: 84, halawa: 30, hummus: 100, falafel: 102, beef_liver: 150, sujuk_eg: 150, sausage_chicken: 150, turkey_bacon: 48,
+  menemen: 250, egg_curry: 250, gozleme: 200, iskender: 380, borek: 180, makhana: 40, muesli: 80, crispbread: 50, soya_chunks: 210, paneer: 120, paneer_lf: 210, roasted_chana: 60, sucuk: 50, pastirma: 60, kasar: 56, beyaz_peynir: 90, gouda: 56, emmental: 56, camembert: 60, parmesan: 20, halloumi: 84, goat_cheese: 60, ricotta: 150, lor: 210, dried_apricot: 48, dried_figs: 60, jaggery: 15, pekmez: 20, salmon_smoked: 100, flaxseed: 20, coconut: 30, ezogelin: 400, tarhana: 400, pea_soup: 400, sambar: 300, raita: 250, cacik: 250, poha: 320, upma: 320, dal_tadka: 320, moong_dal: 320, rajma: 320, chole: 320, keema: 320, palak_paneer: 320, paneer_masala: 250, butter_chicken: 320, chicken_curry: 380, fish_curry: 380 };
 const mostOf4 = f => MOST[f.id] || (f.g.startsWith('prot_') ? 280 : f.g === 'fat' ? (f.k > 700 ? 28 : 42) : f.g === 'starch' ? (f.k > 200 ? 200 : 380) : f.g === 'dairy' ? 340 : f.g === 'mixed' ? 450 : f.g === 'sugar' ? 60 : 320);
 // fewer meals = bigger plates
 const mostOf = f => mostOf4(f) * (f.g === 'fat' ? 1 : { 2: 1.6, 3: 1.25 }[mealCount()] || 1);
@@ -647,10 +650,14 @@ function polish(xs) {
 }
 const fitDay = (items, T4) => { const xs = rowsOf(items, T4); solve(xs); return polish(xs); };
 // what can be added when the day is still short: [food, first amount, best meal]
-const EXTRA = [['greek_yogurt', 170, 2], ['egg_white', 99, 0], ['tuna_water', 112, 3], ['chicken_breast', 100, 1], ['quraish', 100, 3], ['cottage', 113, 3], ['turkey_slices', 84, 3], ['shrimp', 100, 3], ['beef_lean', 80, 1], ['tofu', 100, 1], ['whey', 30, 2], ['rice_white', 160, 1], ['rice_basmati', 160, 1], ['potato', 150, 3], ['oats', 40, 0], ['bread_baladi', 50, 3], ['bread_ww', 60, 3], ['bread_pita_white', 60, 3], ['banana', 120, 2], ['apple', 150, 2], ['dates', 24, 2], ['almonds', 20, 2], ['peanuts', 20, 2], ['walnuts', 20, 2], ['avocado', 70, 3], ['peanut_butter', 16, 0], ['tahini', 15, 1], ['salmon', 100, 3], ['olive_oil', 7, 1], ['lentils', 150, 1], ['chickpeas', 120, 1]];
+const EXTRA = [['greek_yogurt', 170, 2], ['egg_white', 99, 0], ['tuna_water', 112, 3], ['chicken_breast', 100, 1], ['quraish', 100, 3], ['cottage', 113, 3], ['turkey_slices', 84, 3], ['shrimp', 100, 3], ['beef_lean', 80, 1], ['tofu', 100, 1], ['whey', 30, 2], ['rice_white', 160, 1], ['rice_basmati', 160, 1], ['potato', 150, 3], ['oats', 40, 0], ['bread_baladi', 50, 3], ['bread_ww', 60, 3], ['bread_pita_white', 60, 3], ['banana', 120, 2], ['apple', 150, 2], ['dates', 24, 2], ['almonds', 20, 2], ['peanuts', 20, 2], ['walnuts', 20, 2], ['avocado', 70, 3], ['peanut_butter', 16, 0], ['tahini', 15, 1], ['salmon', 100, 3], ['olive_oil', 7, 1], ['lentils', 150, 1], ['chickpeas', 120, 1],
+  ['paneer_lf', 100, 3], ['soya_chunks', 120, 1], ['lor', 100, 3], ['skyr', 150, 2], ['quark_low', 150, 2], ['moong_dal', 200, 3], ['roti', 80, 3], ['lavash', 60, 3], ['hazelnuts', 20, 2]];
 // an allergy removed a whole group (all dairy): protein food for protein food, anything else for fruit or starch
-const INSTEAD = { prot: ['turkey_slices', 'tuna_water', 'chicken_breast', 'shrimp', 'beef_lean', 'tofu', 'camel', 'gizzards', 'lentils', 'chickpeas', 'whey'], other: ['apple', 'orange', 'banana', 'oats', 'potato', 'rice_white', 'rice_basmati', 'olive_oil', 'almonds'] };
+const INSTEAD = { prot: ['turkey_slices', 'tuna_water', 'chicken_breast', 'shrimp', 'beef_lean', 'tofu', 'camel', 'gizzards', 'soya_chunks', 'lentils', 'chickpeas', 'whey', 'paneer_lf', 'lor'], other: ['apple', 'orange', 'banana', 'oats', 'potato', 'rice_white', 'rice_basmati', 'olive_oil', 'almonds'] };
+// vegetarian without eggs: the egg of the plan becomes a cheese, not a second plate of soya
+const EGG_TO = ['paneer_lf', 'quraish', 'lor', 'cottage', 'skyr', 'tofu'];
 function safeFor(x, used, region) {
+  if (vegOf() === 'noegg' && (x.id === 'egg' || x.id === 'egg_white')) { const pool = new Set(foodsFor(true, region).map(f => f.id)), id = EGG_TO.find(z => pool.has(z) && !isBlocked(z) && !used.has(z)); if (id) return { id, g: whole(D.foodById[id], D.foodById[x.id].p * x.g / D.foodById[id].p) }; }
   const s = swapList(x.id, x.g, region).find(y => !used.has(y.id)) || null; if (s) return { id: s.id, g: s.g };
   const f = D.foodById[x.id], ok = new Set(foodsFor(true, region).map(z => z.id)), prot = isProt(f) || f.g === 'dairy'; const id = INSTEAD[prot ? 'prot' : 'other'].find(z => ok.has(z) && !isBlocked(z) && !used.has(z)); if (!id) return null;
   const y = D.foodById[id]; return { id, g: whole(y, prot && f.p > 5 ? f.p * x.g / y.p : f.k * x.g / y.k) };
@@ -658,7 +665,7 @@ function safeFor(x, used, region) {
 // the meal an added food goes to when its usual one is not used
 const slotFor = (m, slots) => slots.includes(m) ? m : m === 2 ? slots[slots.length - 1] : slots[0];
 // ---- whole eggs (owner's decision): at most 7 a week and 2 a day in the plan, the rest are whites. With diabetes or high cholesterol: 3 a week, 1 a day.
-export const EGGS = { week: 7, day: 2, lowWeek: 3, lowDay: 1 }, EGG_IN = { shakshuka: 2 }; // a plate of shakshuka counts as 2
+export const EGGS = { week: 7, day: 2, lowWeek: 3, lowDay: 1 }, EGG_IN = { shakshuka: 2, menemen: 2, egg_curry: 2 }; // a plate of these counts as 2
 const lowEgg = () => !!(db.profile && db.profile.lowEgg);
 const eggsOf = xs => xs.reduce((s, x) => s + (x.id === 'egg' ? x.g / 50 : EGG_IN[x.id] || 0), 0);
 // the eggs of each day of the week: every day that has eggs gets one first, then a second one while the week allows it
@@ -672,7 +679,7 @@ function eggCap(meals, allow, region) {
   let left = allow; const pool = new Set(foodsFor(true, region).map(f => f.id));
   return meals.map(ms => { const out = [], add = (id, g) => { const o = out.find(y => y.id === id); if (o) o.g += g; else out.push({ id, g }); };
     ms.forEach(x => {
-      if (EGG_IN[x.id] && lowEgg()) { const id = ['ful', 'quraish', 'cottage'].find(z => pool.has(z) && !isBlocked(z) && !ms.some(y => y.id === z)); return id ? add(id, id === 'ful' ? 170 : 150) : add('egg_white', 99); }
+      if (EGG_IN[x.id] && lowEgg()) { const id = ['ful', 'quraish', 'cottage', 'lor', 'paneer_lf'].find(z => pool.has(z) && !isBlocked(z) && !ms.some(y => y.id === z)); return id ? add(id, id === 'ful' ? 170 : 150) : add('egg_white', 99); }
       if (x.id !== 'egg') return add(x.id, x.g);
       const q = Math.round(x.g / 50), yes = Math.min(q, left); left -= yes; if (yes) add('egg', yes * 50); if (q > yes) add('egg_white', (q - yes) * 33 + (yes ? 0 : 33)); });
     return out; });
@@ -680,10 +687,10 @@ function eggCap(meals, allow, region) {
 const planCache = new Map();
 const copy = ms => ms.map(m => m.map(x => ({ id: x.id, g: x.g })));
 export function planDay(dayIdx, tg, region = food()) {
-  const ramadan = !!(db.profile && db.profile.ramadan), low = tg && tg.diet === 'low', base = ramadan ? TR : low ? TL : T, tpl = base[region] || base.eg, d = ((dayIdx % 7) + 7) % 7, count = mealCount(), slots = mealSlots();
+  const ramadan = !!(db.profile && db.profile.ramadan), low = tg && tg.diet === 'low', base = ramadan ? TR : low ? TL : T, kind = ramadan ? 'ram' : low ? 'low' : 'bal', veg = vegOf(), has = id => !!D.foodById[id] && D.foodById[id].ed.includes(region), tpl = veg ? vegWeek(region, kind, has) : base[region] || WEEKS[kind][region] || base.eg, d = ((dayIdx % 7) + 7) % 7, count = mealCount(), slots = mealSlots();
   const raw = d => [0, 1, 2, 3].map(m => (tpl[d * 4 + m] || []).map(([id, g]) => ({ id, g })).filter(x => D.foodById[x.id] && x.g > 0)), dayOf = d => mealsFor(raw(d), count, ramadan, low, d, region);
   const block = [...blockedSet()].sort();
-  const key = tg && tg.kcal ? [region, ramadan, count, low, lowEgg(), d, tg.kcal, tg.protein, tg.fat || '', tg.carbs || '', block.join(), D.foods.length, D.foods.reduce((s, f) => s + f.k + f.p * 7 + f.f * 3 + f.c * 2, 0)].join('|') : ''; // the last part changes when the admin edits a food
+  const key = tg && tg.kcal ? [region, veg, ramadan, count, low, lowEgg(), d, tg.kcal, tg.protein, tg.fat || '', tg.carbs || '', block.join(), D.foods.length, D.foods.reduce((s, f) => s + f.k + f.p * 7 + f.f * 3 + f.c * 2, 0)].join('|') : ''; // the last part changes when the admin edits a food
   if (key && planCache.has(key)) return copy(planCache.get(key));
   let meals = dayOf(d);
   if (block.length) { const used = new Set(meals.flat().map(x => x.id)); meals = meals.map(ms => ms.map(x => { if (!isBlocked(x.id)) return x; const s = safeFor(x, used, region); if (s) used.add(s.id); return s; }).filter(Boolean)); // many allergies at once: a meal is never left empty
@@ -710,7 +717,7 @@ export const itemM = (x, k) => { const f = D.foodById[x.id]; return f ? f[k] * x
 // swaps are kept apart for the Ramadan plan (its meals are different)
 export const swapKey = (region, d) => (db.profile && db.profile.ramadan ? 'r:' : '') + (mealCount() === 4 ? '' : mealCount() + 'm:') + region + ':' + (d % 7);
 // ---------- swaps: the same kind of food only, the amount worked out on what that food is eaten for ----------
-const KIND = { milk: ['milk_whole', 'milk_skim', 'milk_low', 'laban', 'yogurt', 'greek_yogurt', 'raib', 'kefir', 'protein_milk'], legume: ['ful', 'falafel', 'lentils', 'lentil_soup', 'chickpeas', 'white_beans', 'black_beans', 'hummus'], supp: ['whey', 'protein_bar'], drink: ['soda', 'orange_juice'], syrup: ['honey', 'sugar', 'molasses', 'date_syrup', 'maple_syrup', 'jam'] };
+const KIND = { milk: ['milk_whole', 'milk_skim', 'milk_low', 'laban', 'yogurt', 'greek_yogurt', 'raib', 'kefir', 'protein_milk', 'skyr', 'quark_low', 'quark', 'buttermilk', 'ayran', 'suzme', 'chaas'], legume: ['ful', 'falafel', 'lentils', 'lentil_soup', 'chickpeas', 'white_beans', 'black_beans', 'hummus', 'moong_dal', 'dal_tadka', 'dal_makhani', 'rajma', 'chole', 'sambar', 'roasted_chana', 'kuru_fasulye', 'nohut', 'ezogelin', 'lentil_kofte', 'pea_soup', 'lentil_stew'], supp: ['whey', 'protein_bar'], drink: ['soda', 'orange_juice', 'lassi', 'masala_chai'], syrup: ['honey', 'sugar', 'molasses', 'date_syrup', 'maple_syrup', 'jam', 'jaggery', 'pekmez'] };
 const KIND_OF = Object.fromEntries(Object.entries(KIND).flatMap(([k, ids]) => ids.map(i => [i, k])));
 export const kindOf = f => KIND_OF[f.id] || (f.g.startsWith('prot_') ? 'protein' : ({ starch: 'carb', dairy: 'cheese', mixed: 'dish', sugar: 'sweet' })[f.g] || f.g);
 // what the amount keeps: protein, carbs, fat, or the calories when a food is a mix
@@ -774,10 +781,12 @@ export function setSwap(dayIdx, mi, ii, to, tg, region = food(), done = []) {
 }
 // weekly shopping list: { id: { g, raw } }. raw = a cooked weight turned into what to buy.
 // Dry goods: calories of the cooked food / calories of the dry one (USDA), because cooking only adds water. Meat and fish lose about a quarter of their weight.
-const DRY = { rice_white: 0.36, rice_basmati: 0.36, rice_brown: 0.31, bulgur: 0.24, freekeh: 0.36, jareesh: 0.33, pasta: 0.43, vermicelli: 0.43, couscous: 0.3, quinoa: 0.33, lentils: 0.33, chickpeas: 0.43, white_beans: 0.42, black_beans: 0.39 };
+const DRY = { rice_white: 0.36, rice_basmati: 0.36, rice_brown: 0.31, bulgur: 0.24, freekeh: 0.36, jareesh: 0.33, pasta: 0.43, vermicelli: 0.43, couscous: 0.3, quinoa: 0.33, lentils: 0.33, chickpeas: 0.43, white_beans: 0.42, black_beans: 0.39, moong_dal: 0.3, soya_chunks: 0.33, tr_pilaf: 0.33, bulgur_pilaf: 0.27 };
 // boiled or roasted vegetables lose about a tenth; leaves (spinach, molokhia) shrink too differently to give one number
-const VEG_COOK = ['potato', 'sweet_potato', 'corn', 'zucchini', 'eggplant', 'okra', 'cabbage', 'cauliflower', 'broccoli', 'green_beans', 'peas', 'asparagus'];
-export const buyWeight = (f, g) => f.st.en !== 'cooked' ? { g, raw: false } : DRY[f.id] ? { g: g * DRY[f.id], raw: true } : f.g.startsWith('prot_') ? { g: g / 0.75, raw: true } : VEG_COOK.includes(f.id) ? { g: g / 0.9, raw: true } : { g, raw: false };
+const VEG_COOK = ['potato', 'sweet_potato', 'corn', 'zucchini', 'eggplant', 'okra', 'cabbage', 'cauliflower', 'broccoli', 'green_beans', 'peas', 'asparagus', 'bottle_gourd', 'bitter_gourd', 'leek', 'brussels', 'red_cabbage', 'beetroot'];
+// bought cooked (doner) or with the shell (mussels): a raw weight would only confuse
+const NO_RAW = ['doner_beef', 'doner_chicken', 'mussels'];
+export const buyWeight = (f, g) => f.st.en !== 'cooked' || NO_RAW.includes(f.id) ? { g, raw: false } : DRY[f.id] ? { g: g * DRY[f.id], raw: true } : f.g.startsWith('prot_') ? { g: g / 0.75, raw: true } : VEG_COOK.includes(f.id) ? { g: g / 0.9, raw: true } : { g, raw: false };
 // the weight before cooking, for the plan screen: 0 = the food is not weighed cooked, or there is no good number
 export const beforeCooking = (f, g) => { const b = f ? buyWeight(f, g) : null; return b && b.raw ? Math.round(b.g / 5) * 5 : 0; };
 export function shoppingList(tg, region = food(), weeks = 1) {

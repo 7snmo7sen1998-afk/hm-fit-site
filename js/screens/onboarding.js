@@ -1,7 +1,8 @@
 import { route, act, go, V, rerender } from '../core.js';
 import { db, save, S, signInGoogle, signInApple } from '../store.js';
 import { L, LF, lang, food, detectLang, detectFood, isEN, langs, loadPack, refreshRemoteLangs } from '../i18n.js';
-import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt, hero } from '../ui.js';
+import { icon, esc, btn, bodymap, num, ring, tag, toast, fmt, hero, closeSheet } from '../ui.js';
+import { vegOf } from '../allergy.js';
 import { targets, seenTarget, dietOf, paceOf, setPace, fastLock, fastLeft, mealCount } from '../calc.js';
 import { hasFood } from '../ent.js';
 import { isNative } from '../billing.js';
@@ -25,17 +26,17 @@ ${hero('onboarding', `<span class="k">HMFit</span><h1 style="font-size:24px;line
 <button class="btn ghost" data-a="go" data-v="signin" style="border:none">${L('عندي حساب، سجّل دخول', 'لدي حساب، تسجيل الدخول', 'I have an account, sign in')}</button>`;
   }
 });
-// first screen: language, each option in its own language, phone language preselected (English for any non-Arabic phone)
+// first screen: language, each option in its own language, the phone's language is first and already picked (see detectLang)
 route('start', {
   fill: true, full: true, render: () => {
     if (!db.profile.lang) { db.profile.lang = detectLang(); db.profile.food = db.profile.food || detectFood(); save({ local: true }); }
     const cur = lang();
     const SUB = { en: 'International', ar: 'العربية الفصحى لكل الدول العربية', eg: 'بالعامية المصرية' };
     const opt = x => `<button type="button" dir="${x.dir || 'ltr'}" class="opt ${cur === x.code ? 'on' : ''}" data-a="setLang" data-v="${esc(x.code)}" aria-pressed="${cur === x.code}" lang="${x.code === 'eg' ? 'ar' : esc(x.code)}"><span class="radio"></span><span class="col grow" style="gap:2px;text-align:start"><span style="font-size:17px;font-weight:600">${esc(x.name)}</span>${SUB[x.code] ? `<span class="p sm">${SUB[x.code]}</span>` : ''}</span></button>`;
-    const order = ['en', 'ar', 'eg']; const list = langs().slice().sort((a, b) => ((order.indexOf(a.code) + 1) || 99) - ((order.indexOf(b.code) + 1) || 99));
+    const order = [...new Set([detectLang(), 'en', 'ar', 'eg'])]; const list = langs().slice().sort((a, b) => ((order.indexOf(a.code) + 1) || 99) - ((order.indexOf(b.code) + 1) || 99));
     return `<div class="row" style="justify-content:center;padding-top:8px">${wordmark()}</div>
 <div style="display:flex;justify-content:center;padding:8px 0 0"><img src="./img/intro-mascot.webp" alt="" width="660" height="574" style="width:230px;height:auto;display:block"></div>
-<div class="col center" style="gap:2px"><h1 class="sm" lang="en" dir="ltr">Welcome</h1><p class="p" style="font-size:18px;font-weight:600;color:var(--text)" lang="ar" dir="rtl">أهلًا بيك</p></div>
+<div class="col center" style="gap:2px"><h1 class="sm" lang="en" dir="ltr">Welcome</h1></div>
 <div class="col" style="gap:8px">${list.map(opt).join('')}</div>
 <div class="spacer"></div>${btn(L('كمّل', 'متابعة', 'Continue'), 'langDone')}
 <p class="p xs center">${L('تقدر تغيّر اللغة بعدين من المزيد.', 'يمكنك تغيير اللغة لاحقًا من المزيد.', 'You can change the language later in More.')}</p>${isNative() ? '' : `
@@ -58,16 +59,20 @@ route('health', {
 <p class="p xs center">${L('بالمتابعة انت موافق على ', 'بالمتابعة أنت توافق على ', 'By continuing you agree to the ')}<a href="${TERMS_URL}" target="_blank" rel="noopener" style="color:var(--accT)">${L('الشروط', 'الشروط', 'Terms')}</a> ${L('و', 'و', 'and')} <a href="${PRIVACY_URL}" target="_blank" rel="noopener" style="color:var(--accT)">${L('سياسة الخصوصية', 'سياسة الخصوصية', 'Privacy policy')}</a></p>`
 });
 act('healthOk', () => { db.profile.healthOk = Date.now(); save(); go(db.profile.onboarded ? 'today' : 'welcome', true); });
+// vegetarian or not: on the region screen and in More (the food is changed in js/allergy.js and js/meals.js)
+export const vegPick = () => `<div class="col" style="gap:8px"><b style="font-size:15px">${L('بتاكل إيه؟', 'ماذا تأكل؟', 'What do you eat?')}</b><div class="row wrap" style="gap:8px">${[['', L('باكل كله', 'آكل كل شيء', 'I eat everything')], ['egg', L('نباتي وباكل بيض', 'نباتي وآكل البيض', 'Vegetarian with eggs')], ['noegg', L('نباتي من غير بيض', 'نباتي بدون بيض', 'Vegetarian without eggs')]].map(([v, t]) => `<button type="button" class="chip ${vegOf() === v ? 'on' : ''}" aria-pressed="${vegOf() === v}" data-a="setVeg" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+act('setVeg', el => { if (vegOf() !== el.dataset.v) { db.profile.veg = el.dataset.v; db.planSwaps = {}; save(); } const s = document.querySelector('.sheet [data-a="setVeg"]'); if (s) closeSheet(); rerender(); });
 route('region', {
   fill: true, full: true, render: () => {
     const reg = (v, t, f) => `<button type="button" class="opt ${food() === v ? 'on' : ''}" data-a="setFood" data-v="${v}" aria-pressed="${food() === v}"><span class="radio"></span><span class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:700">${t}</span><span class="p sm">${f}</span></span></button>`;
     return `${dots(1)}<div class="col"><h1 class="sm">${L('أكلك من أنهي منطقة؟', 'طعامك من أي منطقة؟', 'Where is your food from?')}</h1><p class="p">${L('نظام الأكل والبدائل بتتعمل من أكل منطقتك. اخترناها من موبايلك، وتقدر تغيّرها في أي وقت.', 'نظام الطعام والبدائل من طعام منطقتك. اخترناها من هاتفك، ويمكنك تغييرها في أي وقت.', 'Meal plans and swaps use foods from your region. Picked from your phone; change it any time.')}</p></div>
-<div class="col" style="gap:8px">${reg('eg', L('مصر', 'مصر', 'Egypt'), L('فول، كشري، عيش بلدي، ملوخية', 'فول، كشري، خبز بلدي، ملوخية', 'Ful, koshary, baladi bread, molokhia'))}${reg('gulf', L('الخليج والعرب', 'الخليج والعرب', 'Gulf & Arab'), L('كبسة، تمر، لبنة، هريس', 'كبسة، تمر، لبنة، هريس', 'Kabsa, dates, labneh, harees'))}${reg('intl', L('عالمي', 'عالمي', 'International'), L('شوفان، سلمون، بيجل، كينوا', 'شوفان، سلمون، بيجل، كينوا', 'Oats, salmon, bagel, quinoa'))}</div>
+<div class="col" style="gap:8px">${reg('eg', L('مصر', 'مصر', 'Egypt'), L('فول، كشري، عيش بلدي، ملوخية', 'فول، كشري، خبز بلدي، ملوخية', 'Ful, koshary, baladi bread, molokhia'))}${reg('gulf', L('الخليج والعرب', 'الخليج والعرب', 'Gulf & Arab'), L('كبسة، تمر، لبنة، هريس', 'كبسة، تمر، لبنة، هريس', 'Kabsa, dates, labneh, harees'))}${reg('intl', L('أوروبا وعالمي', 'أوروبا وعالمي', 'Europe & international'), L('شوفان، سلمون، سكير، عيش جاودار', 'شوفان، سلمون، سكير، خبز الجاودار', 'Oats, salmon, skyr, rye bread'))}${reg('tr', L('تركيا', 'تركيا', 'Turkey'), L('برغل، كفتة، عيران، جبنة بيضا', 'برغل، كفتة، عيران، جبنة بيضاء', 'Bulgur, köfte, ayran, white cheese'))}${reg('in', L('الهند وجنوب آسيا', 'الهند وجنوب آسيا', 'India & South Asia'), L('روتي، دال، بانير، برياني', 'روتي، دال، بانير، برياني', 'Roti, dal, paneer, biryani'))}</div>
+${vegPick()}
 <div class="spacer"></div>${btn(L('التالي', 'التالي', 'Next'), 'go', '', '', 'data-v="about"')}`;
   }
 });
 route('lang', { render: () => { setTimeout(() => go('start', true)); return ''; } });
-export function setLanguage(code) { db.profile.lang = code; save(); return loadPack(code).then(() => { rerender(); if (window.firebase && window.firebase.apps && window.firebase.apps.length) refreshRemoteLangs(rerender); }); }
+export function setLanguage(code) { return loadPack(code, () => { db.profile.lang = code; save(); }).then(() => { rerender(); if (window.firebase && window.firebase.apps && window.firebase.apps.length) refreshRemoteLangs(rerender); }); }
 act('setLang', el => setLanguage(el.dataset.v));
 act('setFood', el => { db.profile.food = el.dataset.v; db.planSwaps = {}; save(); rerender(); });
 // about you: gender (training type), goal, numbers, days, level

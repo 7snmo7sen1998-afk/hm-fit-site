@@ -426,7 +426,7 @@ const ago = t => { if (!t) return '—'; const m = Math.round((now() - t) / 6000
 const startOf = k => { const d = new Date(); d.setHours(0, 0, 0, 0); if (k === 'week') d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); if (k === 'month') d.setDate(1); return d.getTime(); };
 const planOf = u => u.blocked ? 'blocked' : activeSub(u) ? basePlan(u.plan) : (u.subUntil ? 'expired' : 'free');
 const PL = { full: ['الكاملة', 'acc'], workout: ['التمارين', 'acc'], food: ['الأكل', 'acc'], free: ['مجاني', ''], expired: ['خلص', ''], blocked: ['موقوف', 'lock'] };
-const LANGS = { eg: 'مصري', ar: 'عربي', en: 'English' }, FOODS = { eg: 'مصر', gulf: 'الخليج', intl: 'عالمي' };
+const LANGS = { eg: 'مصري', ar: 'عربي', en: 'English', de: 'Deutsch', fr: 'Français', nl: 'Nederlands', tr: 'Türkçe', hi: 'हिन्दी' }, FOODS = { eg: 'مصر', gulf: 'الخليج', intl: 'أوروبا وعالمي', in: 'الهند', tr: 'تركيا' };
 const atRisk = us => us.filter(u => activeSub(u) && (u.lastSeen || 0) < now() - 7 * D);
 function bars(vals, labels, h = 120, col = 'var(--acc)') { // small bar chart, no library
   const mx = Math.max(1, ...vals), w = 100 / vals.length;
@@ -663,13 +663,13 @@ A.giftDel = el => confirmSheet('تمسح الكود؟', el.dataset.v, 'امسح'
 
 // ---------- control the app without an update ----------
 VIEWS.control = async () => {
-  const [f, an, list] = await Promise.all([getDoc('features'), getDoc('annc'), loadLangList()]); const mt = f.maint || {};
+  const [f, an, list] = await Promise.all([getDoc('features'), getDoc('annc'), loadLangList()]); const mt = f.maint || {}, main = ['eg', 'ar', 'en'], has = (o, c) => main.includes(c) || ((o || {}).text || {})[c]; // the other languages see the English message
   const sw = (k, t, d, def) => `<div class="item"><span class="col grow" style="gap:1px"><b>${t}</b><span class="small">${d}</span></span>${toggle(f[k] != null ? !!f[k] : def, 'featTog', t, `data-v="${k}"`)}</div>`;
   const dt = t => t ? new Date(t - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
   return `<h1>التحكم في التطبيق</h1><p class="small">كل حاجة هنا بتوصل للتطبيق عند الناس أول ما يفتحوه، من غير تحديث.</p>
 <div class="card flat"><h2 style="padding:8px 8px 0">الأقسام</h2>${sw('coachChat', 'شات الكوتش', 'المشتركين يكلّموك من التطبيق', true)}${sw('photo', 'تصوير الأكل بالذكاء الاصطناعي', 'محتاج خدمة الذكاء الاصطناعي تتوصل الأول', true)}${sw('barcode', 'الباركود', 'من Open Food Facts', true)}</div>
-<div class="card ${mt.on ? 'warnb' : ''}"><div class="row"><h2 class="grow">وضع الصيانة</h2>${toggle(!!mt.on, 'maintTog', 'صيانة')}</div><p class="small">لما يبقى شغال، التطبيق بيقفل للكل ويظهر الرسالة دي (إنت كأدمن بتدخل عادي).</p>${list.map(x => `<label class="field">${esc(x.name)}<textarea class="input" dir="${x.dir}" data-mt="${esc(x.code)}" rows="2">${esc((mt.text || {})[x.code] || '')}</textarea></label>`).join('')}${btn('احفظ الرسالة', 'maintSave', 'soft sm', 'check', 'style="width:auto"')}</div>
-<div class="card"><h2>بانر عرض في الرئيسية</h2><p class="small">بيظهر فوق في الرئيسية بلغة كل واحد، من تاريخ لتاريخ، وممكن زرار يفتح الباقات أو أي قسم.</p>${list.map(x => `<label class="field">${esc(x.name)}<textarea class="input" dir="${x.dir}" data-an="${esc(x.code)}" rows="2">${esc((an.text || {})[x.code] || '')}</textarea></label>`).join('')}
+<div class="card ${mt.on ? 'warnb' : ''}"><div class="row"><h2 class="grow">وضع الصيانة</h2>${toggle(!!mt.on, 'maintTog', 'صيانة')}</div><p class="small">لما يبقى شغال، التطبيق بيقفل للكل ويظهر الرسالة دي (إنت كأدمن بتدخل عادي).</p>${list.filter(x => has(mt, x.code)).map(x => `<label class="field">${esc(x.name)}<textarea class="input" dir="${x.dir}" data-mt="${esc(x.code)}" rows="2">${esc((mt.text || {})[x.code] || '')}</textarea></label>`).join('')}${btn('احفظ الرسالة', 'maintSave', 'soft sm', 'check', 'style="width:auto"')}</div>
+<div class="card"><h2>بانر عرض في الرئيسية</h2><p class="small">بيظهر فوق في الرئيسية بلغة كل واحد، من تاريخ لتاريخ، وممكن زرار يفتح الباقات أو أي قسم.</p>${list.filter(x => has(an, x.code)).map(x => `<label class="field">${esc(x.name)}<textarea class="input" dir="${x.dir}" data-an="${esc(x.code)}" rows="2">${esc((an.text || {})[x.code] || '')}</textarea></label>`).join('')}
 <div class="row wrap" style="gap:8px"><label class="field">من<input type="datetime-local" class="input ltr" id="anFrom" value="${dt(an.from)}"></label><label class="field">لحد<input type="datetime-local" class="input ltr" id="anUntil" value="${dt(an.until)}"></label><label class="field">الزرار يفتح<select id="anRoute" class="input"><option value="">من غير زرار</option>${[['plans', 'الباقات'], ['train', 'التمرين'], ['food', 'الأكل'], ['coach', 'الكوتش'], ['inbox', 'الرسايل']].map(([v, t]) => `<option value="${v}" ${an.route === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
 <div class="row wrap" style="gap:10px;align-items:center">${toggle(!!an.active, 'anTog', 'شغّال')}<span class="small">شغّال</span>${btn('احفظ البانر', 'anSave2', 'sm', 'check', 'style="width:auto"')}</div></div>`;
 };

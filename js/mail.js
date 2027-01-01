@@ -1,8 +1,8 @@
 // Email and password accounts (Firebase Auth): sign up, sign in, reset the password, confirm the email.
 // The provider has to be on in Firebase Console > Authentication > Sign-in method > Email/Password.
-import { L, isEN } from './i18n.js';
+import { L, isEN, isArabic, lang } from './i18n.js';
 export const PASS_MIN = 8;
-const auth = () => { const a = window.firebase.auth(); try { a.languageCode = isEN() ? 'en' : 'ar'; } catch (e) { } return a; }; // the language of the emails Firebase sends
+const auth = () => { const a = window.firebase.auth(); try { a.languageCode = isArabic() ? 'ar' : lang(); } catch (e) { } return a; }; // the language of the emails Firebase sends
 export const cleanMail = v => String(v || '').trim().toLowerCase();
 export const goodMail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanMail(v));
 // what is wrong with the form before anything is sent ('' = fine)

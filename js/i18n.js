@@ -2,6 +2,7 @@
 // Adding a language = admin page > Translations > add + import, no code change, no app update.
 // L(eg, ar, en) keeps the 3 built-in texts inline as the fallback; key = English text ("English|Egyptian" when one English text has several meanings).
 import { db } from './store.js';
+import { setNumLocale } from './ui.js';
 const BUILTIN = { eg: { code: 'eg', name: 'المصري', dir: 'rtl', locale: 'ar-EG' }, ar: { code: 'ar', name: 'العربية', dir: 'rtl', locale: 'ar' }, en: { code: 'en', name: 'English', dir: 'ltr', locale: 'en-GB' } };
 let LANGS = Object.values(BUILTIN).map(x => Object.assign({}, x));
 let PACK = null; // {code, name, dir, locale, t}
@@ -9,19 +10,29 @@ const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null');
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 export const langs = () => LANGS.filter(x => x.enabled !== false);
 export const langInfo = (c = lang()) => LANGS.find(x => x.code === c) || BUILTIN[c] || { code: c, name: c, dir: 'ltr', locale: c };
-export function detectLang() {
+// The language of the first start: the phone's language when the app has it. When it does not: Arabic in the Arab countries
+// (Egyptian in Egypt), English everywhere else. The user can change it on the first screen and later in More.
+const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+const ARAB = /Riyadh|Dubai|Kuwait|Qatar|Bahrain|Muscat|Baghdad|Amman|Beirut|Damascus|Aden|Tripoli|Tunis|Algiers|Casablanca|El_Aaiun|Khartoum|Gaza|Hebron|Nouakchott|Djibouti|Mogadishu|Comoro/;
+export function detectLang(tz = zone()) {
   const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map(String);
   for (const n of list) {
-    if (/^ar/i.test(n)) return /-EG$/i.test(n) ? 'eg' : 'ar';
+    if (/^ar/i.test(n)) return /-EG$/i.test(n) || (/^ar$/i.test(n) && tz === 'Africa/Cairo') ? 'eg' : 'ar';
     const base = n.split('-')[0].toLowerCase(); if (langs().some(x => x.code === base)) return base;
   }
-  return 'en';
+  return tz === 'Africa/Cairo' ? 'eg' : ARAB.test(tz) ? 'ar' : 'en';
 }
 export function detectFood() {
   const n = (navigator.languages && navigator.languages[0]) || navigator.language || '';
   let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { }
-  if (/-EG$/i.test(n) || tz === 'Africa/Cairo') return 'eg';
+  if (/-EG$/i.test(n)) return 'eg';
+  // the phone's own country or language first: an Indian phone in Dubai still gets Indian food
+  if (/^(hi|ur|bn|ta|te|ml|mr|gu|kn|pa|ne|si)\b/i.test(n) || /-(IN|PK|BD|NP|LK)$/i.test(n)) return 'in';
+  if (/^tr\b/i.test(n) || /-TR$/i.test(n)) return 'tr';
+  if (tz === 'Africa/Cairo') return 'eg';
   if (/^ar/i.test(n) || /Riyadh|Dubai|Kuwait|Qatar|Bahrain|Muscat|Baghdad|Amman|Beirut|Damascus|Aden|Tripoli|Tunis|Algiers|Casablanca|Khartoum|Gaza|Hebron/.test(tz)) return 'gulf';
+  if (/Kolkata|Calcutta|Karachi|Dhaka|Kathmandu|Katmandu|Colombo/.test(tz)) return 'in';
+  if (/Istanbul/.test(tz)) return 'tr';
   return 'intl';
 }
 export const lang = () => (db.profile && db.profile.lang) || detectLang();
@@ -49,7 +60,9 @@ export const LF = (eg, ar, en, vars) => L(eg, ar, en).replace(/\{(\d+)\}/g, (m, 
 export const tx = key => (PACK && PACK.code === lang() && PACK.t && PACK.t[key]) || '';
 export const locale = () => langInfo().locale || lang();
 export const nm = o => o ? (o[lang()] || (isArabic() ? o.ar || o.eg : o.en) || o.eg || '') : '';
-export function applyDir() { document.documentElement.lang = isArabic() ? 'ar' : lang(); document.documentElement.dir = dir(); }
+export function applyDir() { document.documentElement.lang = isArabic() ? 'ar' : lang(); document.documentElement.dir = dir();
+  setNumLocale(isArabic() || lang() === 'en' ? 'en-US' : locale()); // 1,250 in Arabic and English as before, 1.250 in German ...
+  if (lang() === 'tr' && !document.getElementById('trFont')) { const l = document.createElement('link'); l.id = 'trFont'; l.rel = 'stylesheet'; l.href = './fonts/tr.css'; document.head.appendChild(l); } }
 export function dayNames(short = true) {
   const l = lang();
   if (l === 'eg') return short ? ['حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'] : ['الحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -67,13 +80,16 @@ export async function loadLangs() {
   await loadPack(lang());
 }
 function mergeLangList(list) { (list || []).forEach(x => { const i = LANGS.findIndex(y => y.code === x.code); if (i < 0) LANGS.push(x); else LANGS[i] = Object.assign({}, LANGS[i], x); }); }
-export async function loadPack(code) {
+export const packReady = () => !!(PACK && PACK.code === lang());
+// then: runs together with the switch to the new texts, so no screen is ever drawn half in the old language
+export async function loadPack(code, then) {
   const base = code === 'en' ? null : await getJSON(`./lang/${code}.json`);
   const over = lsGet('hmfit_lang_' + code);
-  PACK = Object.assign({ code, t: {} }, base || {}, over ? { name: over.name || (base && base.name), dir: over.dir || (base && base.dir), locale: over.locale || (base && base.locale) } : {});
-  PACK.t = Object.assign({}, (base && base.t) || {}, (over && over.t) || {});
-  PACK.tf = (base && base.tf) || {}; PACK.tfe = Object.assign({}, (base && base.tfe) || {}, (over && over.tfe) || {});
-  const li = langInfo(code); if (PACK.dir && !li.dir) li.dir = PACK.dir;
+  const P = Object.assign({ code, t: {} }, base || {}, over ? { name: over.name || (base && base.name), dir: over.dir || (base && base.dir), locale: over.locale || (base && base.locale) } : {});
+  P.t = Object.assign({}, (base && base.t) || {}, (over && over.t) || {});
+  P.tf = (base && base.tf) || {}; P.tfe = Object.assign({}, (base && base.tfe) || {}, (over && over.tfe) || {});
+  const li = langInfo(code); if (P.dir && !li.dir) li.dir = P.dir;
+  PACK = P; if (then) then();
 }
 // called after Firebase starts: admin edits and added languages (config/langs, config/lang_<code>)
 export async function refreshRemoteLangs(onChange) {

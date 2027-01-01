@@ -35,7 +35,8 @@ export function icon(n, s = 20, sw = 1.8, cls = '') {
   return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${DIRECTIONAL[n] ? 'flip ' : ''}${cls}" style="flex-shrink:0">${IC[n] || ''}</svg>`;
 }
 export const num = (v, size = 24, color = '') => `<span class="num" style="font-size:${size}px${color ? ';color:' + color : ''}">${v}</span>`;
-export const fmt = (n, d = 0) => { const v = Number(n) || 0; return v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 }); };
+export let numLocale = 'en-US'; export const setNumLocale = l => { numLocale = l; };
+export const fmt = (n, d = 0) => { const v = Number(n) || 0; return v.toLocaleString(numLocale, { maximumFractionDigits: d, minimumFractionDigits: 0 }); };
 export const tag = (t, kind = '', ic = '') => `<span class="tag ${kind}">${ic ? icon(ic, 13, 2.2) : ''}${t}</span>`;
 export const kicker = (t, n = '') => `<div class="kicker">${n ? `<b>${n}</b>` : ''}<span>${t}</span></div>`;
 export const ibtn = (ic, label, act, extra = '', cls = '') => `<button type="button" class="ibtn ${cls}" aria-label="${esc(label)}" ${act ? `data-a="${act}"` : ''} ${extra}>${icon(ic, 18)}</button>`;

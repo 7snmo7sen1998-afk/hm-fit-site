@@ -1,5 +1,5 @@
 import { load, initFirebase, S, onChange, db, save, isAdmin, syncState } from './store.js';
-import { applyDir, L, LF, loadLangs, loadPack, refreshRemoteLangs, lang } from './i18n.js';
+import { applyDir, L, LF, loadLangs, loadPack, packReady, refreshRemoteLangs, lang } from './i18n.js';
 import { refreshRemote, feat } from './remote.js';
 import { effectiveTheme, setStorePlan, planSettled, GIRL_THEMES } from './ent.js';
 import { loadData, useMine } from './data.js';
@@ -108,7 +108,7 @@ function backButton() {
   closeStale(); initFirebase();
   if (window.firebase && window.firebase.apps && window.firebase.apps.length) { refreshRemoteLangs(render); refreshRemote(render); }
   let lastLang = lang();
-  onChange(() => { if (lang() !== lastLang) { lastLang = lang(); loadPack(lastLang).then(() => { render(); if (window.firebase && window.firebase.apps.length) refreshRemoteLangs(render); }); } });
+  onChange(() => { if (lang() !== lastLang) { lastLang = lang(); (packReady() ? Promise.resolve() : loadPack(lastLang)).then(() => { render(); if (window.firebase && window.firebase.apps.length) refreshRemoteLangs(render); }); } });
   let lastUid = null;
   onChange(() => { if (lastUid && (!S.user || S.user.uid !== lastUid)) { chatReset(); setStorePlan(null); V.prices = undefined; V.pricesAsked = false; if (!S.user) lastUid = null; }
     if (S.user && S.user.uid !== lastUid) { lastUid = S.user.uid; billingLogin(S.user.uid); flushErrors(); } render(); });
